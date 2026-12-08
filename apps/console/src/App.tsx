@@ -1,0 +1,102 @@
+import { useCallback, useEffect, useState } from 'react';
+import type { SessionInfo } from '@homecloud/shared';
+import { api, SESSION_EXPIRED } from './api.ts';
+import { LiveProvider, useLive, useRam } from './data.tsx';
+import { OverlayProvider } from './components/overlays.tsx';
+import { Banner, Button } from './components/ui.tsx';
+import { Shell, type Region } from './shell/Shell.tsx';
+import { Login } from './pages/Login.tsx';
+import { Overview } from './pages/Overview.tsx';
+import { Hardware } from './pages/Hardware.tsx';
+import { Audit, Placeholder } from './pages/Misc.tsx';
+import { gb } from './format.ts';
+
+const viewFromHash = () => window.location.hash.replace(/^#\/?/, '') || 'overview';
+
+export function App() {
+  const [session, setSession] = useState<SessionInfo | null | 'loading'>('loading');
+  const [expired, setExpired] = useState(false);
+  const [theme, setTheme] = useState<'dark' | 'light'>(() => (localStorage.getItem('hc-theme') as 'dark' | 'light') || 'dark');
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    localStorage.setItem('hc-theme', theme);
+  }, [theme]);
+
+  const check = useCallback(() => {
+    api<SessionInfo>('/v1/session', { quiet401: true }).then(setSession).catch(() => setSession(null));
+  }, []);
+  useEffect(check, [check]);
+  useEffect(() => {
+    const on = () => { setExpired(true); setSession(null); };
+    window.addEventListener(SESSION_EXPIRED, on);
+    return () => window.removeEventListener(SESSION_EXPIRED, on);
+  }, []);
+
+  return (
+    <OverlayProvider>
+      {session === 'loading' ? null : session ? (
+        <LiveProvider>
+          <Main
+            session={session}
+            theme={theme}
+            setTheme={setTheme}
+            onSignOut={() => { void api('/v1/auth/logout', { method: 'POST', quiet401: true }).finally(() => { setExpired(false); setSession(null); }); }}
+          />
+        </LiveProvider>
+      ) : (
+        <Login expired={expired} onDone={() => { setExpired(false); check(); }} />
+      )}
+    </OverlayProvider>
+  );
+}
+
+function Main({ session, theme, setTheme, onSignOut }: { session: SessionInfo; theme: 'dark' | 'light'; setTheme: (t: 'dark' | 'light') => void; onSignOut: () => void }) {
+  const [view, setView] = useState(viewFromHash);
+  const [region, setRegion] = useState<Region>('all');
+  useEffect(() => {
+    const on = () => setView(viewFromHash());
+    window.addEventListener('hashchange', on);
+    return () => window.removeEventListener('hashchange', on);
+  }, []);
+  const go = (k: string) => { window.location.hash = `#/${k}`; };
+
+  return (
+    <Shell view={view} go={go} region={region} setRegion={setRegion} theme={theme} setTheme={setTheme} username={session.username} onSignOut={onSignOut} banners={<Banners go={go} />}>
+      {view === 'overview' ? <Overview go={go} region={region} /> : view === 'hardware' ? <Hardware /> : view === 'audit' ? <Audit /> : <Placeholder view={view} go={go} />}
+    </Shell>
+  );
+}
+
+function Banners({ go }: { go: (k: string) => void }) {
+  const { apiDown, lastOkAt, refresh, snapshot, view } = useLive();
+  const ram = useRam();
+  const [retrying, setRetrying] = useState(false);
+  const mins = lastOkAt ? Math.max(1, Math.round((Date.now() - lastOkAt) / 60000)) : null;
+  return (
+    <>
+      {apiDown && (
+        <Banner
+          kind="error"
+          lead="hc-api is unreachable."
+          action={<Button small variant="danger" disabled={retrying} onClick={() => { setRetrying(true); void refresh().finally(() => setRetrying(false)); }}>{retrying ? 'Retrying…' : 'Retry'}</Button>}
+        >
+          {mins ? `Showing data from ${mins} min ago. ` : ''}Your apps keep running; only management is paused.
+        </Banner>
+      )}
+      {!apiDown && view && view.ageSec !== null && view.ageSec > 15 && (
+        <Banner kind="warning" lead="hc-agent stopped reporting.">Hardware numbers are {view.ageSec} s old. Check the HomeCloud-Agent task on Windows.</Banner>
+      )}
+      {ram && ram.ratio >= 0.92 && (
+        <Banner kind="warning" lead={`RAM almost full (${gb(ram.used)} / ${gb(ram.total)} GB).`} action={<Button small onClick={() => go('hardware')}>Open Hardware</Button>}>
+          Stop something, or raise the WSL memory cap.
+        </Banner>
+      )}
+      {snapshot?.battery.onBattery && (
+        <Banner kind="warning" lead="Running on battery.">
+          Mains power is out{snapshot.battery.minutesLeft ? `; about ${Math.floor(snapshot.battery.minutesLeft / 60)} h ${snapshot.battery.minutesLeft % 60} min left at current load` : ''}.
+        </Banner>
+      )}
+    </>
+  );
+}

@@ -1,0 +1,21 @@
+# Console image: Vite build, then static files + /api proxy on nginx (unprivileged, port 8080).
+# Build from the repo root:  docker build -f apps/console/Dockerfile -t homecloud/console .
+ARG NODE_IMAGE=node:26.14.0-alpine
+FROM ${NODE_IMAGE} AS build
+WORKDIR /app
+COPY package.json package-lock.json ./
+COPY packages/shared/package.json packages/shared/
+COPY apps/hc-api/package.json apps/hc-api/
+COPY apps/hc-agent/package.json apps/hc-agent/
+COPY apps/console/package.json apps/console/
+RUN npm ci --workspace @homecloud/console --include-workspace-root --no-audit --no-fund
+COPY tsconfig.base.json ./
+COPY packages/shared ./packages/shared
+COPY apps/console ./apps/console
+RUN npm run build -w @homecloud/console
+
+FROM nginxinc/nginx-unprivileged:1.29-alpine
+COPY apps/console/nginx.conf /etc/nginx/conf.d/default.conf
+COPY --from=build /app/apps/console/dist /usr/share/nginx/html
+EXPOSE 8080
+HEALTHCHECK --interval=15s --timeout=3s --retries=3 CMD wget -qO- http://127.0.0.1:8080/healthz >/dev/null || exit 1

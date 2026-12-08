@@ -44,3 +44,25 @@ Resource IDs follow AWS style (`vpc-…`, `subnet-…`, `sg-…`, `i-…`, `svc-
 - Platform services are still Compose stacks (ADR-0003). *Workloads* are created by hc-api through the Docker API.
 - No CI runner on the laptop. Code lives on **GitHub** (private repo), and CI uses **GitHub Actions** hosted runners (changed from GitLab, 2026-12-08).
 - The RAM budget is in ADR-0005.
+
+## Implementation notes (Phase 1, 2026-12-09)
+Small deviations from the table above, made while building. None changes the direction.
+
+| Planned | Built | Why |
+|---|---|---|
+| pnpm workspaces | **npm workspaces** | Node 26 no longer ships corepack; npm needs no extra tool |
+| Vitest | **`node --test`** | Built into Node, runs `.ts` directly; no dependency |
+| `better-sqlite3`, argon2 | **`node:sqlite`**, **scrypt** + RFC 6238 TOTP from `node:crypto` | No native modules to compile on Windows or Alpine |
+| shadcn/ui, TanStack Query | **Own Tailwind v4 primitives** from the design tokens, plain hooks + SSE | The design is fully custom; fewer dependencies |
+| `dockerode` | **`fetch` to docker-socket-proxy** | The proxy speaks plain HTTP; no client library needed |
+| hc-api calls hc-agent | **hc-agent pushes** snapshots and long-polls for commands | The agent never listens on a port. hc-api is published only on `127.0.0.1:3001` (for the agent) and the Console on `127.0.0.1:3000` |
+| SOPS for the agent token | **`secrets/hc.env`** (gitignored, `chmod 600`) + `%LOCALAPPDATA%\HomeCloud\agent.token` | One local token; SOPS + age arrives with the first cloud secret (AWS keys, Phase 7) |
+
+Node runs TypeScript by **type stripping**: no build step for hc-api/hc-agent, but only erasable syntax is allowed
+(no parameter properties, enums or namespaces; `tsconfig.base.json` sets `erasableSyntaxOnly`).
+
+### Console palette v2 (2026-12-09, owner feedback)
+The Batch 1 colours (near-black + neon green as the action colour) and the light theme were not liked. The Console now
+uses calm slate surfaces with **one indigo accent** (`--primary`/`--accent`) for buttons, links, selection and charts;
+green / amber / red mean **status only**; green / orange stay the **home-1 / AWS** region colours. Light theme: white
+cards with soft shadows on a light grey page. Tokens live in `apps/console/src/theme.css` and override the handoff README.

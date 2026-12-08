@@ -30,7 +30,7 @@ Option 2.
 - **Hardware data:** WSL2 only sees its own VM, so **hc-agent** (Node, on Windows, started by Task Scheduler) reports
   the real CPU/RAM/disk/battery/network (via the `systeminformation` library + CIM/WMI), GPU via `nvidia-smi.exe`, and SSD health via
   `Get-PhysicalDisk`. CPU temperature is optional, through LibreHardwareMonitor (Windows exposes it poorly). Actions are allow-listed:
-  power plan switch, reboot/shutdown, and cleanup. hc-api talks to hc-agent on `127.0.0.1` with a shared token.
+  power mode, reboot/shutdown. hc-agent pushes to hc-api on `127.0.0.1:3001` and long-polls for commands, with a shared token (it listens on nothing).
 - **Setup as code:** `scripts/windows/setup-host.ps1` (idempotent, run as admin) for the Windows parts. Ansible (`local` mode inside
   WSL) for Ubuntu. Roles `power`, `firewall` and `tailscale` are skipped when `host_profile=wsl`.
 

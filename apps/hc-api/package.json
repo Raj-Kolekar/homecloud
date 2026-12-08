@@ -1,0 +1,16 @@
+{
+  "name": "@homecloud/hc-api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "HomeCloud control plane (ADR-0004). Runs with plain `node src/main.ts` (Node type stripping).",
+  "scripts": {
+    "start": "node src/main.ts",
+    "cli": "node src/cli.ts"
+  },
+  "dependencies": {
+    "@homecloud/shared": "*",
+    "fastify": "^5.6.0",
+    "zod": "^4.1.0"
+  }
+}

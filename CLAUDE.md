@@ -22,6 +22,13 @@ Each phase must end **demoable** (MVP first, grow later).
 - Workload limit default **2.5 GB**. Platform inside WSL ≈ 1.2 GB. hc-agent (Node, on Windows) provides the real hardware data
 - Repo is edited on Windows; WSL runs a deploy copy at `~/homecloud` (`git pull`). Never bind-mount from `/mnt/c`
 
+## Code map (Phase 1+)
+- `packages/shared` zod contracts · `apps/hc-agent` (Windows, pushes snapshots, long-polls commands) ·
+  `apps/hc-api` (Fastify + node:sqlite, in Docker) · `apps/console` (React + Tailwind v4, nginx) · `stacks/console.yml`
+- `npm test` · `npm run typecheck` · Node 26 runs `.ts` directly: **erasable syntax only** (no enums/parameter properties)
+- To test uncommitted work in WSL, copy the tree to a scratch dir (tar, excluding node_modules) and build there; don't touch `~/homecloud`
+- The hc-api DB is the user's real data: create test users only in a throwaway DB, or delete them afterwards
+
 ## Rules
 - Pin image tags; never `:latest`.
 - No container publishes ports on `0.0.0.0`. Bind to `127.0.0.1` only; devices reach it through `tailscale serve` (Windows).

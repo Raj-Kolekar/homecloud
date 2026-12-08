@@ -54,6 +54,33 @@ tailscale serve --bg --https=443 http://127.0.0.1:8080   # smoke page on your ph
 .\scripts\windows\verify-host.ps1
 ```
 
+## Phase 1: run the Console
+
+**Inside WSL** (`~/homecloud`, after `git pull`):
+```bash
+./scripts/phase1-secrets.sh                                   # once: shared token for hc-agent
+docker compose -f stacks/console.yml up -d --build --wait
+docker compose -f stacks/console.yml exec -it hc-api node src/cli.ts create-admin --username <you>
+```
+
+**On Windows** (PowerShell as administrator, in the repo folder):
+```powershell
+.\scripts\windows\setup-host.ps1                              # registers the HomeCloud-Agent task
+Start-ScheduledTask HomeCloud-Agent
+tailscale serve reset; tailscale serve --bg --https=443 http://127.0.0.1:3000
+```
+Open `https://<laptop>.<tailnet>.ts.net` on your phone, sign in, and scan the QR code with an authenticator app.
+
+## Developing
+```bash
+npm install                 # once, on Windows
+npm test                    # unit + API tests (node --test)
+npm run typecheck
+npm run dev:console         # Vite on 127.0.0.1:5173 (proxies /api to :3001)
+```
+hc-api and hc-agent run their TypeScript directly on Node 26 (type stripping): no build step, but only
+erasable syntax (no enums, namespaces or constructor parameter properties).
+
 ## First push (run yourself)
 ```bash
 git remote add origin https://github.com/<you>/homecloud.git

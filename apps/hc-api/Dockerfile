@@ -1,0 +1,26 @@
+# hc-api image. Build from the repo root:  docker build -f apps/hc-api/Dockerfile -t homecloud/hc-api .
+# Node runs the TypeScript sources directly (type stripping), so there is no build step.
+ARG NODE_IMAGE=node:26.14.0-alpine
+FROM ${NODE_IMAGE} AS deps
+WORKDIR /app
+COPY package.json package-lock.json ./
+COPY packages/shared/package.json packages/shared/
+COPY apps/hc-api/package.json apps/hc-api/
+COPY apps/hc-agent/package.json apps/hc-agent/
+COPY apps/console/package.json apps/console/
+RUN npm ci --omit=dev --workspace @homecloud/hc-api --no-audit --no-fund
+
+FROM ${NODE_IMAGE}
+ENV NODE_ENV=production DATA_DIR=/data PORT=3001 HOST=0.0.0.0
+WORKDIR /app
+COPY --from=deps /app/node_modules ./node_modules
+COPY package.json ./
+COPY packages/shared ./packages/shared
+COPY apps/hc-api/package.json ./apps/hc-api/
+COPY apps/hc-api/src ./apps/hc-api/src
+RUN mkdir -p /data && chown node:node /data
+USER node
+WORKDIR /app/apps/hc-api
+EXPOSE 3001
+HEALTHCHECK --interval=15s --timeout=3s --retries=3 CMD wget -qO- http://127.0.0.1:3001/healthz >/dev/null || exit 1
+CMD ["node", "src/main.ts"]

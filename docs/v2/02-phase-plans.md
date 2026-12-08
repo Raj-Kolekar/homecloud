@@ -66,7 +66,7 @@ with nothing open to the internet or the LAN. **ADR:** 0005.
 ### What we build
 ```
 apps/
-  hc-agent/   Node on Windows: real hardware data + allow-listed actions   → 127.0.0.1:7070 (token)
+  hc-agent/   Node on Windows: real hardware data + allow-listed actions   → pushes to 127.0.0.1:3001 (token); listens on nothing
   hc-api/     Node in Docker (WSL): auth, audit, host proxy, platform ops   → 127.0.0.1:3001 (internal)
   console/    React SPA built to static files, served by nginx with /api → hc-api   → 127.0.0.1:3000
 packages/shared/  zod schemas + TS types shared by all three
@@ -75,11 +75,11 @@ stacks/console.yml  hc-api + console + docker-socket-proxy (Compose, pinned tags
 Published to your devices: `tailscale serve --bg --https=443 http://127.0.0.1:3000`.
 
 ### hc-agent (Windows)
-- `GET /v1/host`: OS + build, uptime, CPU (% per core, model, clock), RAM (Windows total/used + WSL VM usage),
+- Snapshot (POSTed to hc-api every 2 s): OS + build, uptime, CPU (% per core, model, clock), RAM (Windows total/used + WSL VM usage),
   disks (C: used/free, size of the WSL `ext4.vhdx`), SSD health (`Get-PhysicalDisk`), battery (%, charging/on battery,
   minutes left), network (in/out rate, Tailscale IP), GPU (`nvidia-smi.exe --query-gpu=utilization.gpu,memory.used,memory.total,temperature.gpu`),
   CPU temperature only if LibreHardwareMonitor is present, power plan.
-- `POST /v1/actions/{power-plan|reboot|shutdown}`: nothing else, with a bearer token from `secrets/`. Reboot/shutdown use a 60 s delay so they can be cancelled.
+- Commands, long-polled from hc-api (`set-power-profile`, `reboot`, `shutdown`, `cancel-shutdown`), with the shared bearer token. Reboot/shutdown use a 60 s delay so they can be cancelled.
 - Runs from the Task Scheduler at startup. Logs as JSON to `%ProgramData%\HomeCloud\logs`.
 
 ### hc-api (WSL, container)

@@ -1,0 +1,19 @@
+{
+  "name": "homecloud",
+  "private": true,
+  "type": "module",
+  "workspaces": ["packages/*", "apps/*"],
+  "engines": { "node": ">=26" },
+  "scripts": {
+    "typecheck": "tsc -p apps/hc-agent && tsc -p apps/hc-api && tsc -p packages/shared && npm run typecheck -w @homecloud/console",
+    "test": "node --test \"apps/*/test/*.test.ts\"",
+    "build": "npm run build -w @homecloud/console",
+    "dev:api": "node --watch apps/hc-api/src/main.ts",
+    "dev:console": "npm run dev -w @homecloud/console",
+    "agent": "node apps/hc-agent/src/main.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "^5.9.0"
+  }
+}

@@ -1,0 +1,114 @@
+// hc-agent: runs on Windows (ADR-0005). WSL2 only sees its own VM, so this small program reads the real
+// hardware and PUSHES it to hc-api every 2 s. It never listens on a port: commands (power mode, reboot)
+// are fetched from hc-api by long-polling, so nothing new is exposed on the laptop.
+import { appendFileSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { AgentCommand, type CommandResult } from '@homecloud/shared';
+import { Collector } from './collect.ts';
+import { PowerShellSession } from './powershell.ts';
+import { OVERLAYS } from './parse.ts';
+
+// The Task Scheduler (S4U) may start us without a user profile loaded, so paths can come as arguments:
+//   node src/main.ts --token-file <...>\HomeCloud\agent.token --log-file C:\ProgramData\HomeCloud\logs\hc-agent.log
+function arg(name: string): string | undefined {
+  const i = process.argv.indexOf(`--${name}`);
+  return i > 0 ? process.argv[i + 1] : undefined;
+}
+
+const run = promisify(execFile);
+const API = (arg('api') ?? process.env.HC_API_URL ?? 'http://127.0.0.1:3001').replace(/\/$/, '');
+const TOKEN_FILE = arg('token-file') ?? process.env.HC_AGENT_TOKEN_FILE ?? join(process.env.LOCALAPPDATA ?? '.', 'HomeCloud', 'agent.token');
+const LOG_FILE = arg('log-file');
+const INTERVAL_MS = 2000;
+
+if (LOG_FILE) {
+  try { if (statSync(LOG_FILE).size > 5 * 1024 * 1024) writeFileSync(LOG_FILE, ''); } catch { /* first run: no file yet */ }
+}
+
+function log(level: 'info' | 'warn' | 'error', msg: string, extra: Record<string, unknown> = {}): void {
+  const line = JSON.stringify({ ts: new Date().toISOString(), level, msg, ...extra });
+  console.log(line);
+  if (LOG_FILE) {
+    try { appendFileSync(LOG_FILE, `${line}\n`); } catch { /* keep running even if the log file is locked */ }
+  }
+}
+
+function readToken(): string {
+  const t = readFileSync(TOKEN_FILE, 'utf8').trim();
+  if (t.length < 32) throw new Error(`agent token in ${TOKEN_FILE} is too short`);
+  return t;
+}
+
+const token = readToken();
+const headers = { authorization: `Bearer ${token}`, 'content-type': 'application/json' };
+const ps = new PowerShellSession();
+const collector = new Collector(ps);
+
+async function pushLoop(): Promise<void> {
+  let failing = false;
+  for (;;) {
+    const started = Date.now();
+    try {
+      const res = await fetch(`${API}/v1/agent/snapshot`, { method: 'POST', headers, body: JSON.stringify(collector.snapshot()), signal: AbortSignal.timeout(5000) });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      if (failing) log('info', 'hc-api reachable again');
+      failing = false;
+    } catch (e) {
+      if (!failing) log('warn', 'cannot push snapshot (is the console stack up?)', { error: String(e) });
+      failing = true;
+    }
+    await sleep(Math.max(200, INTERVAL_MS - (Date.now() - started)));
+  }
+}
+
+async function commandLoop(): Promise<void> {
+  for (;;) {
+    try {
+      const res = await fetch(`${API}/v1/agent/commands?wait=25`, { headers, signal: AbortSignal.timeout(35_000) });
+      if (res.status === 204) continue;
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const cmd = AgentCommand.parse(await res.json());
+      const result = await execute(cmd);
+      log(result.ok ? 'info' : 'warn', `command ${cmd.type}`, { id: cmd.id, ...result });
+      await fetch(`${API}/v1/agent/commands/${encodeURIComponent(cmd.id)}/result`, { method: 'POST', headers, body: JSON.stringify(result) });
+    } catch {
+      await sleep(5000); // hc-api down or restarting
+    }
+  }
+}
+
+async function execute(cmd: AgentCommand): Promise<CommandResult> {
+  try {
+    switch (cmd.type) {
+      case 'set-power-profile': {
+        const guid = OVERLAYS[cmd.profile];
+        const rc = await ps.json<number>(`[int][HcPower]::PowerSetActiveOverlayScheme([Guid]'${guid}')`);
+        return rc === 0 ? { ok: true, message: `power mode set to ${cmd.profile}` } : { ok: false, message: `PowerSetActiveOverlayScheme returned ${rc}` };
+      }
+      case 'reboot':
+      case 'shutdown': {
+        const flag = cmd.type === 'reboot' ? '/r' : '/s';
+        await run('shutdown.exe', [flag, '/t', String(cmd.delaySec), '/c', `HomeCloud: ${cmd.type} requested from the Console`], { windowsHide: true });
+        return { ok: true, message: `${cmd.type} in ${cmd.delaySec} s (cancel: shutdown /a)` };
+      }
+      case 'cancel-shutdown':
+        await run('shutdown.exe', ['/a'], { windowsHide: true });
+        return { ok: true, message: 'pending shutdown/reboot cancelled' };
+    }
+  } catch (e) {
+    return { ok: false, message: String(e).slice(0, 400) };
+  }
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((r) => setTimeout(r, ms));
+}
+
+process.on('SIGINT', () => { ps.close(); process.exit(0); });
+
+log('info', 'hc-agent starting', { api: API });
+await collector.start();
+void commandLoop();
+await pushLoop();

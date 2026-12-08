@@ -9,7 +9,7 @@ Decisions: ADR-0004 (v2), ADR-0005 (Windows + WSL2), ADR-0006 (hybrid AWS).
 | Phase | Scope | Exit demo | Status |
 |---|---|---|---|
 | 0 | Windows host: WSL2 Ubuntu, Docker, Tailscale, power, boot task | Smoke page on phone via Tailscale; survives a reboot | ✅ done 2026-12-08 |
-| 1 | hc-agent, hc-api, Console shell, Login, Overview, Hardware, Audit | Live hardware on phone; power-plan change audited | ⚪ |
+| 1 | hc-agent, hc-api, Console shell, Login, Overview, Hardware, Audit | Live hardware on phone; power-plan change audited | 🟡 built, your demo next |
 | 2 | VPCs, subnets, security groups, IPAM | `data` subnet has no internet; overlap rejected | ⚪ |
 | 3 | Instances, services, Traefik, quotas | Killed container returns; scale 1→3 | ⚪ |
 | 4 | Buckets (Garage), volumes | Upload in UI, list with `aws` CLI | ⚪ |
@@ -66,43 +66,52 @@ Batch 3 before Phase 3–4 · Batch 4 before Phase 5–6 · Batch 5 before Phase
 ## Phase 1: Console + Hardware
 
 ### 1.A Scaffold 🤖
-- [ ] pnpm workspace: `apps/hc-agent`, `apps/hc-api`, `apps/console`, `packages/shared` · TS strict, ESLint, Prettier, Vitest
-- [ ] `.github/workflows/ci.yml`: install → lint → test → build (GitHub-hosted runners)
+- [x] npm workspaces: `apps/hc-agent`, `apps/hc-api`, `apps/console`, `packages/shared` · TS strict, Node 26 type stripping, `node --test` (ADR-0004 notes)
+- [x] `.github/workflows/ci.yml`: install → typecheck → test → build → Docker images (GitHub-hosted runners)
+- [ ] ESLint + Prettier (deferred: `tsc --strict` covers the important part for now)
 
 ### 1.B hc-agent (Windows) 🤖
-- [ ] `GET /v1/host` (CPU per core, RAM incl. WSL VM, disks + vhdx size, SSD health, battery, network, GPU via `nvidia-smi.exe`, uptime, OS, power plan)
-- [ ] `GET /metrics` in Prometheus format (scraped in Phase 5)
-- [ ] `POST /v1/actions/power-plan|reboot|shutdown` (bearer token, 60 s cancellable delay for reboot/shutdown)
-- [ ] Bind `127.0.0.1:7070`. Task Scheduler entry added to `setup-host.ps1`. JSON logs
-- [ ] Unit tests for the parsers (`nvidia-smi` CSV, power plan output)
+- [x] Collects CPU per thread, Windows RAM + WSL VM, C: + WSL vhdx size, SSD health, battery, network rate, GPU (`nvidia-smi.exe`), uptime, OS, power mode
+- [x] One long-lived PowerShell session (no process per sample); Windows 11 power mode via `powrprof.dll` (no admin)
+- [x] **Push model**: POSTs a snapshot every 2 s, long-polls hc-api for commands (power mode, reboot/shutdown with 60 s cancellable delay). Never listens on a port
+- [x] Task `HomeCloud-Agent` (S4U, at boot) added to `setup-host.ps1`; JSON log in `C:\ProgramData\HomeCloud\logs\hc-agent.log`
+- [x] Unit tests for the parsers (9)
+- [ ] `/metrics` endpoint: moved to Phase 5 (VictoriaMetrics will scrape hc-api instead)
 
 ### 1.C hc-api 🤖
-- [ ] Fastify + zod + pino. SQLite migrations: `users`, `sessions`, `audit_log`, `settings`
-- [ ] `create-admin` command · login with argon2 password + TOTP enrolment · session cookie, 30 min idle
-- [ ] Audit middleware on every mutating request
-- [ ] `/healthz`, `/v1/session`, `/v1/host`, `/v1/host/stream` (SSE 2 s), `/v1/host/actions/*`, `/v1/platform/health`,
-      `/v1/platform/services/{name}/restart`, `/v1/cleanup` (preview + run), `/v1/limits`, `/v1/audit`
-- [ ] Docker access through docker-socket-proxy only. Tests for auth, audit and limits validation
+- [x] Fastify + zod. `node:sqlite` migrations: `users`, `sessions`, `audit_log`, `settings`
+- [x] `create-admin` / `reset-password` / `reset-totp` / `list-users` / `delete-user` CLI · scrypt password + TOTP enrolment (QR) · session cookie, 30 min idle · login rate limit
+- [x] Audit log for sign-ins and every change; CSRF header on every mutating request
+- [x] `/healthz`, `/v1/session`, `/v1/host`, `/v1/host/history`, `/v1/host/stream` (SSE), `/v1/host/power-profile`, `/v1/host/power`, `/v1/platform/health`, `/v1/platform/services/{name}/restart`, `/v1/cleanup`, `/v1/limits`, `/v1/audit`, `/v1/agent/*`
+- [x] Docker only through docker-socket-proxy (no EXEC, no VOLUMES). Clean up never removes `hc.id` containers or volumes
+- [x] Tests: auth flow, CSRF, agent token, commands, limits (9)
 
-### 1.D Console 🤖 (follow `design/console-batch1/README.md`)
-- [ ] Tailwind tokens (dark + light), self-hosted Inter + JetBrains Mono, focus ring
-- [ ] Primitives: StatusPill, RegionBadge, IdChip, ResourceMeter, Buttons, LearnPopover, Toast, ConfirmDialog, SlideOver, Skeleton, AreaChart/Sparkline, TimeRangePicker, CidrInput
-- [ ] Shell: sidebar, top bar (3 breakpoints), command palette, mobile drawer + bottom tabs, banners
-- [ ] Pages: Login + session-expired modal, Overview (real health/charts/activity; empty cards "Arrives in Phase N"), Hardware (live + controls + limits + danger zone), Audit log, placeholders
-- [ ] Apply the "Design changes" table from the phase plan (Windows wording, 2.5 GB limit, no SSO copy)
+### 1.D Console 🤖 (from `design/console-batch1/README.md`)
+- [x] Tailwind v4 tokens (dark + light), self-hosted Inter + JetBrains Mono, focus ring
+- [x] Primitives: StatusPill, RegionBadge, IdChip, Bar/meter, Buttons, Learn popover, Toast, ConfirmDialog (type-to-confirm, item lists), Skeleton, AreaChart, Sparkline, Segmented, Toggle, Banner
+- [x] Shell: sidebar (collapsible, phase tags), top bar (3 breakpoints, RAM/CPU/Disk meter, Tailscale chip, theme, account menu), command palette (Ctrl K), mobile drawer + bottom tabs
+- [x] Pages: Login (password → QR enrolment → code) + session-expired, Overview (health strip, cards with "Phase N" empty states, CPU/RAM charts 15m/1h/24h, recent activity), Hardware (7 live tiles, Eco mode, power mode, Clean up, restart service, workload limits, danger zone), Audit log, placeholders
+- [x] Design changes for Windows applied (wording, 2.5 GB limit, no SSO copy, BIOS charge limit read-only)
+- [ ] SlideOver, CidrInput: built with the pages that need them (Phase 2)
+- [x] Palette v2 + polish after your review (indigo accent, proper light theme, icon tiles, gradient charts) · top-bar meter overflow fixed · checked at 1280/1366/1440/1536/1920 px, both themes, no overflow (ADR-0004)
 
 ### 1.E Deploy 🤖 + 👤
-- [ ] `stacks/console.yml`: hc-api + console (nginx-unprivileged) + docker-socket-proxy · pinned tags · `mem_limit` · bound to `127.0.0.1` only
-- [ ] 👤 `hc-api create-admin`, store the hc-agent token with SOPS
-- [ ] 👤 `tailscale serve --bg --https=443 http://127.0.0.1:3000`
+- [x] `stacks/console.yml`: hc-docker-proxy + hc-api + hc-console · read-only, no capabilities, `mem_limit` · ports on `127.0.0.1` only (3000 Console, 3001 agent)
+- [x] `scripts/phase1-secrets.sh`: one shared agent token → `secrets/hc.env` + `%LOCALAPPDATA%\HomeCloud\agent.token`
+- [x] Tested in WSL (2026-12-09): all containers healthy · hc-api 44 MB, console 12 MB, proxy 6 MB · `/api/v1/agent/*` blocked via the Console (404) · unauthenticated API 401 · test data wiped afterwards
+- [ ] 👤 Commit + push `dev`; in WSL `cd ~/homecloud && git pull` (then `rm -rf ~/hc-test`, Claude's test copy)
+- [ ] 👤 In WSL: `./scripts/phase1-secrets.sh` → `docker compose -f stacks/console.yml up -d --build --wait`
+- [ ] 👤 In WSL: `docker compose -f stacks/console.yml exec -it hc-api node src/cli.ts create-admin --username <you>`
+- [ ] 👤 Windows (admin): `setup-host.ps1` again (registers `HomeCloud-Agent`) → `Start-ScheduledTask HomeCloud-Agent`
+- [ ] 👤 Windows: `tailscale serve reset` → `tailscale serve --bg --https=443 http://127.0.0.1:3000` · retire the smoke page: `docker compose -f stacks/smoke.yml down`
 
 ### 1.F Verify & demo
-- [ ] Phone: log in with password + TOTP
-- [ ] Hardware tiles update every 2 s and match Task Manager within ±5 %
-- [ ] Power plan change from the UI shows in Windows and in the Audit log
-- [ ] Restart hc-api from the UI → health strip goes amber → green
-- [ ] No session → 401 · `netstat` shows HomeCloud ports on `127.0.0.1` only
-- [ ] Mark Phase 1 ✅
+- [x] Claude, on this laptop: sign-in + TOTP enrolment, live Hardware tiles with real values, power-mode command → Windows → audit log, restart hc-console from the UI, mobile layout
+- [ ] 👤 Phone over Tailscale: sign in with password + authenticator code
+- [ ] 👤 Hardware tiles update every 2 s and match Task Manager within ±5 %
+- [ ] 👤 Change the power mode from the phone → Windows Settings shows it → it's in the Audit log
+- [ ] 👤 Reboot test: hc-agent comes back by itself (task) and the Console shows "hc-agent OK"
+- [ ] Mark Phase 1 ✅ · Phase 1 explainer PDF
 
 ## Phases 2–8
 Broken down when each phase starts (outline in [v2/02-phase-plans.md](v2/02-phase-plans.md)).

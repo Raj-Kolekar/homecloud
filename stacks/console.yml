@@ -1,0 +1,83 @@
+# Phase 1: the HomeCloud Console (ADR-0004, ADR-0005). Run inside WSL from ~/homecloud:
+#   ./scripts/phase1-secrets.sh                              (once: creates secrets/hc.env + the hc-agent token)
+#   docker compose -f stacks/console.yml up -d --build --wait
+#   docker compose -f stacks/console.yml exec -it hc-api node src/cli.ts create-admin --username admin
+# Open http://127.0.0.1:3000 on Windows, or publish it to your tailnet (on Windows):
+#   tailscale serve --bg --https=443 http://127.0.0.1:3000
+name: homecloud-console
+
+x-hardening: &hardening
+  restart: unless-stopped
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
+services:
+  # The only thing that touches the Docker socket. Allows just the API groups hc-api needs.
+  hc-docker-proxy:
+    image: tecnativa/docker-socket-proxy:0.3.0
+    container_name: hc-docker-proxy
+    restart: unless-stopped
+    environment:
+      CONTAINERS: 1   # list + restart + prune stopped containers
+      IMAGES: 1       # prune unused images
+      NETWORKS: 1
+      INFO: 1
+      SYSTEM: 1       # /system/df for the Clean up preview
+      BUILD: 1        # prune build cache
+      POST: 1         # needed for restart/prune; EXEC, VOLUMES, SECRETS stay off
+      LOG_LEVEL: warning
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    tmpfs: [/run, /tmp]
+    networks: [hc-control]
+    mem_limit: 48m
+    cpus: 0.25
+    labels: { hc.platform: docker-proxy }
+
+  hc-api:
+    <<: *hardening
+    build: { context: .., dockerfile: apps/hc-api/Dockerfile }
+    image: homecloud/hc-api:${HC_VERSION:-dev}
+    container_name: hc-api
+    env_file: ../secrets/hc.env       # HC_AGENT_TOKEN (gitignored; scripts/phase1-secrets.sh)
+    environment:
+      DOCKER_URL: http://hc-docker-proxy:2375
+      CONSOLE_HEALTH_URL: http://hc-console:8080/healthz
+      WORKLOAD_RAM_GIB: "2.5"
+    user: node
+    volumes:
+      - hc-api-data:/data
+    tmpfs: [/tmp]
+    ports:
+      - "127.0.0.1:3001:3001"         # for hc-agent on Windows only (mirrored localhost); never 0.0.0.0
+    networks: [hc-platform, hc-control]
+    mem_limit: 192m
+    cpus: 1.0
+    depends_on: [hc-docker-proxy]
+    labels: { hc.platform: api }
+
+  hc-console:
+    <<: *hardening
+    build: { context: .., dockerfile: apps/console/Dockerfile }
+    image: homecloud/console:${HC_VERSION:-dev}
+    container_name: hc-console
+    tmpfs: [/tmp]
+    ports:
+      - "127.0.0.1:3000:8080"
+    networks: [hc-platform]
+    mem_limit: 48m
+    cpus: 0.5
+    depends_on: [hc-api]
+    labels: { hc.platform: console }
+
+networks:
+  hc-platform:
+    external: true                    # created by ansible/roles/docker
+  hc-control:
+    name: hc-control
+    internal: true                    # hc-api <-> docker proxy only, no internet
+
+volumes:
+  hc-api-data:
+    name: hc-api-data

@@ -21,3 +21,8 @@ terraform/*.tfvars
 Thumbs.db
 .vscode/
 .idea/
+
+# Node
+node_modules/
+dist/
+*.tsbuildinfo

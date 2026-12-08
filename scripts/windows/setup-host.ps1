@@ -262,6 +262,57 @@ $dataDir = Join-Path $env:ProgramData 'HomeCloud\logs'
 if (Test-Path $dataDir) { Write-Step OK "$dataDir exists" }
 else { Invoke-Change "Create $dataDir" { New-Item -ItemType Directory -Path $dataDir -Force | Out-Null } }
 
+# ---------------------------------------------------------------- 7b. hc-agent (Phase 1)
+# Reads the real hardware on Windows and pushes it to hc-api in WSL (ADR-0005). Runs from this repo folder.
+$repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
+$node = Join-Path $env:ProgramFiles 'nodejs\node.exe'
+$npm = Join-Path $env:ProgramFiles 'nodejs\npm.cmd'
+$agentDir = Join-Path $repo 'apps\hc-agent'
+$agentToken = Join-Path $env:LOCALAPPDATA 'HomeCloud\agent.token'
+$agentLog = Join-Path $dataDir 'hc-agent.log'
+$agentArgs = "`"$agentDir\src\main.ts`" --token-file `"$agentToken`" --log-file `"$agentLog`""
+$agentTask = 'HomeCloud-Agent'
+
+if (-not (Test-Path $node)) {
+  Write-Step WARN 'Node.js not found; hc-agent needs it (re-run without -SkipWinget)'
+} else {
+  if (Test-Path (Join-Path $repo 'node_modules\zod')) {
+    Write-Step OK 'hc-agent dependencies are installed'
+  } else {
+    Invoke-Change 'Install hc-agent dependencies (npm ci, production only)' {
+      Push-Location $repo
+      try { & $npm ci --omit=dev --workspace '@homecloud/hc-agent' --no-audit --no-fund; if ($LASTEXITCODE -ne 0) { throw 'npm ci failed' } }
+      finally { Pop-Location }
+    }
+  }
+
+  $existingAgent = Get-ScheduledTask -TaskName $agentTask -ErrorAction SilentlyContinue
+  $agentOk = $false
+  if ($existingAgent) {
+    $a = $existingAgent.Actions | Select-Object -First 1
+    $agentOk = $a.Execute -eq $node -and $a.Arguments -eq $agentArgs -and
+               [string]$existingAgent.Principal.LogonType -eq $wantLogon -and $existingAgent.State -ne 'Disabled'
+  }
+  if ($agentOk) {
+    Write-Step OK "Scheduled task $agentTask ($BootMode) runs hc-agent"
+  } else {
+    Invoke-Change "Scheduled task $agentTask ($BootMode): run hc-agent at $(if ($BootMode -eq 'S4U') {'boot'} else {'sign-in'}), restart it if it stops" {
+      $user = "$env:USERDOMAIN\$env:USERNAME"
+      $action = New-ScheduledTaskAction -Execute $node -Argument $agentArgs -WorkingDirectory $agentDir
+      $trigger = if ($BootMode -eq 'S4U') { New-ScheduledTaskTrigger -AtStartup } else { New-ScheduledTaskTrigger -AtLogOn -User $user }
+      $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType $wantLogon -RunLevel Limited
+      $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
+        -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) -StartWhenAvailable
+      Register-ScheduledTask -TaskName $agentTask -Action $action -Trigger $trigger -Principal $principal -Settings $settings `
+        -Description 'HomeCloud (ADR-0005): hc-agent reads the real hardware and reports it to hc-api in WSL.' -Force | Out-Null
+    }
+  }
+  if (-not (Test-Path $agentToken)) {
+    $script:nextSteps.Add('In WSL: cd ~/homecloud && ./scripts/phase1-secrets.sh    # creates the hc-agent token')
+  }
+  $script:nextSteps.Add("Start-ScheduledTask $agentTask    # after the console stack is up (log: $agentLog)")
+}
+
 # ---------------------------------------------------------------- 8. report only
 try {
   $fw = Get-NetFirewallProfile | Where-Object { -not $_.Enabled }
