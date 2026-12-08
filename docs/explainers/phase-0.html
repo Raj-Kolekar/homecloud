@@ -1,0 +1,533 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>HomeCloud: Phase 0 Explained</title>
+<style>
+  @page { size: A4; margin: 17mm 16mm 16mm 16mm;
+    @top-left  { content: "HomeCloud · Phase 0"; font: 700 8.5pt 'Segoe UI', Arial, sans-serif; color: #1f2430; vertical-align: bottom; padding-bottom: 3mm; border-bottom: 0.4pt solid #c9ced8; }
+    @top-right { content: "Windows 11 + WSL2 · verified 2026-12-08"; font: 400 8pt 'Segoe UI', Arial, sans-serif; color: #7a8394; vertical-align: bottom; padding-bottom: 3mm; border-bottom: 0.4pt solid #c9ced8; }
+    @bottom-right { content: counter(page); font: 400 8pt 'Segoe UI', Arial, sans-serif; color: #7a8394; vertical-align: top; padding-top: 3mm; border-top: 0.4pt solid #c9ced8; }
+    @bottom-left { content: ""; border-top: 0.4pt solid #c9ced8; }
+  }
+  @page cover { margin: 0; @top-left { content: none; border: 0 } @top-right { content: none; border: 0 } @bottom-right { content: none; border: 0 } @bottom-left { content: none; border: 0 } }
+
+  * { box-sizing: border-box; }
+  html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body { margin: 0; font-family: 'Segoe UI', 'DejaVu Sans Condensed', Arial, sans-serif; font-size: 9.6pt; line-height: 1.42; color: #1f2430; }
+  code, .mono { font-family: Consolas, 'DejaVu Sans Mono', monospace; font-size: 0.95em; }
+
+  /* cover */
+  .cover { page: cover; height: 297mm; background: #1f2430; color: #fff; position: relative; break-after: page; }
+  .cover .stripe { position: absolute; top: 78mm; left: 0; right: 0; height: 3.2mm; background: #f39c12; }
+  .cover .inner { position: absolute; top: 92mm; left: 17mm; right: 17mm; }
+  .cover h1 { font-size: 30pt; margin: 0 0 3mm; letter-spacing: -0.3pt; }
+  .cover .sub { color: #f39c12; font-weight: 700; font-size: 13.5pt; margin-bottom: 3mm; }
+  .cover .tag { color: #aab2c0; font-size: 10pt; margin-bottom: 14mm; }
+  .cover ol { list-style: none; padding: 0; margin: 0; font-size: 9.6pt; color: #dfe3ea; }
+  .cover li { margin: 0 0 2.4mm; }
+  .cover li b { display: inline-block; width: 9mm; color: #f39c12; font-weight: 600; }
+  .cover .foot { position: absolute; bottom: 13mm; left: 17mm; color: #7d8696; font-style: italic; font-size: 8.4pt; }
+
+  h2 { font-size: 19pt; margin: 0 0 2.5mm; letter-spacing: -0.2pt; }
+  h3 { color: #c87a12; font-size: 12pt; margin: 5mm 0 1.5mm; }
+  p { margin: 0 0 2.4mm; }
+  .chapter { break-before: page; }
+  .lead { font-size: 10.2pt; }
+
+  table { width: 100%; border-collapse: collapse; margin: 1.5mm 0 3.5mm; font-size: 8.7pt; break-inside: avoid; }
+  th { background: #2b303b; color: #fff; text-align: left; font-weight: 600; padding: 1.4mm 2mm; }
+  td { padding: 1.3mm 2mm; border-bottom: 0.4pt solid #dde1e8; vertical-align: top; }
+  tr:nth-child(even) td { background: #f4f6f9; }
+  td:first-child { font-weight: 600; }
+
+  figure { margin: 2mm 0 4mm; break-inside: avoid; }
+  figure svg { width: 100%; height: auto; display: block; }
+  figcaption { color: #7a8394; font-style: italic; font-size: 8.4pt; margin-top: 1.2mm; }
+
+  .box { border-left: 2.2mm solid #f39c12; background: #fff7ea; padding: 2.4mm 3.2mm; margin: 2mm 0 3.5mm; break-inside: avoid; }
+  .box.green { border-color: #3f9142; background: #eef8ee; }
+  .box.blue  { border-color: #3b6fd6; background: #eef3fc; }
+  .box b:first-child { margin-right: 1mm; }
+  .cols { display: flex; gap: 5mm; }
+  .cols > div { flex: 1; }
+  .ok { color: #2f7d32; font-weight: 700; }
+  .no { color: #c0392b; font-weight: 700; }
+  .k { display: inline-block; min-width: 13mm; }
+</style>
+</head>
+<body>
+
+<!-- ============================================================ COVER -->
+<section class="cover">
+  <div class="stripe"></div>
+  <div class="inner">
+    <h1>HomeCloud: Phase 0 Explained</h1>
+    <div class="sub">What we built on your laptop, why, and how the pieces fit</div>
+    <div class="tag">Windows 11 · WSL2 · Docker · Tailscale · Ansible: high level, plain words, lots of pictures</div>
+    <ol>
+      <li><b>1</b>The big idea in one picture</li>
+      <li><b>2</b>What is on the laptop now</li>
+      <li><b>3</b>WSL2: real Linux inside Windows</li>
+      <li><b>4</b>Docker: apps in boxes</li>
+      <li><b>5</b>Tailscale: your private network</li>
+      <li><b>6</b>Ansible: the setup written as a recipe</li>
+      <li><b>7</b>The Windows script and the checks</li>
+      <li><b>8</b>How we proved it works</li>
+      <li><b>9</b>Bumps we hit and how we fixed them</li>
+      <li><b>10</b>What comes next: Phase 1</li>
+    </ol>
+  </div>
+  <div class="foot">Phase 0 complete · 32 automatic checks passing · reboot test passed without signing in</div>
+</section>
+
+<!-- ============================================================ HOW TO READ -->
+<section>
+  <h2>How to read this</h2>
+  <p class="lead">Phase 0 turned your laptop into an <b>always-on server</b> that you can reach from your phone, while keeping Windows
+  for everyday use. Nothing here needs to be memorised: each chapter answers <b>what</b> a piece is, <b>why</b> we use it, and
+  <b>how</b> it is set up, mostly with a diagram.</p>
+  <table>
+    <tr><th style="width:24%">Word</th><th style="width:48%">Plain meaning</th><th>Like in AWS…</th></tr>
+    <tr><td>Host</td><td>The physical laptop that runs everything</td><td>The data centre</td></tr>
+    <tr><td>WSL2</td><td>A small, fast Linux computer that lives inside Windows</td><td>An EC2 machine</td></tr>
+    <tr><td>Docker / container</td><td>A sealed box holding one app and everything it needs</td><td>ECS task</td></tr>
+    <tr><td>Tailscale / tailnet</td><td>A private, encrypted network joining only your devices</td><td>Client VPN</td></tr>
+    <tr><td>Ansible / playbook</td><td>A written recipe that sets up a machine the same way every time</td><td>CloudFormation (for a server)</td></tr>
+    <tr><td>Idempotent</td><td>Safe to run again: a second run changes nothing</td><td>Stack update with no changes</td></tr>
+    <tr><td>localhost / 127.0.0.1</td><td>"This computer only". Nothing outside can reach it directly</td><td>A private subnet</td></tr>
+    <tr><td>Port</td><td>A numbered door on a computer (8080 = our test page)</td><td>Security group rule</td></tr>
+  </table>
+  <div class="box"><b>One rule behind everything:</b> nothing is opened to the internet. Your router has no port forwards, and every
+  app listens on <code>127.0.0.1</code> only. The <i>only</i> way in is Tailscale, from your own signed-in devices.</div>
+  <table>
+    <tr><th style="width:24%">Before Phase 0</th><th>After Phase 0</th></tr>
+    <tr><td>Normal Windows laptop</td><td>Windows laptop that never sleeps, survives restarts and runs Linux + Docker in the background</td></tr>
+    <tr><td>No way in from outside</td><td>Your phone opens a page served by the laptop from anywhere, privately</td></tr>
+    <tr><td>Setup only in your head</td><td>Setup written as scripts and a recipe in Git: rebuildable in an evening</td></tr>
+  </table>
+</section>
+
+<!-- ============================================================ 1 BIG IDEA -->
+<section class="chapter">
+  <h2>1. The big idea in one picture</h2>
+  <p>Think of the laptop as a tiny cloud <b>region</b>. Inside it, boxes sit inside boxes: Windows holds a Linux machine
+  (WSL2), Linux holds Docker, and Docker holds the apps. Your phone reaches the innermost box through one private,
+  encrypted path (Tailscale), and that path is the only way in.</p>
+  <figure>
+    <svg viewBox="0 0 680 262" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial" font-size="11">
+      <defs><marker id="a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3b6fd6"/></marker></defs>
+      <rect x="15" y="40" width="130" height="54" rx="7" fill="#eef3fc" stroke="#3b6fd6" stroke-width="1.4"/>
+      <text x="80" y="62" text-anchor="middle" font-weight="700">Your phone</text>
+      <text x="80" y="80" text-anchor="middle" fill="#5c6779" font-size="10">anywhere: 4G or Wi-Fi</text>
+      <rect x="15" y="150" width="130" height="54" rx="7" fill="#eef3fc" stroke="#3b6fd6" stroke-width="1.4"/>
+      <text x="80" y="172" text-anchor="middle" font-weight="700">Your PC / browser</text>
+      <text x="80" y="190" text-anchor="middle" fill="#5c6779" font-size="10">signed in to Tailscale</text>
+
+      <rect x="178" y="28" width="150" height="190" rx="12" fill="#f5f8fe" stroke="#3b6fd6" stroke-dasharray="6 4" stroke-width="1.4"/>
+      <text x="253" y="62" text-anchor="middle" font-weight="700" fill="#3b6fd6" font-size="13">Tailscale</text>
+      <text x="253" y="82" text-anchor="middle" fill="#5c6779" font-size="10">private + encrypted</text>
+      <text x="253" y="97" text-anchor="middle" fill="#5c6779" font-size="10">only your devices</text>
+      <rect x="236" y="118" width="34" height="26" rx="4" fill="#3b6fd6"/>
+      <path d="M243,118 v-8 a10,10 0 0 1 20,0 v8" fill="none" stroke="#3b6fd6" stroke-width="3"/>
+      <text x="253" y="170" text-anchor="middle" fill="#5c6779" font-size="10">https://&lt;laptop&gt;</text>
+      <text x="253" y="184" text-anchor="middle" fill="#5c6779" font-size="10">.&lt;tailnet&gt;.ts.net</text>
+
+      <line x1="145" y1="67" x2="176" y2="92" stroke="#3b6fd6" stroke-width="1.8" marker-end="url(#a1)"/>
+      <line x1="145" y1="177" x2="176" y2="152" stroke="#3b6fd6" stroke-width="1.8" marker-end="url(#a1)"/>
+      <line x1="328" y1="123" x2="372" y2="123" stroke="#3b6fd6" stroke-width="1.8" marker-end="url(#a1)"/>
+
+      <rect x="374" y="14" width="296" height="232" rx="12" fill="#eaf6e9" stroke="#3f9142" stroke-width="1.6"/>
+      <text x="522" y="35" text-anchor="middle" font-weight="700">Laptop: always on</text>
+      <rect x="388" y="46" width="268" height="188" rx="8" fill="#fff" stroke="#8a94a6"/>
+      <text x="400" y="64" font-weight="700" fill="#5c6779">Windows 11</text>
+      <text x="645" y="64" text-anchor="end" fill="#5c6779" font-size="9.5">Tailscale app lives here</text>
+      <rect x="402" y="74" width="240" height="148" rx="7" fill="#fff6e8" stroke="#e8820c"/>
+      <text x="414" y="92" font-weight="700" fill="#b8650a">WSL2 · Ubuntu 24.04</text>
+      <rect x="416" y="102" width="212" height="108" rx="6" fill="#eef3fc" stroke="#3b6fd6"/>
+      <text x="428" y="120" font-weight="700" fill="#3b6fd6">Docker</text>
+      <rect x="430" y="132" width="184" height="64" rx="6" fill="#eaf6e9" stroke="#3f9142"/>
+      <text x="522" y="158" text-anchor="middle" font-weight="700">Smoke test page</text>
+      <text x="522" y="176" text-anchor="middle" font-family="Consolas" font-size="10">127.0.0.1:8080</text>
+
+      <text x="253" y="246" text-anchor="middle" fill="#c0392b" font-weight="700" font-size="10.5">✗ no ports opened on your router</text>
+    </svg>
+    <figcaption>Figure 1.1: Boxes inside boxes. Only your own devices can follow the blue path in.</figcaption>
+  </figure>
+  <h3>1.1 Why this shape?</h3>
+  <table>
+    <tr><th style="width:26%">Choice</th><th>Why</th></tr>
+    <tr><td>Keep Windows</td><td>You use the laptop daily and didn't want a reinstall. The cost is about 2–3 GB of RAM (ADR-0005).</td></tr>
+    <tr><td>Linux inside (WSL2)</td><td>Servers, Docker and nearly every cloud tool are built for Linux.</td></tr>
+    <tr><td>Docker for apps</td><td>Each app is sealed, has a memory limit, and can be rebuilt in seconds.</td></tr>
+    <tr><td>Tailscale for access</td><td>Reach it from anywhere without opening your home network to the internet.</td></tr>
+    <tr><td>Scripts + Ansible</td><td>The whole setup is written down, so it can be checked and rebuilt.</td></tr>
+  </table>
+</section>
+
+<!-- ============================================================ 2 WHAT'S ON THE LAPTOP -->
+<section class="chapter">
+  <h2>2. What is on the laptop now</h2>
+  <p>Each layer only depends on the one below it. The right-hand column shows <b>what set it up</b>, so you know which file to
+  look at if a layer ever needs fixing.</p>
+  <figure>
+    <svg viewBox="0 0 680 262" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial" font-size="11">
+      <text x="225" y="14" text-anchor="middle" font-weight="700" fill="#7a8394" font-size="10">LAYER</text>
+      <text x="560" y="14" text-anchor="middle" font-weight="700" fill="#7a8394" font-size="10">SET UP BY</text>
+      <g>
+        <rect x="15" y="22" width="420" height="40" rx="6" fill="#3f9142"/>
+        <text x="225" y="47" text-anchor="middle" fill="#fff" font-weight="700">Smoke test page (nginx container)</text>
+        <text x="560" y="47" text-anchor="middle" font-family="Consolas" font-size="10.5">docker compose … smoke.yml</text>
+
+        <rect x="15" y="70" width="420" height="40" rx="6" fill="#3b6fd6"/>
+        <text x="225" y="95" text-anchor="middle" fill="#fff" font-weight="700">Docker Engine + networks hc-platform, hc-obs</text>
+        <text x="560" y="95" text-anchor="middle">Ansible · docker role</text>
+
+        <rect x="15" y="118" width="420" height="40" rx="6" fill="#e8820c"/>
+        <text x="225" y="143" text-anchor="middle" fill="#fff" font-weight="700">Ubuntu 24.04 in WSL2 (systemd on, auto-updates)</text>
+        <text x="560" y="137" text-anchor="middle">wsl --install · wsl.conf</text>
+        <text x="560" y="152" text-anchor="middle">Ansible · base role</text>
+
+        <rect x="15" y="166" width="420" height="40" rx="6" fill="#5c6779"/>
+        <text x="225" y="191" text-anchor="middle" fill="#fff" font-weight="700">Windows 11: power, updates, boot task, Tailscale</text>
+        <text x="560" y="191" text-anchor="middle" font-family="Consolas" font-size="10.5">setup-host.ps1</text>
+
+        <rect x="15" y="214" width="420" height="40" rx="6" fill="#2b303b"/>
+        <text x="225" y="239" text-anchor="middle" fill="#fff" font-weight="700">Hardware: Ryzen 5 · 8 GB · GTX 1650 Ti · 477 GB SSD</text>
+        <text x="560" y="239" text-anchor="middle">already there</text>
+      </g>
+      <line x1="445" y1="22" x2="445" y2="254" stroke="#dde1e8"/>
+    </svg>
+    <figcaption>Figure 2.1: The layer cake and who built each layer.</figcaption>
+  </figure>
+  <h3>2.1 Where the memory goes</h3>
+  <p>The laptop has 7.36 GB usable. Windows keeps its share, and the Linux side is <b>capped</b> so it can never starve Windows.</p>
+  <figure>
+    <svg viewBox="0 0 680 92" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial" font-size="11">
+      <rect x="15" y="12" width="258" height="40" fill="#8a94a6"/>
+      <rect x="273" y="12" width="392" height="40" fill="#e8820c"/>
+      <rect x="273" y="12" width="44" height="40" fill="#b8650a"/>
+      <text x="144" y="37" text-anchor="middle" fill="#fff" font-weight="700">Windows ≈ 2.9 GB</text>
+      <text x="490" y="37" text-anchor="middle" fill="#fff" font-weight="700">Linux (WSL2) limit 4.5 GB</text>
+      <text x="295" y="68" text-anchor="middle" fill="#5c6779" font-size="10">used today ≈ 0.5 GB</text>
+      <text x="490" y="68" text-anchor="middle" fill="#5c6779" font-size="10">room for HomeCloud (≈ 1.2 GB) + your apps (≈ 2.5 GB)</text>
+      <text x="15" y="86" fill="#7a8394" font-size="9.5">0</text>
+      <text x="665" y="86" text-anchor="end" fill="#7a8394" font-size="9.5">7.36 GB</text>
+    </svg>
+    <figcaption>Figure 2.2: The 4.5 GB cap is set in <code>.wslconfig</code>. A 16 GB RAM upgrade would simply raise it.</figcaption>
+  </figure>
+</section>
+
+<!-- ============================================================ 3 WSL2 -->
+<section class="chapter">
+  <h2>3. WSL2: real Linux inside Windows</h2>
+  <div class="cols">
+    <div><h3 style="margin-top:0">What</h3><p>A lightweight virtual machine, built into Windows, that runs a real Ubuntu Linux. It starts in
+    about a second and uses memory only as it needs it.</p></div>
+    <div><h3 style="margin-top:0">Why</h3><p>Docker and server software are made for Linux. WSL2 gives us real Linux
+    <i>without</i> wiping Windows. It's the reason you didn't have to reinstall anything.</p></div>
+  </div>
+  <figure>
+    <svg viewBox="0 0 680 196" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial" font-size="11">
+      <rect x="10" y="8" width="660" height="180" rx="12" fill="#f6f7f9" stroke="#8a94a6" stroke-width="1.4"/>
+      <text x="26" y="30" font-weight="700" fill="#5c6779">Windows 11</text>
+      <rect x="30" y="44" width="250" height="96" rx="8" fill="#fff" stroke="#8a94a6"/>
+      <text x="155" y="66" text-anchor="middle" font-weight="700">Windows side</text>
+      <text x="155" y="86" text-anchor="middle" fill="#5c6779">Edge / Chrome · Tailscale app</text>
+      <text x="155" y="102" text-anchor="middle" fill="#5c6779">hc-agent (coming in Phase 1)</text>
+      <text x="155" y="122" text-anchor="middle" fill="#5c6779" font-size="10">sees the real battery, CPU, GPU</text>
+      <rect x="400" y="44" width="250" height="96" rx="8" fill="#fff6e8" stroke="#e8820c"/>
+      <text x="525" y="66" text-anchor="middle" font-weight="700" fill="#b8650a">WSL2 · Ubuntu 24.04</text>
+      <text x="525" y="86" text-anchor="middle" fill="#5c6779">systemd (starts services)</text>
+      <text x="525" y="102" text-anchor="middle" fill="#5c6779">Docker and its containers</text>
+      <text x="525" y="122" text-anchor="middle" fill="#5c6779" font-size="10">capped at 4.5 GB RAM</text>
+      <rect x="30" y="150" width="620" height="28" rx="6" fill="#eef3fc" stroke="#3b6fd6"/>
+      <text x="340" y="168" text-anchor="middle" fill="#3b6fd6" font-weight="700">Shared localhost (127.0.0.1) in both directions: "mirrored networking"</text>
+      <path d="M280,92 C330,92 350,92 398,92" stroke="#3b6fd6" stroke-width="1.6" fill="none" stroke-dasharray="5 3"/>
+      <text x="340" y="84" text-anchor="middle" fill="#3b6fd6" font-size="10">talk freely</text>
+    </svg>
+    <figcaption>Figure 3.1: Windows and Linux share "localhost", so a page served in Linux opens in Windows at 127.0.0.1.</figcaption>
+  </figure>
+  <h3>3.1 How it is configured</h3>
+  <table>
+    <tr><th style="width:30%">Setting (file)</th><th style="width:22%">Value</th><th>In plain words</th></tr>
+    <tr><td>memory (<code>.wslconfig</code>)</td><td>4.5 GB</td><td>Linux can never take more than this</td></tr>
+    <tr><td>swap</td><td>2 GB</td><td>Overflow space on disk if memory gets tight</td></tr>
+    <tr><td>networkingMode</td><td>mirrored</td><td>Same network and localhost as Windows</td></tr>
+    <tr><td>sparseVhd · autoMemoryReclaim</td><td>on</td><td>Give unused disk and memory back to Windows</td></tr>
+    <tr><td>systemd (<code>/etc/wsl.conf</code>)</td><td>true</td><td>Linux starts Docker by itself, like a real server</td></tr>
+    <tr><td>appendWindowsPath</td><td>false</td><td>Keep Windows programs out of Linux (faster, fewer surprises)</td></tr>
+  </table>
+  <h3>3.2 Surviving a restart without anyone signing in</h3>
+  <figure>
+    <svg viewBox="0 0 680 92" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial" font-size="10.5">
+      <g font-weight="700" fill="#fff" text-anchor="middle">
+        <path d="M10,14 h112 l14,22 l-14,22 h-112 z" fill="#5c6779"/><text x="70" y="40">Power on</text>
+        <path d="M140,14 h112 l14,22 l-14,22 h-112 l14,-22 z" fill="#8a94a6"/><text x="203" y="40">Windows starts</text>
+        <path d="M270,14 h130 l14,22 l-14,22 h-130 l14,-22 z" fill="#3b6fd6"/><text x="342" y="35">HomeCloud-WSL</text><text x="342" y="49" font-weight="400" font-size="9.5">boot task</text>
+        <path d="M418,14 h112 l14,22 l-14,22 h-112 l14,-22 z" fill="#e8820c"/><text x="481" y="40">Ubuntu + systemd</text>
+        <path d="M548,14 h118 l0,44 h-118 l14,-22 z" fill="#3f9142"/><text x="611" y="35">Docker →</text><text x="611" y="49">apps back</text>
+      </g>
+      <text x="342" y="78" text-anchor="middle" fill="#5c6779">runs before anyone signs in (no password stored), and Tailscale's "Run unattended" keeps the path open</text>
+    </svg>
+    <figcaption>Figure 3.2: You tested this: rebooted, didn't sign in, and the page was back within 5 minutes.</figcaption>
+  </figure>
+</section>
+
+<!-- ============================================================ 4 DOCKER -->
+<section class="chapter">
+  <h2>4. Docker: apps in boxes</h2>
+  <div class="cols">
+    <div><h3 style="margin-top:0">What</h3><p>Docker runs each app in a <b>container</b>: a sealed box with the app and everything it needs.
+    Boxes start in seconds, get a memory limit, and can be thrown away and recreated identically.</p></div>
+    <div><h3 style="margin-top:0">Why</h3><p>Later, every HomeCloud "instance" and "service" <i>is</i> a container. Docker networks also become
+    our VPC subnets in Phase 2. Phase 0 just proves Docker works, using one small test page.</p></div>
+  </div>
+  <figure>
+    <svg viewBox="0 0 680 214" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial" font-size="11">
+      <defs><marker id="a4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3f9142"/></marker></defs>
+      <rect x="10" y="8" width="440" height="198" rx="12" fill="#eef3fc" stroke="#3b6fd6" stroke-width="1.4"/>
+      <text x="26" y="30" font-weight="700" fill="#3b6fd6">Docker Engine (inside WSL2)</text>
+      <rect x="28" y="44" width="404" height="74" rx="8" fill="#fff" stroke="#3f9142"/>
+      <text x="40" y="62" font-weight="700">hc-platform <tspan font-family="Consolas" font-weight="400" fill="#5c6779">172.18.0.0/24</tspan></text>
+      <text x="420" y="62" text-anchor="end" fill="#3f9142" font-size="10">internet allowed</text>
+      <rect x="42" y="72" width="170" height="36" rx="6" fill="#eaf6e9" stroke="#3f9142"/>
+      <text x="127" y="94" text-anchor="middle" font-weight="700">smoke page (nginx)</text>
+      <text x="318" y="106" text-anchor="middle" fill="#7a8394" font-size="10">Console, gateway, storage later</text>
+      <rect x="28" y="128" width="404" height="64" rx="8" fill="#fff" stroke="#8a94a6" stroke-dasharray="5 3"/>
+      <text x="40" y="146" font-weight="700">hc-obs <tspan font-family="Consolas" font-weight="400" fill="#5c6779">172.18.1.0/24</tspan></text>
+      <text x="420" y="146" text-anchor="end" fill="#c0392b" font-size="10">no internet (internal)</text>
+      <text x="230" y="174" text-anchor="middle" fill="#7a8394" font-size="10">empty for now: logs and metrics live here from Phase 5</text>
+
+      <line x1="212" y1="90" x2="508" y2="62" stroke="#3f9142" stroke-width="1.8" marker-end="url(#a4)"/>
+      <rect x="510" y="40" width="160" height="44" rx="8" fill="#eaf6e9" stroke="#3f9142"/>
+      <text x="590" y="58" text-anchor="middle" font-weight="700">127.0.0.1:8080</text>
+      <text x="590" y="74" text-anchor="middle" fill="#5c6779" font-size="10">this computer only ✓</text>
+      <rect x="510" y="110" width="160" height="44" rx="8" fill="#fdecea" stroke="#c0392b" stroke-dasharray="5 3"/>
+      <text x="590" y="128" text-anchor="middle" font-weight="700" fill="#c0392b">0.0.0.0:8080</text>
+      <text x="590" y="144" text-anchor="middle" fill="#c0392b" font-size="10">whole network ✗ never</text>
+    </svg>
+    <figcaption>Figure 4.1: Two networks (think "subnets") and one strict door rule: loopback only.</figcaption>
+  </figure>
+  <table>
+    <tr><th style="width:30%">Decision</th><th>Why it matters</th></tr>
+    <tr><td>Docker Engine, not Docker Desktop</td><td>Lighter (saves ≈ 0.5–1 GB), and the same Docker real Linux servers use</td></tr>
+    <tr><td>Address pool <code>172.18.0.0/15</code></td><td>Docker can only pick addresses there, so it never clashes with your Wi-Fi (192.168.1.x), Tailscale (100.x) or our future VPCs (10.10.x / 10.20.x)</td></tr>
+    <tr><td>Bind to <code>127.0.0.1</code> only</td><td>A container can't accidentally appear on your home Wi-Fi</td></tr>
+    <tr><td>Pinned image tags, memory limits, health checks</td><td>Same version every time; one app can't eat all the RAM; Docker knows if it's healthy</td></tr>
+  </table>
+</section>
+
+<!-- ============================================================ 5 TAILSCALE -->
+<section class="chapter">
+  <h2>5. Tailscale: your private network</h2>
+  <div class="cols">
+    <div><h3 style="margin-top:0">What</h3><p>An app that joins <b>your</b> devices (laptop, phone, PC) into one private network called a
+    <i>tailnet</i>. Traffic between them is encrypted end to end (WireGuard).</p></div>
+    <div><h3 style="margin-top:0">Why</h3><p>The usual way to reach a home server is opening a port on the router, which exposes it
+    to the whole internet. Tailscale needs <b>no open ports</b>: devices dial <i>out</i> and find each other.</p></div>
+  </div>
+  <figure>
+    <svg viewBox="0 0 680 236" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial" font-size="11">
+      <defs>
+        <marker id="a5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="#3b6fd6"/></marker>
+        <marker id="g5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="#8a94a6"/></marker>
+      </defs>
+      <rect x="220" y="6" width="240" height="50" rx="8" fill="#f6f7f9" stroke="#8a94a6"/>
+      <text x="340" y="26" text-anchor="middle" font-weight="700">Tailscale coordination</text>
+      <text x="340" y="44" text-anchor="middle" fill="#5c6779" font-size="10">introduces your devices · never sees your data</text>
+      <line x1="230" y1="56" x2="110" y2="104" stroke="#8a94a6" stroke-dasharray="4 3" marker-start="url(#g5)"/>
+      <line x1="450" y1="56" x2="530" y2="104" stroke="#8a94a6" stroke-dasharray="4 3" marker-start="url(#g5)"/>
+      <text x="40" y="82" fill="#7a8394" font-size="9.5">① sign in, swap keys</text>
+
+      <rect x="20" y="106" width="150" height="58" rx="8" fill="#eef3fc" stroke="#3b6fd6" stroke-width="1.4"/>
+      <text x="95" y="130" text-anchor="middle" font-weight="700">Your phone</text>
+      <text x="95" y="148" text-anchor="middle" fill="#5c6779" font-size="10">Tailscale app on</text>
+
+      <line x1="172" y1="135" x2="398" y2="135" stroke="#3b6fd6" stroke-width="3" marker-start="url(#a5)" marker-end="url(#a5)"/>
+      <text x="285" y="126" text-anchor="middle" fill="#3b6fd6" font-weight="700" font-size="10.5">② direct encrypted tunnel</text>
+      <text x="285" y="152" text-anchor="middle" fill="#5c6779" font-size="9.5">(relayed, still encrypted, if a direct path isn't possible)</text>
+
+      <rect x="400" y="96" width="270" height="132" rx="10" fill="#eaf6e9" stroke="#3f9142" stroke-width="1.4"/>
+      <text x="535" y="116" text-anchor="middle" font-weight="700">Laptop</text>
+      <rect x="414" y="124" width="242" height="38" rx="6" fill="#fff" stroke="#3b6fd6"/>
+      <text x="535" y="140" text-anchor="middle" font-weight="700" fill="#3b6fd6">tailscale serve</text>
+      <text x="535" y="155" text-anchor="middle" fill="#5c6779" font-size="9.5">https://&lt;laptop&gt;.&lt;tailnet&gt;.ts.net → 127.0.0.1:8080</text>
+      <line x1="535" y1="162" x2="535" y2="178" stroke="#3f9142" stroke-width="1.6"/>
+      <rect x="414" y="178" width="242" height="38" rx="6" fill="#fff6e8" stroke="#e8820c"/>
+      <text x="535" y="195" text-anchor="middle" font-weight="700">smoke page in WSL2 / Docker</text>
+      <text x="535" y="209" text-anchor="middle" fill="#5c6779" font-size="9.5">③ served only on localhost</text>
+    </svg>
+    <figcaption>Figure 5.1: The coordinator only introduces devices. Your data flows directly, encrypted, between them.</figcaption>
+  </figure>
+  <h3>5.1 Port forwarding vs Tailscale</h3>
+  <table>
+    <tr><th style="width:26%"></th><th style="width:37%">Open a router port</th><th>Tailscale (what we use)</th></tr>
+    <tr><td>Who can try to connect</td><td class="no">Anyone on the internet</td><td class="ok">Only your signed-in devices</td></tr>
+    <tr><td>Router changes</td><td>Port forward + often dynamic DNS</td><td>None</td></tr>
+    <tr><td>Encryption</td><td>Only if you set up TLS yourself</td><td>Always (WireGuard), plus HTTPS from <code>serve</code></td></tr>
+    <tr><td>Works on 4G / other Wi-Fi</td><td>Yes, but so do attackers</td><td>Yes</td></tr>
+  </table>
+  <div class="box blue"><b>Two settings that make it a server:</b> <b>Run unattended</b> keeps the laptop in the tailnet
+  even when nobody is signed in to Windows, and <code>tailscale serve</code> publishes a localhost page to your tailnet over HTTPS.
+  Nobody outside your tailnet can open it.</div>
+</section>
+
+<!-- ============================================================ 6 ANSIBLE -->
+<section class="chapter">
+  <h2>6. Ansible: the setup written as a recipe</h2>
+  <div class="cols">
+    <div><h3 style="margin-top:0">What</h3><p>Ansible reads a <b>playbook</b> (a YAML recipe) and makes the machine match it: install these
+    packages, write this config, create these networks. Recipes are split into <b>roles</b>.</p></div>
+    <div><h3 style="margin-top:0">Why</h3><p>Typing commands by hand gets forgotten. A recipe in Git is documentation that
+    <i>runs</i>. It is <b>idempotent</b>: run it again and it changes nothing, so it's always safe to re-run.</p></div>
+  </div>
+  <figure>
+    <svg viewBox="0 0 680 222" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial" font-size="11">
+      <defs><marker id="a6" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#455064"/></marker></defs>
+      <rect x="10" y="80" width="120" height="60" rx="8" fill="#2b303b"/>
+      <text x="70" y="106" text-anchor="middle" fill="#fff" font-weight="700" font-family="Consolas">site.yml</text>
+      <text x="70" y="124" text-anchor="middle" fill="#c9ced8" font-size="10">the playbook</text>
+      <line x1="130" y1="110" x2="160" y2="110" stroke="#455064" stroke-width="1.6" marker-end="url(#a6)"/>
+      <rect x="162" y="66" width="140" height="88" rx="8" fill="#f6f7f9" stroke="#8a94a6"/>
+      <text x="232" y="86" text-anchor="middle" font-weight="700">Safety checks</text>
+      <text x="232" y="106" text-anchor="middle" fill="#5c6779" font-size="10">Ubuntu 24.04? ✓</text>
+      <text x="232" y="122" text-anchor="middle" fill="#5c6779" font-size="10">running in WSL? ✓</text>
+      <text x="232" y="138" text-anchor="middle" fill="#5c6779" font-size="10">systemd on? ✓</text>
+      <line x1="302" y1="110" x2="332" y2="110" stroke="#455064" stroke-width="1.6" marker-end="url(#a6)"/>
+
+      <rect x="334" y="10" width="336" height="44" rx="7" fill="#eaf6e9" stroke="#3f9142"/>
+      <text x="350" y="30" font-weight="700">base <tspan fill="#2f7d32">✓ ran</tspan></text>
+      <text x="350" y="46" fill="#5c6779" font-size="10">git, curl, jq · timezone · automatic security updates · python3-debian</text>
+      <rect x="334" y="62" width="336" height="44" rx="7" fill="#eaf6e9" stroke="#3f9142"/>
+      <text x="350" y="82" font-weight="700">docker <tspan fill="#2f7d32">✓ ran</tspan></text>
+      <text x="350" y="98" fill="#5c6779" font-size="10">Docker Engine + Compose · log rotation · address pool · 2 networks</text>
+      <rect x="334" y="114" width="336" height="30" rx="7" fill="#f6f7f9" stroke="#b9c0cc" stroke-dasharray="4 3"/>
+      <text x="350" y="133" fill="#7a8394"><tspan font-weight="700">power</tspan> skipped: Windows power plan does this</text>
+      <rect x="334" y="150" width="336" height="30" rx="7" fill="#f6f7f9" stroke="#b9c0cc" stroke-dasharray="4 3"/>
+      <text x="350" y="169" fill="#7a8394"><tspan font-weight="700">tailscale</tspan> skipped: the Windows app does this</text>
+      <rect x="334" y="186" width="336" height="30" rx="7" fill="#f6f7f9" stroke="#b9c0cc" stroke-dasharray="4 3"/>
+      <text x="350" y="205" fill="#7a8394"><tspan font-weight="700">firewall</tspan> skipped: Windows Firewall does this</text>
+    </svg>
+    <figcaption>Figure 6.1: One playbook, five roles. On WSL, three roles step aside because Windows already does their job.</figcaption>
+  </figure>
+  <h3>6.1 Reading the result line</h3>
+  <table>
+    <tr><th style="width:22%">Word</th><th style="width:45%">Meaning</th><th>Your runs</th></tr>
+    <tr><td>ok</td><td>Already correct, nothing to do</td><td>1st: 16</td></tr>
+    <tr><td>changed</td><td>Ansible fixed something to match the recipe</td><td>1st: 6 → 2nd: <b>0</b> (idempotent ✓)</td></tr>
+    <tr><td>skipped</td><td>Not needed on this machine</td><td>13 (the Windows-handled roles)</td></tr>
+    <tr><td>failed</td><td>Something went wrong. Read the red text</td><td>0 (after one fix, see chapter 9)</td></tr>
+  </table>
+  <div class="box green"><b>Why it matters later:</b> if the laptop's disk dies, a fresh Windows + <code>setup-host.ps1</code> +
+  <code>wsl --install</code> + <code>ansible-playbook</code> rebuilds the whole base in an evening.</div>
+</section>
+
+<!-- ============================================================ 7 SCRIPTS + CHECKS -->
+<section class="chapter">
+  <h2>7. The Windows script and the checks</h2>
+  <p>Windows can't be set up with Ansible, so a PowerShell script, <code>scripts/windows/setup-host.ps1</code>, does that half.
+  Like Ansible, it only changes what is missing, so a second run prints <span class="ok">[OK]</span> everywhere. It can also
+  preview its changes with <code style="white-space:nowrap">-DryRun</code>.</p>
+  <table>
+    <tr><th style="width:34%">What setup-host.ps1 set</th><th>Why</th></tr>
+    <tr><td>WSL2 + Virtual Machine Platform</td><td>The engine that runs Linux inside Windows</td></tr>
+    <tr><td><code>.wslconfig</code></td><td>Memory cap, shared localhost (chapter 3)</td></tr>
+    <tr><td>Never sleep · never hibernate · lid does nothing</td><td>A server must stay awake, even with the lid closed</td></tr>
+    <tr><td>Hibernation + fast startup off</td><td>Clean, predictable restarts</td></tr>
+    <tr><td>Windows Update active hours 07:00–01:00</td><td>No surprise restarts during the day</td></tr>
+    <tr><td>Boot task <code>HomeCloud-WSL</code></td><td>Starts Linux at power-on, before anyone signs in</td></tr>
+    <tr><td>Tailscale + Node.js installed</td><td>Private access now, and the hardware reader in Phase 1</td></tr>
+    <tr><td>Reports only: firewall, disk encryption</td><td>Both were already on. Your C: drive is encrypted</td></tr>
+  </table>
+  <h3>7.1 Two "doctor" scripts</h3>
+  <figure>
+    <svg viewBox="0 0 680 120" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial" font-size="11">
+      <rect x="10" y="10" width="320" height="100" rx="10" fill="#eef3fc" stroke="#3b6fd6"/>
+      <text x="170" y="34" text-anchor="middle" font-weight="700" font-family="Consolas">verify-host.ps1</text>
+      <text x="170" y="52" text-anchor="middle" fill="#5c6779" font-size="10">Windows side · read-only</text>
+      <text x="170" y="80" text-anchor="middle" font-size="22" font-weight="700" fill="#2f7d32">18 / 18 PASS</text>
+      <text x="170" y="100" text-anchor="middle" fill="#5c6779" font-size="9.5">WSL · power · boot task · Tailscale · firewall</text>
+      <rect x="350" y="10" width="320" height="100" rx="10" fill="#fff6e8" stroke="#e8820c"/>
+      <text x="510" y="34" text-anchor="middle" font-weight="700" font-family="Consolas">verify-host.sh</text>
+      <text x="510" y="52" text-anchor="middle" fill="#5c6779" font-size="10">Linux side · read-only</text>
+      <text x="510" y="80" text-anchor="middle" font-size="22" font-weight="700" fill="#2f7d32">14 / 14 PASS</text>
+      <text x="510" y="100" text-anchor="middle" fill="#5c6779" font-size="9.5">systemd · Docker · networks · no open doors</text>
+    </svg>
+    <figcaption>Figure 7.1: Run these any time something feels off. They only look; they never change anything.</figcaption>
+  </figure>
+</section>
+
+<!-- ============================================================ 8 PROOF -->
+<section>
+  <h2 style="margin-top:6mm">8. How we proved it works</h2>
+  <p>Every phase ends with a demo. Phase 0's demo is simple: a test page, served deep inside the laptop, opening on your phone,
+  even after a restart.</p>
+  <table>
+    <tr><th style="width:40%">Test</th><th style="width:16%">Result</th><th>What it proves</th></tr>
+    <tr><td>Smoke page from a Windows browser</td><td class="ok">HTTP 200</td><td>Docker → WSL2 → Windows localhost works</td></tr>
+    <tr><td>Same page on your phone via Tailscale</td><td class="ok">Passed</td><td>Private access from anywhere, no open ports</td></tr>
+    <tr><td>Reboot, no sign-in, wait 5 min</td><td class="ok">Passed</td><td>It recovers alone after Windows Update restarts</td></tr>
+    <tr><td>Ansible run twice</td><td class="ok">changed=0</td><td>The recipe is repeatable and safe</td></tr>
+    <tr><td>Linux → Windows localhost</td><td class="ok">HTTP 200</td><td>Phase 1's hardware reader will be reachable</td></tr>
+    <tr><td>Both doctor scripts</td><td class="ok">32 / 32</td><td>Every setting is where it should be</td></tr>
+  </table>
+</section>
+
+<!-- ============================================================ 9 BUMPS -->
+<section class="chapter">
+  <h2>9. Bumps we hit and how we fixed them</h2>
+  <p>Real setups never go perfectly. These are worth remembering, because the same fixes apply if you ever rebuild.</p>
+  <table>
+    <tr><th style="width:27%">What happened</th><th style="width:36%">Cause</th><th>Fix</th></tr>
+    <tr><td>WSL kept asking to reboot</td><td>A Windows part (Virtual Machine Platform) wasn't finishing its install. Windows' own repair store had damage</td><td><code>sfc /scannow</code> + reboot finished it. Backup plan: Settings → Recovery → "Reinstall now" (keeps files)</td></tr>
+    <tr><td>DISM error <code>0x800f0915</code></td><td>Windows Update had no repair files for this build</td><td>Not needed in the end; sfc was enough</td></tr>
+    <tr><td>Different Linux username</td><td>You chose your own name instead of <code>homecloud-admin</code></td><td>Made the setup work with <i>any</i> username</td></tr>
+    <tr><td>Ansible: "No module named debian"</td><td>A small Python helper Ubuntu doesn't ship by default</td><td>Installed <code>python3-debian</code>; added to the base role for next time</td></tr>
+    <tr><td>Lid setting "invisible"</td><td>HP's power plan hides it from <code>powercfg</code></td><td>Scripts read it from the registry instead</td></tr>
+    <tr><td>Git refused to clone</td><td>Linux didn't trust a folder owned by Windows</td><td><code>git config --global --add safe.directory …</code></td></tr>
+  </table>
+
+  <h2 style="margin-top:7mm">10. What comes next: Phase 1</h2>
+  <p>Phase 1 puts the first real HomeCloud software on this base: the <b>Console</b>, a web page that looks like the AWS Console,
+  showing your laptop's hardware live.</p>
+  <figure>
+    <svg viewBox="0 0 680 118" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial" font-size="11">
+      <defs><marker id="a10" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#455064"/></marker></defs>
+      <rect x="8" y="20" width="150" height="66" rx="8" fill="#fff" stroke="#8a94a6"/>
+      <text x="83" y="42" text-anchor="middle" font-weight="700">hc-agent</text>
+      <text x="83" y="59" text-anchor="middle" fill="#5c6779" font-size="10">on Windows: reads CPU,</text>
+      <text x="83" y="73" text-anchor="middle" fill="#5c6779" font-size="10">RAM, battery, GPU</text>
+      <line x1="158" y1="53" x2="182" y2="53" stroke="#455064" stroke-width="1.6" marker-end="url(#a10)"/>
+      <rect x="184" y="20" width="150" height="66" rx="8" fill="#ede7f6" stroke="#6a4fd3"/>
+      <text x="259" y="42" text-anchor="middle" font-weight="700">hc-api</text>
+      <text x="259" y="59" text-anchor="middle" fill="#5c6779" font-size="10">the "brain", in Docker:</text>
+      <text x="259" y="73" text-anchor="middle" fill="#5c6779" font-size="10">login, audit log, actions</text>
+      <line x1="334" y1="53" x2="358" y2="53" stroke="#455064" stroke-width="1.6" marker-end="url(#a10)"/>
+      <rect x="360" y="20" width="150" height="66" rx="8" fill="#eaf6e9" stroke="#3f9142"/>
+      <text x="435" y="42" text-anchor="middle" font-weight="700">Console</text>
+      <text x="435" y="59" text-anchor="middle" fill="#5c6779" font-size="10">your Claude Design UI:</text>
+      <text x="435" y="73" text-anchor="middle" fill="#5c6779" font-size="10">Overview + Hardware</text>
+      <line x1="510" y1="53" x2="534" y2="53" stroke="#455064" stroke-width="1.6" marker-end="url(#a10)"/>
+      <rect x="536" y="20" width="136" height="66" rx="8" fill="#eef3fc" stroke="#3b6fd6"/>
+      <text x="604" y="42" text-anchor="middle" font-weight="700">Your phone</text>
+      <text x="604" y="59" text-anchor="middle" fill="#5c6779" font-size="10">same Tailscale path</text>
+      <text x="604" y="73" text-anchor="middle" fill="#5c6779" font-size="10">as the smoke page</text>
+      <text x="340" y="108" text-anchor="middle" fill="#5c6779" font-size="10">Demo: log in from your phone and watch CPU, RAM, battery and GPU update every 2 seconds.</text>
+    </svg>
+    <figcaption>Figure 10.1: Phase 1 reuses everything from Phase 0: WSL2, Docker, localhost-only, Tailscale serve.</figcaption>
+  </figure>
+  <h3>10.1 Where things live in the repo</h3>
+  <table>
+    <tr><th style="width:42%">File / folder</th><th>What it is</th></tr>
+    <tr><td><code>scripts/windows/setup-host.ps1</code> · <code>verify-host.ps1</code></td><td>Windows setup + Windows doctor</td></tr>
+    <tr><td><code>config/wsl/wsl.conf</code></td><td>Linux-side WSL settings (systemd)</td></tr>
+    <tr><td><code>ansible/site.yml</code> · <code>ansible/roles/</code></td><td>The recipe and its roles</td></tr>
+    <tr><td><code>scripts/verify-host.sh</code></td><td>Linux doctor</td></tr>
+    <tr><td><code>stacks/smoke.yml</code></td><td>The test page (retired when the Console arrives)</td></tr>
+    <tr><td><code>docs/02-tasks.md</code> · <code>docs/adr/0005…</code></td><td>Checklist and the "keep Windows" decision</td></tr>
+  </table>
+</section>
+
+</body>
+</html>

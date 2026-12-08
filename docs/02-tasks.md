@@ -1,6 +1,6 @@
 # 02 · Tasks & status (v2)
 
-**Current phase: 0 (Windows host)** · Last updated: 2026-12-08
+**Current phase: 1 (Console + Hardware)** · Phase 0 ✅ 2026-12-08 · Last updated: 2026-12-08
 
 Legend: `[x]` done · `[ ]` todo · `[~]` in progress · 👤 = manual step (you) · 🤖 = repo/automation (Claude)
 How each phase is built: [v2/02-phase-plans.md](v2/02-phase-plans.md). Why: [v2/00-v2-plan.md](v2/00-v2-plan.md).
@@ -8,7 +8,7 @@ Decisions: ADR-0004 (v2), ADR-0005 (Windows + WSL2), ADR-0006 (hybrid AWS).
 
 | Phase | Scope | Exit demo | Status |
 |---|---|---|---|
-| 0 | Windows host: WSL2 Ubuntu, Docker, Tailscale, power, boot task | Smoke page on phone via Tailscale; survives a reboot | 🟡 in progress |
+| 0 | Windows host: WSL2 Ubuntu, Docker, Tailscale, power, boot task | Smoke page on phone via Tailscale; survives a reboot | ✅ done 2026-12-08 |
 | 1 | hc-agent, hc-api, Console shell, Login, Overview, Hardware, Audit | Live hardware on phone; power-plan change audited | ⚪ |
 | 2 | VPCs, subnets, security groups, IPAM | `data` subnet has no internet; overlap rejected | ⚪ |
 | 3 | Instances, services, Traefik, quotas | Killed container returns; scale 1→3 | ⚪ |
@@ -26,7 +26,7 @@ Batch 3 before Phase 3–4 · Batch 4 before Phase 5–6 · Batch 5 before Phase
 ## Do now (any time, independent of phases)
 - [ ] 👤 AWS: turn on **MFA for the root user**, and make sure the root user has no access keys
 - [ ] 👤 AWS: create a **$10/month budget** with e-mail alerts at 50/80/100% (Billing → Budgets)
-- [ ] 👤 Create the **private** GitHub repo `homecloud` (empty: no README/licence/.gitignore), add the remote and push (README "First push")
+- [x] 👤 GitHub repo `Raj-Kolekar/homecloud` created, `main` pushed, `dev` branch for work (2026-12-08)
 - [ ] 👤 Check whether the laptop has a free RAM slot (optional 16 GB upgrade, ADR-0005)
 
 ## Phase 0: Windows host
@@ -50,17 +50,18 @@ Batch 3 before Phase 3–4 · Batch 4 before Phase 5–6 · Batch 5 before Phase
 - [x] Device encryption: C: is already encrypted
 
 ### 0.C Provision WSL 🤖 + 👤
-- [ ] In WSL: `sudo apt install -y git ansible` → `git clone /mnt/c/Users/<you>/Desktop/Personal\ Project/homecloud ~/homecloud`
-- [ ] `cp ansible/inventory.example.ini ansible/inventory.ini` → `cd ansible && ansible-playbook site.yml -K` (`host_profile=wsl` is the default)
-- [ ] Re-run the playbook → `changed=0`
+- [x] In WSL: `sudo apt install -y git ansible` → `git clone -b dev /mnt/c/…/homecloud ~/homecloud` (needs `git config --global --add safe.directory <path>`)
+- [x] `cd ansible && ansible-playbook site.yml -K`: ok=16 changed=6 failed=0 (2026-12-08). The 1st try failed on missing `python3-debian`, now in the base role
+- [x] Re-run the playbook → `changed=0`
 
 ### 0.D Verify & demo
-- [x] `scripts/windows/verify-host.ps1` all PASS · `./scripts/verify-host.sh` all PASS
-- [ ] `docker compose -f stacks/smoke.yml up -d --wait` → `http://127.0.0.1:8080` opens in a Windows browser
-- [ ] `tailscale serve --bg --https=443 http://127.0.0.1:8080` → the page opens on your phone
-- [ ] Reboot test: restart Windows, **don't log in**, wait 5 min, check from the phone (fallback: auto-sign-in + lock, ADR-0005)
-- [ ] Check: can WSL reach a test server on Windows `127.0.0.1`? (needed for hc-agent; else `hostAddressLoopback=true`)
-- [ ] Mark Phase 0 ✅ and set "Current phase: 1"
+- [x] `scripts/windows/verify-host.ps1` 18/18 PASS · `./scripts/verify-host.sh` 14/14 PASS (Docker 29.10.1, Compose 5.8.1; `hc-platform` 172.18.0.0/24, `hc-obs` 172.18.1.0/24 internal)
+- [x] `docker compose -f stacks/smoke.yml up -d --wait` → healthy; `http://127.0.0.1:8080` answers 200 from Windows
+- [x] `tailscale serve --bg --https=443 http://127.0.0.1:8080` → the page opens on your phone
+- [x] Reboot test: restart Windows, **don't log in**, wait 5 min, check from the phone: passed (S4U boot task works, no fallback needed)
+- [x] WSL → Windows `127.0.0.1` works (tested with a temporary server on :7071, HTTP 200), so hc-agent can bind to loopback
+- [x] Mark Phase 0 ✅ and set "Current phase: 1"
+- [x] Phase 0 explainer PDF: `docs/explainers/HomeCloud-Phase0-Explained.pdf`
 
 ## Phase 1: Console + Hardware
 

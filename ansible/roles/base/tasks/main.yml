@@ -9,6 +9,7 @@
       - jq
       - htop
       - unattended-upgrades
+      - python3-debian # needed by ansible.builtin.deb822_repository (docker, tailscale roles)
     state: present
     update_cache: true
     cache_valid_time: 3600

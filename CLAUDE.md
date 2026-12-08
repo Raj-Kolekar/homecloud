@@ -28,4 +28,6 @@ Each phase must end **demoable** (MVP first, grow later).
 - Every service: `restart: unless-stopped`, healthcheck, `mem_limit`, non-root where possible.
 - Secrets only via SOPS + age (`secrets/*.enc.env`). Plaintext `.env` files are gitignored.
 - Never `git push` from the agent; prepare commits locally and hand the push command to the user.
+- Git: remote is GitHub `Raj-Kolekar/homecloud` (private). **Work happens on `dev`**; `main` only moves when the user merges
+  (e.g. a PR dev → main). Commit to `dev` only, and only when the user asks. CI = GitHub Actions (`.github/workflows/`).
 - New tech choice → new ADR in `docs/adr/` (copy `0000-template.md`).

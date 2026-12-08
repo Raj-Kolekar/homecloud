@@ -9,8 +9,8 @@ Runs on **Windows 11 + WSL2** (Ubuntu 24.04 inside, Docker Engine), so there's n
 
 | Phase | Scope | Status |
 |---|---|---|
-| 0 | Windows host: WSL2, Docker, Tailscale, power, boot task | 🟡 in progress |
-| 1 | Console + Hardware (hc-agent, hc-api, login, Overview) | ⚪ |
+| 0 | Windows host: WSL2, Docker, Tailscale, power, boot task | ✅ done |
+| 1 | Console + Hardware (hc-agent, hc-api, login, Overview) | 🟡 next |
 | 2 | Networks: VPCs, subnets, security groups | ⚪ |
 | 3 | Compute: instances, services, load balancer | ⚪ |
 | 4 | Storage: buckets, volumes | ⚪ |
