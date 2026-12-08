@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 480" width="1000" height="480">
+  <style>
+    text{font-family:'Segoe UI',Helvetica,Arial,sans-serif;fill:#212121}
+    .t{font-size:24px;font-weight:700}
+    .h{font-size:15px;font-weight:700}
+    .b{font-size:13px}
+    .s{font-size:13px;fill:#546E7A}
+    .c{text-anchor:middle}
+  </style>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#455A64"/></marker>
+  </defs>
+  <rect width="1000" height="480" fill="#FFFFFF"/>
+  <text x="500" y="40" class="t c">Logs &amp; metrics — our own CloudWatch</text>
+
+  <!-- column labels -->
+  <text x="130" y="72" class="s c" style="font-weight:700">1 · WHERE DATA COMES FROM</text>
+  <text x="375" y="72" class="s c" style="font-weight:700">2 · COLLECT</text>
+  <text x="620" y="72" class="s c" style="font-weight:700">3 · STORE</text>
+  <text x="875" y="72" class="s c" style="font-weight:700">4 · SEE &amp; ACT</text>
+
+  <!-- sources -->
+  <rect x="30" y="86" width="200" height="70" rx="10" fill="#ECEFF1" stroke="#546E7A"/>
+  <text x="130" y="114" class="h c">Container logs</text>
+  <text x="130" y="136" class="b c">everything apps print</text>
+  <rect x="30" y="176" width="200" height="70" rx="10" fill="#ECEFF1" stroke="#546E7A"/>
+  <text x="130" y="204" class="h c">Metrics</text>
+  <text x="130" y="226" class="b c">CPU · RAM · disk · temp · GPU</text>
+  <rect x="30" y="266" width="200" height="70" rx="10" fill="#ECEFF1" stroke="#546E7A"/>
+  <text x="130" y="294" class="h c">hc-api events</text>
+  <text x="130" y="316" class="b c">who did what, and when</text>
+
+  <!-- collector -->
+  <rect x="290" y="156" width="170" height="110" rx="12" fill="#E0F2F1" stroke="#00796B" stroke-width="1.5"/>
+  <text x="375" y="194" class="h c">Fluent Bit</text>
+  <text x="375" y="214" class="b c">+ hc-agent (Windows)</text>
+  <text x="375" y="234" class="b c">+ docker stats</text>
+  <text x="375" y="254" class="s c" style="font-size:12px">tiny collectors</text>
+
+  <line x1="230" y1="121" x2="288" y2="185" stroke="#455A64" stroke-width="2" marker-end="url(#a)"/>
+  <line x1="230" y1="211" x2="288" y2="211" stroke="#455A64" stroke-width="2" marker-end="url(#a)"/>
+  <line x1="230" y1="301" x2="288" y2="240" stroke="#455A64" stroke-width="2" marker-end="url(#a)"/>
+
+  <!-- stores -->
+  <rect x="520" y="96" width="200" height="86" rx="12" fill="#E0F2F1" stroke="#00796B" stroke-width="1.5"/>
+  <text x="620" y="124" class="h c">VictoriaLogs</text>
+  <text x="620" y="146" class="b c">= CloudWatch Log groups</text>
+  <text x="620" y="166" class="s c" style="font-size:12px">keeps 7 days</text>
+  <rect x="520" y="240" width="200" height="86" rx="12" fill="#E0F2F1" stroke="#00796B" stroke-width="1.5"/>
+  <text x="620" y="268" class="h c">VictoriaMetrics</text>
+  <text x="620" y="290" class="b c">= CloudWatch Metrics</text>
+  <text x="620" y="310" class="s c" style="font-size:12px">keeps 7 days · vmalert = Alarms</text>
+
+  <line x1="460" y1="190" x2="518" y2="142" stroke="#455A64" stroke-width="2" marker-end="url(#a)"/>
+  <line x1="460" y1="232" x2="518" y2="280" stroke="#455A64" stroke-width="2" marker-end="url(#a)"/>
+
+  <!-- console -->
+  <rect x="780" y="86" width="190" height="240" rx="12" fill="#F3E5F5" stroke="#6A1B9A" stroke-width="1.5"/>
+  <text x="875" y="116" class="h c">HomeCloud Console</text>
+  <rect x="795" y="134" width="160" height="50" rx="8" fill="#FFFFFF" stroke="#CE93D8"/>
+  <text x="875" y="156" class="b c" style="font-weight:700">Logs</text>
+  <text x="875" y="174" class="s c" style="font-size:12px">search · live tail</text>
+  <rect x="795" y="194" width="160" height="50" rx="8" fill="#FFFFFF" stroke="#CE93D8"/>
+  <text x="875" y="216" class="b c" style="font-weight:700">Graphs</text>
+  <text x="875" y="234" class="s c" style="font-size:12px">per instance &amp; host</text>
+  <rect x="795" y="254" width="160" height="56" rx="8" fill="#FFFFFF" stroke="#CE93D8"/>
+  <text x="875" y="276" class="b c" style="font-weight:700">Alarms</text>
+  <text x="875" y="294" class="s c" style="font-size:12px">“CPU &gt; 80% for 5 min”</text>
+
+  <line x1="720" y1="139" x2="778" y2="159" stroke="#455A64" stroke-width="2" marker-end="url(#a)"/>
+  <line x1="720" y1="283" x2="778" y2="250" stroke="#455A64" stroke-width="2" marker-end="url(#a)"/>
+
+  <!-- phone -->
+  <line x1="875" y1="326" x2="875" y2="358" stroke="#C62828" stroke-width="2" marker-end="url(#a)"/>
+  <rect x="780" y="360" width="190" height="64" rx="12" fill="#FFEBEE" stroke="#C62828" stroke-width="1.5"/>
+  <text x="875" y="388" class="h c">Your phone</text>
+  <text x="875" y="408" class="b c">push alert via ntfy</text>
+
+  <text x="380" y="420" class="s c">Light on purpose: the whole monitoring stack ≈ 0.35 GB RAM.</text>
+  <text x="380" y="442" class="s c">(The v1 Prometheus + Loki + Tempo plan needed about 1.5×–2× more.)</text>
+</svg>

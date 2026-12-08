@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 430" width="1000" height="430">
+  <style>
+    text{font-family:'Segoe UI',Helvetica,Arial,sans-serif;fill:#212121}
+    .t{font-size:24px;font-weight:700}
+    .h{font-size:14px;font-weight:700}
+    .b{font-size:13.5px}
+    .s{font-size:13px;fill:#546E7A}
+    .c{text-anchor:middle}
+  </style>
+  <rect width="1000" height="430" fill="#FFFFFF"/>
+  <text x="500" y="38" class="t c">Memory budget: 7.36 GB usable (Windows + WSL2)</text>
+  <text x="500" y="62" class="s c">Windows keeps ≈ 2.9 GB. The Linux VM (WSL2) is capped at 4.5 GB, and HomeCloud uses ≈ 1.2 GB of that.</text>
+
+  <!-- WSL bracket -->
+  <path d="M398,96 L398,86 L960,86 L960,96" fill="none" stroke="#0277BD" stroke-width="2"/>
+  <text x="679" y="80" class="h c" style="fill:#0277BD">WSL2 VM limit 4.5 GB  (.wslconfig)</text>
+
+  <!-- bar: 125 px per GB -->
+  <rect x="40" y="100" width="357.5" height="56" fill="#90A4AE"/>
+  <rect x="397.5" y="100" width="50" height="56" fill="#B0BEC5"/>
+  <rect x="447.5" y="100" width="37.5" height="56" fill="#9575CD"/>
+  <rect x="485" y="100" width="18.75" height="56" fill="#4DB6AC"/>
+  <rect x="503.75" y="100" width="43.75" height="56" fill="#FFB74D"/>
+  <rect x="547.5" y="100" width="312.5" height="56" fill="#81C784"/>
+  <rect x="860" y="100" width="100" height="56" fill="#E0E0E0"/>
+  <rect x="40" y="100" width="920" height="56" fill="none" stroke="#37474F" stroke-width="1.5" rx="2"/>
+  <text x="218" y="133" class="h c">Windows 11 ≈ 2.9 GB</text>
+  <text x="704" y="133" class="h c">Your workloads ≈ 2.5 GB</text>
+  <text x="910" y="133" class="h c">buffer</text>
+
+  <g>
+    <text x="40" y="176" class="s c">0</text>
+    <text x="290" y="176" class="s c">2 GB</text>
+    <text x="540" y="176" class="s c">4 GB</text>
+    <text x="790" y="176" class="s c">6 GB</text>
+    <text x="960" y="176" class="s c">7.36</text>
+  </g>
+
+  <!-- legend -->
+  <rect x="60" y="200" width="18" height="18" rx="3" fill="#90A4AE"/><text x="88" y="214" class="b"><tspan class="h">2.9 GB</tspan>  Windows 11 + hc-agent</text>
+  <rect x="60" y="228" width="18" height="18" rx="3" fill="#B0BEC5"/><text x="88" y="242" class="b"><tspan class="h">0.4 GB</tspan>  Ubuntu (WSL2) + Docker</text>
+  <rect x="60" y="256" width="18" height="18" rx="3" fill="#9575CD"/><text x="88" y="270" class="b"><tspan class="h">0.3 GB</tspan>  hc-api + Console + Traefik</text>
+  <rect x="520" y="200" width="18" height="18" rx="3" fill="#4DB6AC"/><text x="548" y="214" class="b"><tspan class="h">0.15 GB</tspan>  Garage (S3)  ·  <tspan class="h">0.35 GB</tspan> monitoring</text>
+  <rect x="520" y="228" width="18" height="18" rx="3" fill="#81C784"/><text x="548" y="242" class="b"><tspan class="h">2.5 GB</tspan>  Instances / services you launch</text>
+  <rect x="520" y="256" width="18" height="18" rx="3" fill="#E0E0E0"/><text x="548" y="270" class="b"><tspan class="h">0.8 GB</tspan>  Safety buffer inside WSL2</text>
+  <rect x="503.75" y="257" width="0" height="0"/>
+
+  <!-- notes -->
+  <rect x="40" y="304" width="450" height="104" rx="12" fill="#E8F5E9" stroke="#2E7D32"/>
+  <text x="60" y="330" class="h">Biggest cheap win: upgrade to 16 GB</text>
+  <text x="60" y="354" class="b">DDR4-3200 SO-DIMM; check whether a slot is free.</text>
+  <text x="60" y="376" class="b">Raise the WSL2 limit to ≈ 12 GB, and workloads go</text>
+  <text x="60" y="396" class="b">from ≈ 2.5 GB to ≈ 10 GB. No redesign needed.</text>
+
+  <rect x="510" y="304" width="450" height="104" rx="12" fill="#FFF8E1" stroke="#F9A825"/>
+  <text x="530" y="330" class="h" style="fill:#8F6400">Why Windows is still OK (ADR-0005)</text>
+  <text x="530" y="354" class="b">No reinstall, and you keep using the laptop.</text>
+  <text x="530" y="376" class="b">Cost: ≈ 2–3 GB less for workloads, and a few</text>
+  <text x="530" y="396" class="b">Linux-only tricks are replaced by Windows ones.</text>
+</svg>

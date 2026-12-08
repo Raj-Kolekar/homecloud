@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 540" width="1000" height="540">
+  <style>
+    text{font-family:'Segoe UI',Helvetica,Arial,sans-serif;fill:#212121}
+    .t{font-size:24px;font-weight:700}
+    .h{font-size:15.5px;font-weight:700}
+    .b{font-size:13px}
+    .r{font-size:14px;fill:#546E7A}
+    .c{text-anchor:middle}
+    .w{fill:#FFFFFF}
+  </style>
+  <rect width="1000" height="540" fill="#FFFFFF"/>
+  <text x="500" y="38" class="t c">The layer cake — how HomeCloud is built</text>
+  <text x="845" y="64" class="r c" style="font-weight:700">≈ in AWS</text>
+
+  <rect x="60" y="74" width="620" height="60" rx="10" fill="#7B1FA2"/>
+  <text x="370" y="100" class="h c w">What you touch: Console (web) · hc CLI · Templates</text>
+  <text x="370" y="120" class="b c w">click, type a command, or apply a YAML file</text>
+  <text x="845" y="109" class="r c">AWS Console · aws cli · CloudFormation</text>
+
+  <rect x="60" y="149" width="620" height="60" rx="10" fill="#4527A0"/>
+  <text x="370" y="175" class="h c w">hc-api — the control plane</text>
+  <text x="370" y="195" class="b c w">stores your “wish” (desired state) and keeps reality matching it</text>
+  <text x="845" y="184" class="r c">AWS control plane / APIs</text>
+
+  <rect x="60" y="224" width="620" height="60" rx="10" fill="#00796B"/>
+  <text x="370" y="250" class="h c w">Platform services</text>
+  <text x="370" y="270" class="b c w">Traefik · Garage · VictoriaLogs · VictoriaMetrics · Fluent Bit</text>
+  <text x="845" y="259" class="r c">ELB · S3 · CloudWatch</text>
+
+  <rect x="60" y="299" width="620" height="60" rx="10" fill="#0277BD"/>
+  <text x="370" y="325" class="h c w">Docker Engine inside WSL2 (K3s later)</text>
+  <text x="370" y="345" class="b c w">runs containers, networks and volumes</text>
+  <text x="845" y="334" class="r c">hypervisor / ECS agent</text>
+
+  <rect x="60" y="374" width="620" height="60" rx="10" fill="#546E7A"/>
+  <text x="370" y="400" class="h c w">Windows 11 Home + WSL2 (Ubuntu 24.04 inside)</text>
+  <text x="370" y="420" class="b c w">Tailscale · Windows Firewall · power settings · PowerShell script + Ansible</text>
+  <text x="845" y="409" class="r c">the data-centre OS</text>
+
+  <rect x="60" y="449" width="620" height="60" rx="10" fill="#37474F"/>
+  <text x="370" y="475" class="h c w">Hardware</text>
+  <text x="370" y="495" class="b c w">Ryzen 5 4600H · 8 GB RAM · GTX 1650 Ti · 477 GB SSD · battery</text>
+  <text x="845" y="484" class="r c">the data centre</text>
+</svg>

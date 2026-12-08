@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HomeCloud — mini-AWS on a laptop</title>
+<style>
+  :root { --bg:#1e2430; --panel:#262d3b; --text:#e6e9ef; --muted:#9aa3b2; --accent:#ff9900; --ok:#3fb950; --wip:#d29922; --todo:#5c6677; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif; background:var(--bg); color:var(--text); }
+  header { padding:48px 24px 24px; max-width:960px; margin:auto; border-bottom:4px solid var(--accent); }
+  h1 { margin:0; font-size:40px; } .tag { color:var(--accent); font-weight:600; font-size:18px; }
+  main { max-width:960px; margin:auto; padding:24px; }
+  h2 { font-size:18px; margin:32px 0 12px; color:var(--accent); }
+  .phases { display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:12px; }
+  .phase { background:var(--panel); border-radius:8px; padding:14px; border-left:4px solid var(--todo); }
+  .phase.done { border-color:var(--ok); } .phase.wip { border-color:var(--wip); }
+  .phase b { display:block; } .phase span { color:var(--muted); font-size:13px; }
+  .pill { display:inline-block; font-size:11px; padding:1px 8px; border-radius:99px; margin-top:6px; background:var(--todo); }
+  .done .pill { background:var(--ok); color:#000; } .wip .pill { background:var(--wip); color:#000; }
+  table { width:100%; border-collapse:collapse; background:var(--panel); border-radius:8px; overflow:hidden; }
+  th,td { text-align:left; padding:8px 12px; border-bottom:1px solid #333b4b; font-size:14px; }
+  th { background:#2f3747; } td:first-child { color:var(--muted); }
+  footer { max-width:960px; margin:auto; padding:24px; color:var(--muted); font-size:13px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>HomeCloud</h1>
+  <div class="tag">Run your own mini-AWS on a spare laptop</div>
+  <p>A single-node, zero-trust platform with no inbound ports. Reference app: <b>SnapVault</b>.</p>
+</header>
+<main>
+  <h2>Delivery phases</h2>
+  <div class="phases">
+    <div class="phase wip"><b>Phase 0</b><span>Prep host</span><br><i class="pill">in progress</i></div>
+    <div class="phase"><b>Phase 1</b><span>Platform core</span><br><i class="pill">planned</i></div>
+    <div class="phase"><b>Phase 2</b><span>SnapVault app</span><br><i class="pill">planned</i></div>
+    <div class="phase"><b>Phase 3</b><span>CI/CD + observability</span><br><i class="pill">planned</i></div>
+    <div class="phase"><b>Phase 4</b><span>Harden + DR</span><br><i class="pill">planned</i></div>
+    <div class="phase"><b>Phase 5</b><span>K3s (EKS)</span><br><i class="pill">planned</i></div>
+  </div>
+
+  <h2>Running now (Phase 0)</h2>
+  <table>
+    <tr><th>Layer</th><th>Component</th><th>AWS analogue</th></tr>
+    <tr><td>OS</td><td>Ubuntu Server 24.04 · LUKS · unattended-upgrades</td><td>EC2 AMI</td></tr>
+    <tr><td>Firewall</td><td>UFW default-deny, allow only tailscale0</td><td>Security Group</td></tr>
+    <tr><td>Admin access</td><td>Tailscale (WireGuard) SSH</td><td>SSM Session Manager</td></tr>
+    <tr><td>Compute</td><td>Docker Engine + Compose v2</td><td>ECS</td></tr>
+    <tr><td>IaC</td><td>Ansible playbook</td><td>CloudFormation</td></tr>
+    <tr><td>Networks</td><td>edge · app · data (internal) · obs (internal)</td><td>VPC subnets</td></tr>
+  </table>
+
+  <h2>Coming next</h2>
+  <table>
+    <tr><th>AWS</th><th>HomeCloud</th></tr>
+    <tr><td>CloudFront · Route 53 · IGW</td><td>Cloudflare + Tunnel</td></tr>
+    <tr><td>ALB / API Gateway</td><td>Traefik v3</td></tr>
+    <tr><td>Cognito</td><td>Keycloak</td></tr>
+    <tr><td>RDS · ElastiCache</td><td>PostgreSQL · Valkey</td></tr>
+    <tr><td>S3 · SQS</td><td>MinIO · NATS JetStream</td></tr>
+    <tr><td>CloudWatch · X-Ray</td><td>Prometheus · Loki · Tempo · Grafana</td></tr>
+  </table>
+</main>
+<footer>Served by a hardened, read-only, non-root nginx container bound to 127.0.0.1 only.</footer>
+</body>
+</html>

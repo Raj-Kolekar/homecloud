@@ -1,0 +1,64 @@
+---
+- name: Add Docker apt repository
+  ansible.builtin.deb822_repository:
+    name: docker
+    types: [deb]
+    uris: https://download.docker.com/linux/ubuntu
+    suites: ["{{ ansible_distribution_release }}"]
+    components: [stable]
+    architectures: [amd64]
+    signed_by: https://download.docker.com/linux/ubuntu/gpg
+
+- name: Install Docker Engine + Compose v2
+  ansible.builtin.apt:
+    name:
+      - docker-ce
+      - docker-ce-cli
+      - containerd.io
+      - docker-buildx-plugin
+      - docker-compose-plugin
+    state: present
+    update_cache: true
+
+- name: Configure Docker daemon (log rotation, live-restore, address pool)
+  ansible.builtin.copy:
+    dest: /etc/docker/daemon.json
+    mode: "0644"
+    content: |
+      {
+        "log-driver": "json-file",
+        "log-opts": { "max-size": "{{ docker_log_max_size }}", "max-file": "{{ docker_log_max_file }}" },
+        "live-restore": true,
+        "default-address-pools": [
+          { "base": "{{ docker_address_pool_base }}", "size": {{ docker_address_pool_size }} }
+        ]
+      }
+  notify: Restart docker
+
+- name: Enable Docker
+  ansible.builtin.systemd_service:
+    name: docker
+    enabled: true
+    state: started
+
+# Note: docker group membership is root-equivalent. Acceptable for the single admin.
+- name: Allow admin user to run docker
+  ansible.builtin.user:
+    name: "{{ homecloud_admin_user }}"
+    groups: [docker]
+    append: true
+
+# Apply daemon.json now, so the networks below are allocated from the HomeCloud address pool.
+- name: Restart Docker now if its config changed
+  ansible.builtin.meta: flush_handlers
+
+- name: Create platform networks (v2; VPC subnets come from hc-api in Phase 2)
+  ansible.builtin.command: >-
+    docker network create {{ '--internal' if item.internal else '' }}
+    --label hc.managed-by=ansible {{ item.name }}
+  register: net
+  changed_when: net.rc == 0
+  failed_when: net.rc != 0 and 'already exists' not in net.stderr
+  loop: "{{ homecloud_networks }}"
+  loop_control:
+    label: "{{ item.name }}"

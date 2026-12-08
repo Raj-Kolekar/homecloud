@@ -1,0 +1,23 @@
+# Secrets — only SOPS-encrypted files may be committed
+*.env
+!*.enc.env
+*.agekey
+keys.txt
+.sops-age-key*
+
+# Local config
+ansible/inventory.ini
+*.retry
+.last_good
+
+# Terraform
+terraform/.terraform/
+terraform/*.tfstate*
+terraform/*.tfvars
+!terraform/*.example.tfvars
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

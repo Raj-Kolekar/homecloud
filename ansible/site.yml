@@ -1,0 +1,45 @@
+---
+# Phase 0: provision the HomeCloud host.
+#   host_profile=wsl    (default, ADR-0005) Ubuntu 24.04 inside WSL2 on Windows 11. Windows handles power,
+#                       firewall and Tailscale (scripts/windows/setup-host.ps1), so those roles are skipped.
+#   host_profile=ubuntu (ADR-0001, superseded) bare-metal Ubuntu Server: every role runs.
+# Run (from ansible/):  ansible-playbook site.yml -K
+# Re-running must report changed=0 (idempotency is the Phase 0 exit test).
+- name: Provision HomeCloud host
+  hosts: homecloud
+  become: true
+  pre_tasks:
+    - name: Assert supported OS
+      ansible.builtin.assert:
+        that:
+          - ansible_distribution == "Ubuntu"
+          - ansible_distribution_version is version('24.04', '>=')
+        fail_msg: "HomeCloud targets Ubuntu 24.04+ (see docs/adr/0005-keep-windows-wsl2-host.md)"
+
+    - name: Detect WSL
+      ansible.builtin.set_fact:
+        homecloud_is_wsl: "{{ 'microsoft' in (ansible_kernel | lower) }}"
+
+    - name: Assert host_profile matches the machine
+      ansible.builtin.assert:
+        that:
+          - host_profile in ['wsl', 'ubuntu']
+          - (host_profile == 'wsl') == homecloud_is_wsl
+        fail_msg: >-
+          host_profile={{ host_profile }} but this machine {{ 'is' if homecloud_is_wsl else 'is not' }} WSL
+          (kernel {{ ansible_kernel }}). Pass -e host_profile={{ 'wsl' if homecloud_is_wsl else 'ubuntu' }}.
+
+    - name: Assert systemd is running (WSL needs systemd=true in /etc/wsl.conf)
+      ansible.builtin.assert:
+        that: ansible_service_mgr == "systemd"
+        fail_msg: "systemd is not PID 1. Copy config/wsl/wsl.conf to /etc/wsl.conf, then run 'wsl --shutdown' on Windows."
+
+  roles:
+    - base
+    - role: power
+      when: host_profile == 'ubuntu'
+    - docker
+    - role: tailscale
+      when: host_profile == 'ubuntu'
+    - role: firewall # last: only lock down after Tailscale is installed
+      when: host_profile == 'ubuntu'

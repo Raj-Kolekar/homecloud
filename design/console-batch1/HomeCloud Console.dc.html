@@ -1,0 +1,1043 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0b0e14;--surface:#10141c;--surface2:#161b25;--surface3:#1d2432;--border:#222a38;--border2:#2f3949;--text:#e7ebf1;--muted:#98a2b3;--faint:#7a8599;--green:#3ecf8e;--green-bg:rgba(62,207,142,.14);--orange:#f5a524;--orange-bg:rgba(245,165,36,.14);--purple:#a78bfa;--purple-bg:rgba(167,139,250,.14);--red:#f3697a;--red-bg:rgba(243,105,122,.14);--amber:#f4c740;--amber-bg:rgba(244,199,64,.14);--blue:#5aa9ff;--blue-bg:rgba(90,169,255,.14);--primary:#3ecf8e;--on-primary:#06261a;--shadow:0 12px 40px rgba(0,0,0,.5);--scrim:rgba(3,6,12,.6);color-scheme:dark}
+body[data-theme="light"]{--bg:#f4f6f9;--surface:#ffffff;--surface2:#f6f8fb;--surface3:#eceff5;--border:#e3e8ef;--border2:#cbd3de;--text:#161b26;--muted:#5c6779;--faint:#6f7a8d;--green:#12805c;--green-bg:rgba(18,128,92,.12);--orange:#b35a06;--orange-bg:rgba(179,90,6,.12);--purple:#6a4fd3;--purple-bg:rgba(106,79,211,.12);--red:#c8313f;--red-bg:rgba(200,49,63,.12);--amber:#8f6400;--amber-bg:rgba(143,100,0,.12);--blue:#1d63c9;--blue-bg:rgba(29,99,201,.12);--primary:#12805c;--on-primary:#ffffff;--shadow:0 12px 40px rgba(20,30,50,.14);--scrim:rgba(20,28,40,.45);color-scheme:light}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--text);font-family:Inter,ui-sans-serif,system-ui,sans-serif;font-size:13px;line-height:1.45;-webkit-font-smoothing:antialiased}
+a{color:var(--blue);text-decoration:none}a:hover{text-decoration:underline}
+input,button,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}button:disabled{cursor:not-allowed;opacity:.5}
+input:focus-visible,button:focus-visible,select:focus-visible{outline:2px solid var(--blue);outline-offset:1px}
+input[type=range]{accent-color:var(--primary);width:100%}
+::-webkit-scrollbar{width:10px;height:10px}::-webkit-scrollbar-thumb{background:var(--border2);border-radius:8px;border:2px solid transparent;background-clip:padding-box}
+@keyframes hcShimmer{0%{background-position:200% 0}100%{background-position:-200% 0}}
+@keyframes hcPulse{0%,100%{opacity:1}50%{opacity:.3}}
+@keyframes hcSpin{to{transform:rotate(360deg)}}
+@keyframes hcIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@keyframes hcSlide{from{transform:translateX(32px);opacity:0}to{transform:none;opacity:1}}
+</style>
+</helmet>
+
+<div style="display:flex;height:100vh;overflow:hidden;background:var(--bg);color:var(--text)">
+
+  <!-- Sidebar (desktop) -->
+  <sc-if value="{{ showSidebar }}" hint-placeholder-val="{{ true }}">
+    <aside style="flex:0 0 auto;width:{{ sidebarW }}px;min-width:56px;display:flex;flex-direction:column;border-right:1px solid var(--border);background:var(--surface);transition:width .18s ease">
+      <div style="display:flex;align-items:center;gap:10px;height:52px;padding:0 14px;border-bottom:1px solid var(--border)">
+        <div style="width:26px;height:26px;border-radius:7px;background:linear-gradient(135deg,var(--green),#1f8f62);display:grid;place-items:center;color:#04140c;font-weight:600;font-size:13px;flex:0 0 auto">hc</div>
+        <sc-if value="{{ expanded }}" hint-placeholder-val="{{ true }}">
+          <div style="line-height:1.1"><div style="font-weight:600;font-size:13.5px">HomeCloud</div><div style="font-size:11px;color:var(--faint)">Console</div></div>
+        </sc-if>
+      </div>
+      <nav style="flex:1;overflow:auto;overflow-x:hidden;padding:10px 8px;display:flex;flex-direction:column;gap:14px">
+        <sc-for list="{{ navGroups }}" as="g" hint-placeholder-count="4">
+          <div style="display:flex;flex-direction:column;gap:2px">
+            <sc-if value="{{ g.showLabel }}" hint-placeholder-val="{{ false }}">
+              <div style="font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--faint);padding:0 10px 4px;font-weight:500">{{ g.label }}</div>
+            </sc-if>
+            <sc-for list="{{ g.items }}" as="it" hint-placeholder-count="2">
+              <button onClick="{{ it.go }}" title="{{ it.l }}" style="display:flex;align-items:center;gap:10px;width:100%;height:32px;padding:0 10px;border-radius:6px;border:0;text-align:left;background:{{ it.bg }};color:{{ it.color }};font-weight:{{ it.weight }}" style-hover="background:var(--surface3);color:var(--text)">
+                <span style="display:inline-flex;flex:0 0 auto">{{ it.icon }}</span>
+                <sc-if value="{{ expanded }}" hint-placeholder-val="{{ true }}"><span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ it.l }}</span></sc-if>
+              </button>
+            </sc-for>
+          </div>
+        </sc-for>
+      </nav>
+      <div style="border-top:1px solid var(--border);padding:8px;display:flex;align-items:center;justify-content:space-between;gap:8px">
+        <sc-if value="{{ expanded }}" hint-placeholder-val="{{ true }}"><div style="font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--faint);padding-left:6px">homecloud-01 · v0.4</div></sc-if>
+        <button onClick="{{ toggleCollapse }}" title="Collapse sidebar" style="border:0;background:transparent;color:var(--faint);width:32px;height:32px;border-radius:6px;display:grid;place-items:center;flex:0 0 auto" style-hover="background:var(--surface3);color:var(--text)">{{ collapseIcon }}</button>
+      </div>
+    </aside>
+  </sc-if>
+
+  <!-- Mobile drawer -->
+  <sc-if value="{{ drawerOpen }}" hint-placeholder-val="{{ false }}">
+    <div onClick="{{ closeDrawer }}" style="position:fixed;inset:0;background:var(--scrim);z-index:40"></div>
+    <aside style="position:fixed;top:0;left:0;bottom:0;width:270px;background:var(--surface);border-right:1px solid var(--border);z-index:41;display:flex;flex-direction:column;animation:hcIn .18s ease">
+      <div style="display:flex;align-items:center;justify-content:space-between;height:52px;padding:0 14px;border-bottom:1px solid var(--border)">
+        <div style="display:flex;align-items:center;gap:10px"><div style="width:26px;height:26px;border-radius:7px;background:linear-gradient(135deg,var(--green),#1f8f62);display:grid;place-items:center;color:#04140c;font-weight:600">hc</div><div style="font-weight:600">HomeCloud</div></div>
+        <button onClick="{{ closeDrawer }}" style="border:0;background:transparent;color:var(--muted);width:32px;height:32px;border-radius:6px;display:grid;place-items:center">{{ xIcon }}</button>
+      </div>
+      <div style="padding:12px 12px 0;display:flex;gap:4px;background:var(--surface)">
+        <sc-for list="{{ regions }}" as="r" hint-placeholder-count="3">
+          <button onClick="{{ r.go }}" style="flex:1;height:30px;border-radius:6px;border:1px solid var(--border);background:{{ r.bg }};color:{{ r.color }};display:flex;align-items:center;justify-content:center;gap:6px;font-size:12px;font-weight:500"><span style="width:7px;height:7px;border-radius:50%;background:{{ r.dot }}"></span>{{ r.l }}</button>
+        </sc-for>
+      </div>
+      <nav style="flex:1;overflow:auto;overflow-x:hidden;padding:10px 8px;display:flex;flex-direction:column;gap:14px">
+        <sc-for list="{{ navGroups }}" as="g" hint-placeholder-count="4">
+          <div style="display:flex;flex-direction:column;gap:2px">
+            <sc-if value="{{ g.showLabel }}" hint-placeholder-val="{{ false }}"><div style="font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--faint);padding:0 10px 4px;font-weight:500">{{ g.label }}</div></sc-if>
+            <sc-for list="{{ g.items }}" as="it" hint-placeholder-count="2">
+              <button onClick="{{ it.go }}" style="display:flex;align-items:center;gap:10px;width:100%;height:40px;padding:0 10px;border-radius:6px;border:0;text-align:left;background:{{ it.bg }};color:{{ it.color }};font-weight:{{ it.weight }};font-size:14px"><span style="display:inline-flex">{{ it.icon }}</span><span>{{ it.l }}</span></button>
+            </sc-for>
+          </div>
+        </sc-for>
+      </nav>
+    </aside>
+  </sc-if>
+
+  <!-- Main column -->
+  <div style="flex:1;min-width:0;display:flex;flex-direction:column">
+
+    <!-- Top bar -->
+    <header style="height:52px;flex:0 0 auto;display:flex;align-items:center;gap:8px;padding:0 12px;border-bottom:1px solid var(--border);background:var(--surface)">
+      <sc-if value="{{ isMobile }}" hint-placeholder-val="{{ false }}">
+        <button onClick="{{ openDrawer }}" aria-label="Menu" style="border:0;background:transparent;color:var(--text);width:36px;height:36px;border-radius:6px;display:grid;place-items:center;margin-left:-6px">{{ menuIcon }}</button>
+        <div style="font-weight:600;font-size:14px;margin-right:auto">{{ pageTitle }}</div>
+      </sc-if>
+      <sc-if value="{{ isDesktop }}" hint-placeholder-val="{{ true }}">
+        <div role="group" aria-label="Region" style="display:flex;gap:2px;padding:2px;border:1px solid var(--border);border-radius:7px;background:var(--bg);flex:0 0 auto">
+          <sc-for list="{{ regions }}" as="r" hint-placeholder-count="3">
+            <button onClick="{{ r.go }}" style="height:26px;padding:0 10px;border-radius:5px;border:0;background:{{ r.bg }};color:{{ r.color }};display:flex;align-items:center;gap:6px;font-size:12px;font-weight:500;font-family:'JetBrains Mono',monospace;white-space:nowrap"><span style="width:7px;height:7px;border-radius:50%;background:{{ r.dot }}"></span>{{ r.l }}</button>
+          </sc-for>
+        </div>
+        <button onClick="{{ openCmd }}" title="Search (Ctrl K)" style="flex:{{ searchFlex }};min-width:{{ searchMin }};max-width:420px;height:32px;display:flex;align-items:center;gap:8px;padding:0 {{ searchPad }};justify-content:center;border-radius:7px;border:1px solid var(--border);background:var(--bg);color:var(--faint);text-align:left" style-hover="border-color:var(--border2);color:var(--muted)">
+          {{ searchIcon }}<sc-if value="{{ isWide }}" hint-placeholder-val="{{ true }}"><span style="flex:1;min-width:0;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Search or jump to… try “launch instance” or “i-0c44de”</span><kbd style="font-family:'JetBrains Mono',monospace;font-size:10.5px;border:1px solid var(--border2);border-radius:4px;padding:1px 5px;color:var(--faint);white-space:nowrap">Ctrl K</kbd></sc-if>
+        </button>
+        <div style="flex:1 0 0"></div>
+        <!-- Resource meter -->
+        <div style="display:flex;align-items:center;gap:14px;padding:0 12px;height:32px;border:1px solid var(--border);border-radius:7px;background:var(--bg);flex:0 0 auto">
+          <div style="display:flex;align-items:center;gap:8px" title="RAM used by all workloads vs the limit">
+            <span style="font-size:11px;color:var(--faint);font-weight:500">RAM</span>
+            <sc-if value="{{ isWide }}" hint-placeholder-val="{{ true }}"><div style="width:72px;height:6px;border-radius:4px;background:var(--surface3);overflow:hidden"><div style="height:100%;width:{{ ramPct }}%;background:{{ ramColor }};border-radius:4px;transition:width .4s"></div></div></sc-if>
+            <span style="font-family:'JetBrains Mono',monospace;font-size:11.5px;color:{{ ramColor }};white-space:nowrap">{{ ramText }}</span>
+          </div>
+          <sc-if value="{{ isWide }}" hint-placeholder-val="{{ true }}">
+          <div style="display:flex;align-items:center;gap:6px"><span style="font-size:11px;color:var(--faint);font-weight:500">CPU</span><span style="font-family:'JetBrains Mono',monospace;font-size:11.5px">{{ cpuText }}</span></div>
+          <div style="display:flex;align-items:center;gap:6px"><span style="font-size:11px;color:var(--faint);font-weight:500">Disk</span><span style="font-family:'JetBrains Mono',monospace;font-size:11.5px">{{ diskPctText }}</span></div>
+          </sc-if>
+          <button onClick="{{ tipMeter }}" aria-label="What is the resource meter?" style="border:0;background:transparent;color:var(--faint);padding:0;display:inline-flex;width:18px;height:18px;border-radius:50%" style-hover="color:var(--text)">{{ infoIcon }}</button>
+        </div>
+        <sc-if value="{{ isWide }}" hint-placeholder-val="{{ true }}"><div title="Connected over Tailscale" style="display:flex;align-items:center;gap:6px;height:32px;padding:0 10px;border:1px solid var(--border);border-radius:7px;background:var(--bg);font-size:12px;color:var(--muted);white-space:nowrap;flex:0 0 auto"><span style="width:7px;height:7px;border-radius:50%;background:var(--blue);box-shadow:0 0 0 3px var(--blue-bg)"></span>Tailscale</div></sc-if>
+      </sc-if>
+      <sc-if value="{{ isMobile }}" hint-placeholder-val="{{ false }}">
+        <div style="display:flex;align-items:center;gap:6px;height:30px;padding:0 8px;border:1px solid var(--border);border-radius:7px;background:var(--bg)"><span style="font-size:10.5px;color:var(--faint);font-weight:500">RAM</span><span style="font-family:'JetBrains Mono',monospace;font-size:11px;color:{{ ramColor }}">{{ ramText }}</span></div>
+      </sc-if>
+      <button onClick="{{ toggleBell }}" aria-label="Alarms" style="position:relative;flex:0 0 auto;border:1px solid var(--border);background:var(--bg);color:var(--muted);width:32px;height:32px;border-radius:7px;display:grid;place-items:center" style-hover="color:var(--text);border-color:var(--border2)">
+        {{ bellIcon }}
+        <sc-if value="{{ hasAlarms }}" hint-placeholder-val="{{ true }}"><span style="position:absolute;top:-5px;right:-5px;min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:var(--red);color:#fff;font-size:10px;font-weight:600;display:grid;place-items:center;border:2px solid var(--surface)">{{ alarmCount }}</span></sc-if>
+      </button>
+      <sc-if value="{{ isDesktop }}" hint-placeholder-val="{{ true }}">
+        <button onClick="{{ toggleTheme }}" aria-label="Toggle theme" style="flex:0 0 auto;border:1px solid var(--border);background:var(--bg);color:var(--muted);width:32px;height:32px;border-radius:7px;display:grid;place-items:center" style-hover="color:var(--text);border-color:var(--border2)">{{ themeIcon }}</button>
+      </sc-if>
+      <button onClick="{{ toggleUser }}" aria-label="Account" style="flex:0 0 auto;border:1px solid var(--border);background:var(--purple-bg);color:var(--purple);width:32px;height:32px;border-radius:7px;display:grid;place-items:center;font-weight:600;font-size:12px">AD</button>
+    </header>
+
+    <!-- Banners -->
+    <sc-if value="{{ isError }}" hint-placeholder-val="{{ false }}">
+      <div role="alert" style="display:flex;align-items:center;gap:10px;padding:9px 16px;background:var(--red-bg);border-bottom:1px solid var(--border);color:var(--text);font-size:12.5px;flex-wrap:wrap">
+        <span style="color:var(--red);display:inline-flex">{{ alertIcon }}</span>
+        <span><strong style="font-weight:600">hc-api is unreachable.</strong> Showing cached data from 2 min ago. Your instances and services keep running; only management is paused.</span>
+        <button onClick="{{ retry }}" disabled="{{ retrying }}" style="margin-left:auto;height:26px;padding:0 10px;border-radius:6px;border:1px solid var(--red);background:transparent;color:var(--red);font-weight:500;display:flex;align-items:center;gap:6px">
+          <sc-if value="{{ retrying }}" hint-placeholder-val="{{ false }}"><span style="display:inline-flex;animation:hcSpin 1s linear infinite">{{ refreshIcon }}</span></sc-if>{{ retryLabel }}
+        </button>
+      </div>
+    </sc-if>
+    <sc-if value="{{ isWarning }}" hint-placeholder-val="{{ false }}">
+      <div role="status" style="display:flex;align-items:center;gap:10px;padding:9px 16px;background:var(--amber-bg);border-bottom:1px solid var(--border);font-size:12.5px;flex-wrap:wrap">
+        <span style="color:var(--amber);display:inline-flex">{{ alertIcon }}</span>
+        <span><strong style="font-weight:600">RAM almost full ({{ ramText }}).</strong> Launching is disabled until at least 512 MB is free. Stop an instance, or turn on Eco mode.</span>
+        <button onClick="{{ goHardware }}" style="margin-left:auto;height:26px;padding:0 10px;border-radius:6px;border:1px solid var(--amber);background:transparent;color:var(--amber);font-weight:500">Open Hardware</button>
+      </div>
+    </sc-if>
+    <sc-if value="{{ onBattery }}" hint-placeholder-val="{{ false }}">
+      <div role="status" style="display:flex;align-items:center;gap:10px;padding:9px 16px;background:var(--amber-bg);border-bottom:1px solid var(--border);font-size:12.5px;flex-wrap:wrap">
+        <span style="color:var(--amber);display:inline-flex">{{ batteryIcon }}</span>
+        <span><strong style="font-weight:600">Running on battery.</strong> Mains power is out. Eco mode turned on automatically; about 2 h 10 min left at current load.</span>
+        <button onClick="{{ restorePower }}" style="margin-left:auto;height:26px;padding:0 10px;border-radius:6px;border:1px solid var(--amber);background:transparent;color:var(--amber);font-weight:500">Demo: restore power</button>
+      </div>
+    </sc-if>
+
+    <!-- Content -->
+    <main style="flex:1;min-height:0;overflow:auto;padding:{{ mainPad }}">
+
+      <!-- ============ OVERVIEW ============ -->
+      <sc-if value="{{ isOverview }}" hint-placeholder-val="{{ true }}">
+        <div style="max-width:1280px;margin:0 auto;display:flex;flex-direction:column;gap:16px;animation:hcIn .2s ease">
+          <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap">
+            <div>
+              <h1 style="margin:0;font-size:20px;font-weight:600;letter-spacing:-.01em">Overview</h1>
+              <p style="margin:2px 0 0;color:var(--muted);font-size:13px">What's running on home-1 and in ap-south-1 right now.</p>
+            </div>
+            <div style="display:flex;gap:8px;align-items:center">
+              <button onClick="{{ goHardware }}" style="height:32px;padding:0 12px;border-radius:7px;border:1px solid var(--border);background:var(--surface);color:var(--text);font-weight:500" style-hover="border-color:var(--border2);background:var(--surface2)">Hardware</button>
+              <button onClick="{{ launch }}" disabled="{{ launchDisabled }}" title="{{ launchTitle }}" style="height:32px;padding:0 12px;border-radius:7px;border:0;background:var(--primary);color:var(--on-primary);font-weight:600;display:flex;align-items:center;gap:6px">{{ plusIcon }}Launch instance</button>
+            </div>
+          </div>
+
+          <!-- Health strip -->
+          <sc-if value="{{ isLoading }}" hint-placeholder-val="{{ false }}">
+            <div style="height:52px;border-radius:8px;background:linear-gradient(90deg,var(--surface) 25%,var(--surface3) 50%,var(--surface) 75%);background-size:200% 100%;animation:hcShimmer 1.4s linear infinite;border:1px solid var(--border)"></div>
+          </sc-if>
+          <sc-if value="{{ notLoading }}" hint-placeholder-val="{{ true }}">
+            <div style="display:flex;align-items:center;gap:6px 22px;flex-wrap:wrap;padding:10px 16px;border:1px solid var(--border);border-radius:8px;background:var(--surface)">
+              <div style="display:flex;align-items:center;gap:6px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--faint);font-weight:500">Platform <button onClick="{{ tipHealth }}" aria-label="What are platform services?" style="border:0;background:transparent;color:var(--faint);padding:0;display:inline-flex;width:18px;height:18px" style-hover="color:var(--text)">{{ infoIcon }}</button></div>
+              <sc-for list="{{ health }}" as="h" hint-placeholder-count="5">
+                <div style="display:flex;align-items:center;gap:8px;min-height:24px">
+                  <span style="width:8px;height:8px;border-radius:50%;background:{{ h.color }};box-shadow:0 0 0 3px {{ h.ring }}"></span>
+                  <span style="font-family:'JetBrains Mono',monospace;font-size:12.5px">{{ h.n }}</span>
+                  <span style="font-size:12px;color:{{ h.color }};font-weight:500">{{ h.status }}</span>
+                  <span style="font-size:11.5px;color:var(--faint)">{{ h.lat }}</span>
+                </div>
+              </sc-for>
+            </div>
+          </sc-if>
+
+          <!-- First-run empty state -->
+          <sc-if value="{{ isEmpty }}" hint-placeholder-val="{{ false }}">
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px">
+              <div style="padding:22px;border:1px solid var(--border);border-radius:8px;background:var(--surface);display:flex;flex-direction:column;gap:10px">
+                <div style="width:40px;height:40px;border-radius:10px;background:var(--green-bg);color:var(--green);display:grid;place-items:center">{{ shareIcon }}</div>
+                <div style="font-size:16px;font-weight:600">Welcome to home-1. Let's build your first network.</div>
+                <p style="margin:0;color:var(--muted);text-wrap:pretty">Everything in HomeCloud lives inside a VPC — your own private network. Create one, slice it into subnets, then launch an instance into it.</p>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px">
+                  <button onClick="{{ openCreateVpc }}" style="height:34px;padding:0 14px;border-radius:7px;border:0;background:var(--primary);color:var(--on-primary);font-weight:600;display:flex;align-items:center;gap:6px">{{ plusIcon }}Create your first VPC</button>
+                  <button onClick="{{ tipVpc }}" style="height:34px;padding:0 12px;border-radius:7px;border:1px solid var(--border);background:transparent;color:var(--muted);display:flex;align-items:center;gap:6px">{{ infoIcon }}What is a VPC?</button>
+                </div>
+              </div>
+              <div style="padding:18px 22px;border:1px solid var(--border);border-radius:8px;background:var(--surface);display:flex;flex-direction:column;gap:12px">
+                <div style="font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--faint);font-weight:500">Getting started · {{ checklistDone }} of 3</div>
+                <sc-for list="{{ checklist }}" as="s" hint-placeholder-count="3">
+                  <div style="display:flex;align-items:center;gap:12px">
+                    <span style="width:22px;height:22px;border-radius:50%;display:grid;place-items:center;flex:0 0 auto;border:1px solid {{ s.border }};background:{{ s.bg }};color:{{ s.color }};font-size:11px;font-weight:600">{{ s.mark }}</span>
+                    <div style="flex:1"><div style="font-weight:500;text-decoration:{{ s.deco }};color:{{ s.textColor }}">{{ s.l }}</div><div style="font-size:12px;color:var(--faint)">{{ s.sub }}</div></div>
+                  </div>
+                </sc-for>
+              </div>
+            </div>
+          </sc-if>
+
+          <!-- Cards -->
+          <sc-if value="{{ isLoading }}" hint-placeholder-val="{{ false }}">
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px">
+              <sc-for list="{{ six }}" as="k" hint-placeholder-count="6"><div style="height:112px;border-radius:8px;border:1px solid var(--border);background:linear-gradient(90deg,var(--surface) 25%,var(--surface3) 50%,var(--surface) 75%);background-size:200% 100%;animation:hcShimmer 1.4s linear infinite"></div></sc-for>
+            </div>
+          </sc-if>
+          <sc-if value="{{ notLoading }}" hint-placeholder-val="{{ true }}">
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px">
+              <sc-for list="{{ cards }}" as="c" hint-placeholder-count="6">
+                <button onClick="{{ c.go }}" style="text-align:left;padding:14px 16px;border:1px solid var(--border);border-radius:8px;background:var(--surface);display:flex;flex-direction:column;gap:8px;min-height:112px;color:var(--text)" style-hover="border-color:var(--border2);background:var(--surface2)">
+                  <div style="display:flex;align-items:center;gap:8px">
+                    <span style="font-size:12.5px;color:var(--muted);font-weight:500;white-space:nowrap">{{ c.title }}</span>
+                    <sc-if value="{{ c.home }}" hint-placeholder-val="{{ false }}"><span style="font-family:'JetBrains Mono',monospace;font-size:10.5px;padding:1px 6px;border-radius:4px;background:var(--green-bg);color:var(--green);white-space:nowrap">home-1</span></sc-if>
+                    <sc-if value="{{ c.aws }}" hint-placeholder-val="{{ false }}"><span style="font-family:'JetBrains Mono',monospace;font-size:10.5px;padding:1px 6px;border-radius:4px;background:var(--orange-bg);color:var(--orange);white-space:nowrap">ap-south-1</span></sc-if>
+                    <sc-if value="{{ c.hasTip }}" hint-placeholder-val="{{ false }}"><span onClick="{{ c.tip }}" role="button" aria-label="Learn more" style="margin-left:auto;color:var(--faint);display:inline-flex">{{ infoIcon }}</span></sc-if>
+                  </div>
+                  <div style="display:flex;align-items:baseline;gap:6px;flex-wrap:wrap">
+                    <span style="font-size:24px;font-weight:600;letter-spacing:-.02em;font-family:'JetBrains Mono',monospace">{{ c.value }}</span>
+                    <span style="font-size:12px;color:var(--muted)">{{ c.unit }}</span>
+                    <sc-if value="{{ c.hasPill }}" hint-placeholder-val="{{ false }}"><span style="margin-left:auto;display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:600;padding:2px 8px;border-radius:999px;background:{{ c.pillBg }};color:{{ c.pillColor }}"><span style="width:6px;height:6px;border-radius:50%;background:currentColor"></span>{{ c.pill }}</span></sc-if>
+                  </div>
+                  <sc-if value="{{ c.hasBar }}" hint-placeholder-val="{{ false }}"><div style="height:5px;border-radius:4px;background:var(--surface3);overflow:hidden"><div style="height:100%;width:{{ c.barPct }}%;background:{{ c.barColor }};border-radius:4px"></div></div></sc-if>
+                  <div style="font-size:12px;color:var(--faint)">{{ c.sub }}</div>
+                </button>
+              </sc-for>
+            </div>
+          </sc-if>
+
+          <!-- Charts -->
+          <sc-if value="{{ showHostCharts }}" hint-placeholder-val="{{ true }}">
+            <div style="display:flex;flex-direction:column;gap:10px">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+                <div style="font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--faint);font-weight:500">Host · last {{ rangeLabel }}</div>
+                <div role="group" aria-label="Time range" style="display:flex;gap:2px;padding:2px;border:1px solid var(--border);border-radius:7px;background:var(--surface)">
+                  <sc-for list="{{ ranges }}" as="r" hint-placeholder-count="4"><button onClick="{{ r.go }}" style="height:24px;padding:0 9px;border-radius:5px;border:0;background:{{ r.bg }};color:{{ r.color }};font-size:12px;font-weight:500;font-family:'JetBrains Mono',monospace">{{ r.l }}</button></sc-for>
+                </div>
+              </div>
+              <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px">
+                <div style="padding:14px 16px;border:1px solid var(--border);border-radius:8px;background:var(--surface);display:flex;flex-direction:column;gap:8px">
+                  <div style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap"><span style="font-size:12.5px;color:var(--muted);font-weight:500">CPU</span><span style="font-family:'JetBrains Mono',monospace;font-size:18px;font-weight:600;white-space:nowrap">{{ cpuText }}</span><span style="font-size:12px;color:var(--faint)">6 cores · {{ tempText }}</span></div>
+                  <div onMouseMove="{{ onHover }}" onMouseLeave="{{ offHover }}" style="position:relative;cursor:crosshair">
+                    <sc-if value="{{ isLoading }}" hint-placeholder-val="{{ false }}"><div style="height:96px;border-radius:6px;background:linear-gradient(90deg,var(--surface2) 25%,var(--surface3) 50%,var(--surface2) 75%);background-size:200% 100%;animation:hcShimmer 1.4s linear infinite"></div></sc-if>
+                    <sc-if value="{{ notLoading }}" hint-placeholder-val="{{ true }}">{{ cpuChart }}</sc-if>
+                    <sc-if value="{{ hasHover }}" hint-placeholder-val="{{ false }}">
+                      <div style="position:absolute;top:0;bottom:0;left:{{ hoverLeft }};width:1px;background:var(--border2);pointer-events:none"></div>
+                      <div style="position:absolute;top:4px;left:{{ hoverLeft }};transform:translateX({{ hoverShift }});padding:4px 8px;border-radius:6px;background:var(--surface3);border:1px solid var(--border2);font-size:11.5px;pointer-events:none;white-space:nowrap;box-shadow:var(--shadow)"><span style="color:var(--faint)">{{ hoverTime }}</span> · <span style="font-family:'JetBrains Mono',monospace;color:var(--green)">{{ cpuHoverVal }}</span></div>
+                    </sc-if>
+                  </div>
+                  <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--faint);font-family:'JetBrains Mono',monospace"><span>-{{ rangeLabel }}</span><span>now</span></div>
+                </div>
+                <div style="padding:14px 16px;border:1px solid var(--border);border-radius:8px;background:var(--surface);display:flex;flex-direction:column;gap:8px">
+                  <div style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap"><span style="font-size:12.5px;color:var(--muted);font-weight:500">RAM</span><span style="font-family:'JetBrains Mono',monospace;font-size:18px;font-weight:600;white-space:nowrap">{{ ramText }}</span><span style="font-size:12px;color:var(--faint)">limit {{ ramLimitText }}</span></div>
+                  <div onMouseMove="{{ onHover }}" onMouseLeave="{{ offHover }}" style="position:relative;cursor:crosshair">
+                    <sc-if value="{{ isLoading }}" hint-placeholder-val="{{ false }}"><div style="height:96px;border-radius:6px;background:linear-gradient(90deg,var(--surface2) 25%,var(--surface3) 50%,var(--surface2) 75%);background-size:200% 100%;animation:hcShimmer 1.4s linear infinite"></div></sc-if>
+                    <sc-if value="{{ notLoading }}" hint-placeholder-val="{{ true }}">{{ ramChart }}</sc-if>
+                    <sc-if value="{{ hasHover }}" hint-placeholder-val="{{ false }}">
+                      <div style="position:absolute;top:0;bottom:0;left:{{ hoverLeft }};width:1px;background:var(--border2);pointer-events:none"></div>
+                      <div style="position:absolute;top:4px;left:{{ hoverLeft }};transform:translateX({{ hoverShift }});padding:4px 8px;border-radius:6px;background:var(--surface3);border:1px solid var(--border2);font-size:11.5px;pointer-events:none;white-space:nowrap;box-shadow:var(--shadow)"><span style="color:var(--faint)">{{ hoverTime }}</span> · <span style="font-family:'JetBrains Mono',monospace;color:var(--blue)">{{ ramHoverVal }}</span></div>
+                    </sc-if>
+                  </div>
+                  <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--faint);font-family:'JetBrains Mono',monospace"><span>-{{ rangeLabel }}</span><span>now</span></div>
+                </div>
+              </div>
+            </div>
+          </sc-if>
+
+          <!-- Recent activity -->
+          <sc-if value="{{ showActivity }}" hint-placeholder-val="{{ true }}">
+            <div style="border:1px solid var(--border);border-radius:8px;background:var(--surface);overflow:hidden">
+              <div style="display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid var(--border)">
+                <div style="font-weight:600">Recent activity</div>
+                <button onClick="{{ goAudit }}" style="border:0;background:transparent;color:var(--blue);font-weight:500;padding:0">Open audit log →</button>
+              </div>
+              <div style="overflow:auto">
+                <table style="width:100%;border-collapse:collapse;min-width:620px">
+                  <thead><tr style="font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--faint);text-align:left"><th style="font-weight:500;padding:8px 16px">When</th><th style="font-weight:500;padding:8px 12px">Who</th><th style="font-weight:500;padding:8px 12px">Action</th><th style="font-weight:500;padding:8px 12px">Resource</th><th style="font-weight:500;padding:8px 16px;text-align:right">Result</th></tr></thead>
+                  <tbody>
+                    <sc-for list="{{ activity }}" as="a" hint-placeholder-count="6">
+                      <tr style="border-top:1px solid var(--border)" style-hover="background:var(--surface2)">
+                        <td style="padding:9px 16px;color:var(--muted);white-space:nowrap">{{ a.t }}</td>
+                        <td style="padding:9px 12px"><span style="display:inline-flex;align-items:center;gap:6px"><span style="width:18px;height:18px;border-radius:5px;background:var(--surface3);display:grid;place-items:center;font-size:10px;font-weight:600;color:var(--muted)">{{ a.ini }}</span>{{ a.who }}</span></td>
+                        <td style="padding:9px 12px;font-family:'JetBrains Mono',monospace;font-size:12px;color:var(--purple)">{{ a.act }}</td>
+                        <td style="padding:9px 12px"><button onClick="{{ a.copy }}" title="Copy" style="border:1px solid var(--border);background:var(--bg);color:var(--text);font-family:'JetBrains Mono',monospace;font-size:11.5px;padding:2px 7px;border-radius:5px;display:inline-flex;align-items:center;gap:6px" style-hover="border-color:var(--border2)">{{ a.res }}<span style="color:var(--faint);display:inline-flex">{{ copyIcon }}</span></button></td>
+                        <td style="padding:9px 16px;text-align:right"><span style="display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:600;padding:2px 8px;border-radius:999px;background:{{ a.bg }};color:{{ a.color }}"><span style="width:6px;height:6px;border-radius:50%;background:currentColor"></span>{{ a.r }}</span></td>
+                      </tr>
+                    </sc-for>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </sc-if>
+        </div>
+      </sc-if>
+
+      <!-- ============ HARDWARE ============ -->
+      <sc-if value="{{ isHardware }}" hint-placeholder-val="{{ false }}">
+        <div style="max-width:1280px;margin:0 auto;display:flex;flex-direction:column;gap:16px;animation:hcIn .2s ease">
+          <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap">
+            <div>
+              <h1 style="margin:0;font-size:20px;font-weight:600;letter-spacing:-.01em;display:flex;align-items:center;gap:10px">Hardware <span style="font-family:'JetBrains Mono',monospace;font-size:13px;font-weight:500;padding:2px 8px;border-radius:5px;background:var(--surface3);color:var(--muted)">homecloud-01</span></h1>
+              <p style="margin:2px 0 0;color:var(--muted)">Ubuntu 24.04 · Ryzen 5 4600H · 8 GB · GTX 1650 Ti · 477 GB SSD · up 12 d 4 h</p>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted)"><span style="width:7px;height:7px;border-radius:50%;background:var(--green);animation:hcPulse 2s ease infinite"></span>Live · refreshes every 2 s</div>
+          </div>
+
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:12px">
+            <!-- CPU -->
+            <div style="padding:14px 16px;border:1px solid var(--border);border-radius:8px;background:var(--surface);display:flex;flex-direction:column;gap:10px">
+              <div style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap"><span style="font-size:12.5px;color:var(--muted);font-weight:500">CPU</span><span style="font-family:'JetBrains Mono',monospace;font-size:22px;font-weight:600;white-space:nowrap">{{ cpuText }}</span><span style="margin-left:auto;font-family:'JetBrains Mono',monospace;font-size:12.5px;color:{{ tempColor }}">{{ tempText }}</span></div>
+              <div style="display:grid;grid-template-columns:repeat(6,1fr);gap:6px;align-items:end;height:56px">
+                <sc-for list="{{ cores }}" as="c" hint-placeholder-count="6"><div title="Core {{ c.i }}: {{ c.v }}%" style="height:100%;border-radius:4px;background:var(--surface3);display:flex;align-items:flex-end;overflow:hidden"><div style="width:100%;height:{{ c.v }}%;background:{{ c.color }};border-radius:4px;transition:height .6s ease"></div></div></sc-for>
+              </div>
+              <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:11.5px;color:var(--faint)"><span>6 cores · profile <strong style="color:var(--text);font-weight:500">{{ profile }}</strong></span><span style="font-family:'JetBrains Mono',monospace">{{ clockText }}</span></div>
+            </div>
+            <!-- RAM -->
+            <div style="padding:14px 16px;border:1px solid var(--border);border-radius:8px;background:var(--surface);display:flex;flex-direction:column;gap:10px">
+              <div style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap"><span style="font-size:12.5px;color:var(--muted);font-weight:500">RAM</span><span style="font-family:'JetBrains Mono',monospace;font-size:22px;font-weight:600;white-space:nowrap;color:{{ ramColor }}">{{ ramText }}</span></div>
+              <div style="display:flex;height:12px;border-radius:5px;overflow:hidden;background:var(--surface3)">
+                <div title="Used by workloads" style="width:{{ ramPct }}%;background:{{ ramColor }};transition:width .6s"></div>
+                <div title="Reserved for platform" style="width:{{ ramResPct }}%;background:var(--purple)"></div>
+              </div>
+              <div style="display:flex;gap:14px;font-size:11.5px;color:var(--muted);flex-wrap:wrap">
+                <span style="display:flex;align-items:center;gap:6px;white-space:nowrap"><span style="width:8px;height:8px;border-radius:2px;background:{{ ramColor }}"></span>Workloads {{ ramUsedText }}</span>
+                <span style="display:flex;align-items:center;gap:6px;white-space:nowrap"><span style="width:8px;height:8px;border-radius:2px;background:var(--purple)"></span>Platform 0.8 GB</span>
+                <span style="display:flex;align-items:center;gap:6px;white-space:nowrap"><span style="width:8px;height:8px;border-radius:2px;background:var(--surface3);border:1px solid var(--border2)"></span>Free {{ ramFreeText }}</span>
+              </div>
+              <div style="font-size:11.5px;color:var(--faint)">Workload limit {{ ramLimitText }} · swap 0 B</div>
+            </div>
+            <!-- GPU -->
+            <div style="padding:14px 16px;border:1px solid var(--border);border-radius:8px;background:var(--surface);display:flex;flex-direction:column;gap:10px">
+              <div style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap"><span style="font-size:12.5px;color:var(--muted);font-weight:500">GPU</span><span style="font-family:'JetBrains Mono',monospace;font-size:22px;font-weight:600;white-space:nowrap">{{ gpuText }}</span><span style="margin-left:auto;font-family:'JetBrains Mono',monospace;font-size:12.5px;color:var(--green)">{{ gpuTempText }}</span></div>
+              <div style="display:flex;flex-direction:column;gap:6px">
+                <div style="display:flex;justify-content:space-between;font-size:11.5px;color:var(--muted)"><span>VRAM</span><span style="font-family:'JetBrains Mono',monospace;white-space:nowrap">0.4 / 4.0 GB</span></div>
+                <div style="height:6px;border-radius:4px;background:var(--surface3);overflow:hidden"><div style="height:100%;width:10%;background:var(--blue);border-radius:4px"></div></div>
+              </div>
+              <div style="font-size:11.5px;color:var(--faint)">GTX 1650 Ti · idle · used by g.* instance sizes</div>
+            </div>
+            <!-- Disk -->
+            <div style="padding:14px 16px;border:1px solid var(--border);border-radius:8px;background:var(--surface);display:flex;flex-direction:column;gap:10px">
+              <div style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap"><span style="font-size:12.5px;color:var(--muted);font-weight:500">Disk</span><span style="font-family:'JetBrains Mono',monospace;font-size:22px;font-weight:600;white-space:nowrap">{{ diskText }}</span><span style="margin-left:auto;font-size:12px;color:var(--green);display:inline-flex;align-items:center;gap:5px;white-space:nowrap">{{ checkIcon }}SSD health 97%</span></div>
+              <div style="display:flex;height:12px;border-radius:5px;overflow:hidden;background:var(--surface3)">
+                <sc-for list="{{ diskParts }}" as="d" hint-placeholder-count="5"><div title="{{ d.n }} {{ d.gb }} GB" style="width:{{ d.pct }}%;background:{{ d.color }};transition:width .6s"></div></sc-for>
+              </div>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px 14px;font-size:11.5px;color:var(--muted)">
+                <sc-for list="{{ diskParts }}" as="d" hint-placeholder-count="5"><span style="display:flex;align-items:center;gap:6px;justify-content:space-between"><span style="display:flex;align-items:center;gap:6px;white-space:nowrap"><span style="width:8px;height:8px;border-radius:2px;background:{{ d.color }}"></span>{{ d.n }}</span><span style="font-family:'JetBrains Mono',monospace">{{ d.gb }} GB</span></span></sc-for>
+              </div>
+            </div>
+            <!-- Battery -->
+            <div style="padding:14px 16px;border:1px solid {{ battBorder }};border-radius:8px;background:var(--surface);display:flex;flex-direction:column;gap:10px">
+              <div style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap"><span style="font-size:12.5px;color:var(--muted);font-weight:500">Battery</span><span style="font-family:'JetBrains Mono',monospace;font-size:22px;font-weight:600;white-space:nowrap">{{ battPct }}%</span><span style="margin-left:auto;display:inline-flex;align-items:center;gap:5px;font-size:12px;color:{{ battColor }};font-weight:500">{{ batteryIcon }}{{ battStatus }}</span><button onClick="{{ tipBattery }}" aria-label="Why does the battery matter?" style="border:0;background:transparent;color:var(--faint);padding:0;display:inline-flex" style-hover="color:var(--text)">{{ infoIcon }}</button></div>
+              <div style="height:12px;border-radius:5px;background:var(--surface3);overflow:hidden;position:relative"><div style="height:100%;width:{{ battPct }}%;background:{{ battColor }};border-radius:5px;transition:width .6s"></div><div title="Charge limit 80%" style="position:absolute;top:-2px;bottom:-2px;left:80%;width:2px;background:var(--text);opacity:.5"></div></div>
+              <div style="font-size:11.5px;color:var(--faint)">{{ battSub }}</div>
+            </div>
+            <!-- Network -->
+            <div style="padding:14px 16px;border:1px solid var(--border);border-radius:8px;background:var(--surface);display:flex;flex-direction:column;gap:10px">
+              <div style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap"><span style="font-size:12.5px;color:var(--muted);font-weight:500">Network</span><span style="font-size:11.5px;color:var(--faint)">eth0 · 1 Gb/s · Tailscale 100.64.0.12</span></div>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+                <div><div style="display:flex;justify-content:space-between;font-size:11.5px;color:var(--muted)"><span>In</span><span style="font-family:'JetBrains Mono',monospace;color:var(--blue)">{{ netInText }}</span></div>{{ netInChart }}</div>
+                <div><div style="display:flex;justify-content:space-between;font-size:11.5px;color:var(--muted)"><span>Out</span><span style="font-family:'JetBrains Mono',monospace;color:var(--purple)">{{ netOutText }}</span></div>{{ netOutChart }}</div>
+              </div>
+            </div>
+            <!-- System -->
+            <div style="padding:14px 16px;border:1px solid var(--border);border-radius:8px;background:var(--surface);display:flex;flex-direction:column;gap:10px">
+              <div style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap"><span style="font-size:12.5px;color:var(--muted);font-weight:500">System</span><span style="font-family:'JetBrains Mono',monospace;font-size:22px;font-weight:600;white-space:nowrap">12 d 4 h</span><span style="font-size:12px;color:var(--faint)">uptime</span></div>
+              <div style="display:flex;flex-direction:column;gap:6px;font-size:12px">
+                <div style="display:flex;justify-content:space-between;gap:8px"><span style="color:var(--muted)">OS updates</span><span style="display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:600;padding:1px 8px;border-radius:999px;background:var(--amber-bg);color:var(--amber)"><span style="width:6px;height:6px;border-radius:50%;background:currentColor"></span>3 pending · 1 security</span></div>
+                <div style="display:flex;justify-content:space-between;gap:8px"><span style="color:var(--muted)">Kernel</span><span style="font-family:'JetBrains Mono',monospace">6.8.0-45-generic</span></div>
+                <div style="display:flex;justify-content:space-between;gap:8px"><span style="color:var(--muted)">Docker</span><span style="font-family:'JetBrains Mono',monospace">27.3.1 · 19 containers</span></div>
+                <div style="display:flex;justify-content:space-between;gap:8px"><span style="color:var(--muted)">Lid</span><span>closed · ignored</span></div>
+              </div>
+              <button onClick="{{ applyUpdates }}" style="align-self:flex-start;height:28px;padding:0 10px;border-radius:6px;border:1px solid var(--border);background:transparent;color:var(--text);font-weight:500" style-hover="border-color:var(--border2);background:var(--surface2)">Schedule updates for 03:00</button>
+            </div>
+          </div>
+
+          <!-- Controls + limits -->
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px">
+            <div style="border:1px solid var(--border);border-radius:8px;background:var(--surface);display:flex;flex-direction:column">
+              <div style="padding:12px 16px;border-bottom:1px solid var(--border);font-weight:600">Controls</div>
+              <div style="display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid var(--border)">
+                <span style="width:32px;height:32px;border-radius:8px;background:var(--green-bg);color:var(--green);display:grid;place-items:center;flex:0 0 auto">{{ zapIcon }}</span>
+                <div style="flex:1;min-width:0"><div style="font-weight:500;display:flex;align-items:center;gap:6px">Eco mode <button onClick="{{ tipEco }}" aria-label="What is Eco mode?" style="border:0;background:transparent;color:var(--faint);padding:0;display:inline-flex" style-hover="color:var(--text)">{{ infoIcon }}</button></div><div style="font-size:12px;color:var(--faint)">{{ ecoSub }}</div></div>
+                <button onClick="{{ askEco }}" role="switch" aria-checked="{{ eco }}" aria-label="Eco mode" style="width:40px;height:22px;border-radius:11px;border:0;background:{{ ecoBg }};position:relative;transition:background .2s;flex:0 0 auto"><span style="position:absolute;top:3px;left:{{ ecoKnob }};width:16px;height:16px;border-radius:50%;background:#fff;transition:left .2s;box-shadow:0 1px 2px rgba(0,0,0,.3)"></span></button>
+              </div>
+              <div style="display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid var(--border);flex-wrap:wrap">
+                <span style="width:32px;height:32px;border-radius:8px;background:var(--blue-bg);color:var(--blue);display:grid;place-items:center;flex:0 0 auto">{{ cpuIcon }}</span>
+                <div style="flex:1;min-width:120px"><div style="font-weight:500;display:flex;align-items:center;gap:6px">CPU profile <button onClick="{{ tipCpu }}" aria-label="What is a CPU profile?" style="border:0;background:transparent;color:var(--faint);padding:0;display:inline-flex" style-hover="color:var(--text)">{{ infoIcon }}</button></div><div style="font-size:12px;color:var(--faint)">Applies within a second, no restart.</div></div>
+                <div role="group" style="display:flex;gap:2px;padding:2px;border:1px solid var(--border);border-radius:7px;background:var(--bg)">
+                  <sc-for list="{{ profiles }}" as="p" hint-placeholder-count="3"><button onClick="{{ p.go }}" style="height:26px;padding:0 10px;border-radius:5px;border:0;background:{{ p.bg }};color:{{ p.color }};font-size:12px;font-weight:500">{{ p.l }}</button></sc-for>
+                </div>
+              </div>
+              <div style="display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid var(--border)">
+                <span style="width:32px;height:32px;border-radius:8px;background:var(--amber-bg);color:var(--amber);display:grid;place-items:center;flex:0 0 auto">{{ diskIcon }}</span>
+                <div style="flex:1;min-width:0"><div style="font-weight:500">Clean up</div><div style="font-size:12px;color:var(--faint)">Unused images, stopped layers and old logs. Nothing you created.</div></div>
+                <button onClick="{{ askCleanup }}" disabled="{{ cleaned }}" style="height:28px;padding:0 10px;border-radius:6px;border:1px solid var(--border);background:transparent;color:var(--text);font-weight:500;white-space:nowrap" style-hover="border-color:var(--border2);background:var(--surface2)">{{ cleanupLabel }}</button>
+              </div>
+              <div style="display:flex;align-items:center;gap:12px;padding:12px 16px;flex-wrap:wrap">
+                <span style="width:32px;height:32px;border-radius:8px;background:var(--purple-bg);color:var(--purple);display:grid;place-items:center;flex:0 0 auto">{{ refreshIcon }}</span>
+                <div style="flex:1;min-width:120px"><div style="font-weight:500">Restart a platform service</div><div style="font-size:12px;color:var(--faint)">Brief blip (≈5 s) for that service only.</div></div>
+                <div style="display:flex;gap:6px">
+                  <select value="{{ restartSvc }}" onChange="{{ setRestartSvc }}" aria-label="Service" style="height:28px;border-radius:6px;border:1px solid var(--border);background:var(--bg);padding:0 8px;font-family:'JetBrains Mono',monospace;font-size:12px"><option value="hc-api">hc-api</option><option value="Traefik">Traefik</option><option value="Garage">Garage</option><option value="VictoriaLogs">VictoriaLogs</option><option value="VictoriaMetrics">VictoriaMetrics</option></select>
+                  <button onClick="{{ askRestart }}" style="height:28px;padding:0 10px;border-radius:6px;border:1px solid var(--border);background:transparent;color:var(--text);font-weight:500" style-hover="border-color:var(--border2);background:var(--surface2)">Restart</button>
+                </div>
+              </div>
+            </div>
+
+            <div style="display:flex;flex-direction:column;gap:12px">
+              <div style="border:1px solid var(--border);border-radius:8px;background:var(--surface);display:flex;flex-direction:column">
+                <div style="padding:12px 16px;border-bottom:1px solid var(--border);font-weight:600;display:flex;align-items:center;gap:6px">Workload limits <button onClick="{{ tipLimits }}" aria-label="What are workload limits?" style="border:0;background:transparent;color:var(--faint);padding:0;display:inline-flex" style-hover="color:var(--text)">{{ infoIcon }}</button></div>
+                <div style="padding:14px 16px;display:flex;flex-direction:column;gap:16px">
+                  <label style="display:flex;flex-direction:column;gap:6px">
+                    <span style="display:flex;justify-content:space-between;font-size:12.5px"><span style="color:var(--muted);font-weight:500">Max RAM for workloads</span><span style="font-family:'JetBrains Mono',monospace">{{ ramLimitText }} <span style="color:var(--faint)">of 7.4 GB</span></span></span>
+                    <input type="range" min="2" max="6.6" step="0.1" value="{{ ramLimit }}" onChange="{{ setRamLimit }}" aria-label="Max RAM for workloads">
+                    <span style="font-size:11.5px;color:{{ ramLimitHintColor }}">{{ ramLimitHint }}</span>
+                  </label>
+                  <label style="display:flex;flex-direction:column;gap:6px">
+                    <span style="display:flex;justify-content:space-between;font-size:12.5px"><span style="color:var(--muted);font-weight:500">Max CPU for workloads</span><span style="font-family:'JetBrains Mono',monospace">{{ cpuLimit }}% <span style="color:var(--faint)">of 6 cores</span></span></span>
+                    <input type="range" min="20" max="100" step="5" value="{{ cpuLimit }}" onChange="{{ setCpuLimit }}" aria-label="Max CPU for workloads">
+                    <span style="font-size:11.5px;color:var(--faint)">≈ {{ cpuLimitCores }} cores available to instances and services.</span>
+                  </label>
+                  <div style="display:flex;justify-content:flex-end;gap:8px"><button onClick="{{ resetLimits }}" style="height:28px;padding:0 10px;border-radius:6px;border:1px solid var(--border);background:transparent;color:var(--muted)">Reset</button><button onClick="{{ saveLimits }}" disabled="{{ limitsClean }}" style="height:28px;padding:0 12px;border-radius:6px;border:0;background:var(--primary);color:var(--on-primary);font-weight:600">Save limits</button></div>
+                </div>
+              </div>
+              <div style="border:1px solid var(--red);border-radius:8px;background:var(--surface);display:flex;flex-direction:column">
+                <div style="padding:12px 16px;border-bottom:1px solid var(--border);font-weight:600;color:var(--red);display:flex;align-items:center;gap:8px">{{ alertIcon }}Danger zone</div>
+                <div style="padding:14px 16px;display:flex;flex-direction:column;gap:10px">
+                  <p style="margin:0;font-size:12.5px;color:var(--muted);text-wrap:pretty">These stop every instance and service. You'll be asked to type the hostname. The Console comes back on its own after a reboot (≈2 min).</p>
+                  <div style="display:flex;gap:8px;flex-wrap:wrap">
+                    <button onClick="{{ askReboot }}" style="height:30px;padding:0 12px;border-radius:6px;border:1px solid var(--red);background:transparent;color:var(--red);font-weight:500;display:flex;align-items:center;gap:6px" style-hover="background:var(--red-bg)">{{ powerIcon }}Reboot host</button>
+                    <button onClick="{{ askShutdown }}" style="height:30px;padding:0 12px;border-radius:6px;border:1px solid var(--red);background:transparent;color:var(--red);font-weight:500;display:flex;align-items:center;gap:6px" style-hover="background:var(--red-bg)">{{ powerIcon }}Shut down host</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </sc-if>
+
+      <!-- ============ ALARMS ============ -->
+      <sc-if value="{{ isAlarms }}" hint-placeholder-val="{{ false }}">
+        <div style="max-width:1280px;margin:0 auto;display:flex;flex-direction:column;gap:16px;animation:hcIn .2s ease">
+          <div><h1 style="margin:0;font-size:20px;font-weight:600;letter-spacing:-.01em">Alarms</h1><p style="margin:2px 0 0;color:var(--muted)">Rules that watch a metric and notify your phone through ntfy. <span style="color:var(--faint)">AWS: CloudWatch Alarms</span></p></div>
+          <div style="border:1px solid var(--border);border-radius:8px;background:var(--surface);overflow:hidden">
+            <sc-for list="{{ alarms }}" as="al" hint-placeholder-count="3">
+              <div style="display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid var(--border);flex-wrap:wrap">
+                <span style="display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:600;padding:2px 8px;border-radius:999px;background:{{ al.bg }};color:{{ al.color }};min-width:64px;justify-content:center"><span style="width:6px;height:6px;border-radius:50%;background:currentColor"></span>{{ al.state }}</span>
+                <div style="flex:1;min-width:200px"><div style="font-weight:500">{{ al.n }}</div><div style="font-size:12px;color:var(--faint);font-family:'JetBrains Mono',monospace">{{ al.cond }}</div></div>
+                <div style="font-size:12px;color:var(--muted);min-width:120px">{{ al.last }}</div>
+                <div style="font-size:12px;color:var(--faint)">→ phone (ntfy)</div>
+                <sc-if value="{{ al.firing }}" hint-placeholder-val="{{ false }}">
+                  <div style="display:flex;gap:6px"><button onClick="{{ goLogs }}" style="height:28px;padding:0 10px;border-radius:6px;border:1px solid var(--border);background:transparent;color:var(--text);font-weight:500">View logs</button><button onClick="{{ askRestartSvcWeb }}" style="height:28px;padding:0 10px;border-radius:6px;border:0;background:var(--primary);color:var(--on-primary);font-weight:600">Restart svc-web</button></div>
+                </sc-if>
+              </div>
+            </sc-for>
+          </div>
+        </div>
+      </sc-if>
+
+      <!-- ============ PLACEHOLDER (later batches) ============ -->
+      <sc-if value="{{ isPlaceholder }}" hint-placeholder-val="{{ false }}">
+        <div style="max-width:720px;margin:40px auto;display:flex;flex-direction:column;align-items:center;text-align:center;gap:12px;padding:40px 24px;border:1px dashed var(--border2);border-radius:12px;animation:hcIn .2s ease">
+          <div style="width:48px;height:48px;border-radius:12px;background:var(--purple-bg);color:var(--purple);display:grid;place-items:center">{{ phIcon }}</div>
+          <h1 style="margin:0;font-size:20px;font-weight:600">{{ phTitle }}</h1>
+          <p style="margin:0;color:var(--muted);max-width:460px;text-wrap:pretty">{{ phBody }}</p>
+          <div style="font-size:12px;color:var(--faint);font-family:'JetBrains Mono',monospace">AWS: {{ phAws }} · designed in Batch {{ phBatch }}</div>
+          <button onClick="{{ goOverview }}" style="margin-top:6px;height:32px;padding:0 14px;border-radius:7px;border:1px solid var(--border);background:var(--surface);color:var(--text);font-weight:500">Back to Overview</button>
+        </div>
+      </sc-if>
+
+      <!-- ============ DESIGN SYSTEM ============ -->
+      <sc-if value="{{ isDesign }}" hint-placeholder-val="{{ false }}">
+        <div style="max-width:1100px;margin:0 auto;display:flex;flex-direction:column;gap:28px;animation:hcIn .2s ease">
+          <div><h1 style="margin:0;font-size:20px;font-weight:600;letter-spacing:-.01em">Design system</h1><p style="margin:2px 0 0;color:var(--muted)">Tokens and components used across the Console. Switch the theme with the sun/moon button to see both palettes.</p></div>
+
+          <section style="display:flex;flex-direction:column;gap:10px">
+            <h2 style="margin:0;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--faint);font-weight:500">Colour tokens</h2>
+            <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px">
+              <sc-for list="{{ tokens }}" as="t" hint-placeholder-count="12">
+                <div style="border:1px solid var(--border);border-radius:8px;overflow:hidden;background:var(--surface)">
+                  <div style="height:44px;background:var(--{{ t.n }})"></div>
+                  <div style="padding:8px 10px;font-size:11.5px"><div style="font-family:'JetBrains Mono',monospace;font-weight:500">--{{ t.n }}</div><div style="color:var(--faint);font-family:'JetBrains Mono',monospace">{{ t.d }} · {{ t.l }}</div><div style="color:var(--muted)">{{ t.use }}</div></div>
+                </div>
+              </sc-for>
+            </div>
+          </section>
+
+          <section style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px">
+            <div style="border:1px solid var(--border);border-radius:8px;background:var(--surface);padding:16px;display:flex;flex-direction:column;gap:10px">
+              <h2 style="margin:0;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--faint);font-weight:500">Type scale · Inter + JetBrains Mono</h2>
+              <div style="font-size:20px;font-weight:600;letter-spacing:-.01em">Page title 20/600</div>
+              <div style="font-size:16px;font-weight:600">Card title 16/600</div>
+              <div style="font-size:13px">Body 13/400 — dense but readable, 1.45 line height.</div>
+              <div style="font-size:12px;color:var(--muted)">Secondary 12/400 muted</div>
+              <div style="font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--faint);font-weight:500">Section label 11/500 caps</div>
+              <div style="font-family:'JetBrains Mono',monospace;font-size:12.5px">mono 12.5 · i-0c44de · 10.10.0.0/16 · $0.012/h</div>
+              <div style="font-family:'JetBrains Mono',monospace;font-size:24px;font-weight:600;letter-spacing:-.02em">24/600 metric</div>
+            </div>
+            <div style="border:1px solid var(--border);border-radius:8px;background:var(--surface);padding:16px;display:flex;flex-direction:column;gap:10px">
+              <h2 style="margin:0;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--faint);font-weight:500">Spacing · radius · elevation</h2>
+              <div style="display:flex;align-items:flex-end;gap:8px">
+                <sc-for list="{{ spacing }}" as="s" hint-placeholder-count="6"><div style="display:flex;flex-direction:column;align-items:center;gap:4px"><div style="width:{{ s }}px;height:{{ s }}px;background:var(--green-bg);border:1px solid var(--green);border-radius:2px"></div><span style="font-family:'JetBrains Mono',monospace;font-size:10.5px;color:var(--faint)">{{ s }}</span></div></sc-for>
+              </div>
+              <div style="display:flex;gap:10px;flex-wrap:wrap;font-size:11.5px;color:var(--muted)">
+                <span style="padding:8px 10px;border:1px solid var(--border);border-radius:4px">radius 4 chips</span>
+                <span style="padding:8px 10px;border:1px solid var(--border);border-radius:6px">6 buttons</span>
+                <span style="padding:8px 10px;border:1px solid var(--border);border-radius:8px">8 cards</span>
+                <span style="padding:8px 10px;border:1px solid var(--border);border-radius:999px">pill</span>
+              </div>
+              <div style="display:flex;gap:10px;font-size:11.5px;color:var(--muted)">
+                <span style="flex:1;padding:10px;border:1px solid var(--border);border-radius:8px;background:var(--surface)">surface · 1px border</span>
+                <span style="flex:1;padding:10px;border:1px solid var(--border2);border-radius:8px;background:var(--surface3);box-shadow:var(--shadow)">overlay · shadow</span>
+              </div>
+            </div>
+          </section>
+
+          <section style="display:flex;flex-direction:column;gap:10px">
+            <h2 style="margin:0;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--faint);font-weight:500">Components</h2>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px">
+              <div style="border:1px solid var(--border);border-radius:8px;background:var(--surface);padding:16px;display:flex;flex-direction:column;gap:12px">
+                <div style="font-weight:600">StatusPill</div>
+                <div style="display:flex;gap:6px;flex-wrap:wrap">
+                  <sc-for list="{{ pills }}" as="p" hint-placeholder-count="6"><span style="display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:600;padding:2px 8px;border-radius:999px;background:{{ p.bg }};color:{{ p.color }}"><span style="width:6px;height:6px;border-radius:50%;background:currentColor"></span>{{ p.l }}</span></sc-for>
+                </div>
+                <div style="font-weight:600;margin-top:4px">RegionBadge · CostTag</div>
+                <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+                  <span style="font-family:'JetBrains Mono',monospace;font-size:10.5px;padding:1px 6px;border-radius:4px;background:var(--green-bg);color:var(--green);white-space:nowrap">home-1</span>
+                  <span style="font-family:'JetBrains Mono',monospace;font-size:10.5px;padding:1px 6px;border-radius:4px;background:var(--orange-bg);color:var(--orange);white-space:nowrap">ap-south-1</span>
+                  <span style="font-family:'JetBrains Mono',monospace;font-size:11px;padding:1px 6px;border-radius:4px;border:1px solid var(--orange);color:var(--orange)">$0.012/h</span>
+                  <span style="font-family:'JetBrains Mono',monospace;font-size:11px;padding:1px 6px;border-radius:4px;border:1px solid var(--border2);color:var(--muted)">≈ $8.47/mo on AWS</span>
+                </div>
+                <div style="font-weight:600;margin-top:4px">IdChip (click to copy)</div>
+                <div style="display:flex;gap:6px;flex-wrap:wrap">
+                  <button onClick="{{ copyDemo }}" style="border:1px solid var(--border);background:var(--bg);color:var(--text);font-family:'JetBrains Mono',monospace;font-size:11.5px;padding:2px 7px;border-radius:5px;display:inline-flex;align-items:center;gap:6px" style-hover="border-color:var(--border2)">i-0c44de<span style="color:var(--faint);display:inline-flex">{{ copyIcon }}</span></button>
+                  <button onClick="{{ copyDemo }}" style="border:1px solid var(--border);background:var(--bg);color:var(--text);font-family:'JetBrains Mono',monospace;font-size:11.5px;padding:2px 7px;border-radius:5px;display:inline-flex;align-items:center;gap:6px" style-hover="border-color:var(--border2)">vpc-7f3a91<span style="color:var(--faint);display:inline-flex">{{ copyIcon }}</span></button>
+                </div>
+              </div>
+              <div style="border:1px solid var(--border);border-radius:8px;background:var(--surface);padding:16px;display:flex;flex-direction:column;gap:12px">
+                <div style="font-weight:600">Buttons</div>
+                <div style="display:flex;gap:8px;flex-wrap:wrap">
+                  <button style="height:32px;padding:0 12px;border-radius:7px;border:0;background:var(--primary);color:var(--on-primary);font-weight:600">Primary</button>
+                  <button style="height:32px;padding:0 12px;border-radius:7px;border:1px solid var(--border);background:var(--surface);color:var(--text);font-weight:500">Secondary</button>
+                  <button style="height:32px;padding:0 12px;border-radius:7px;border:0;background:transparent;color:var(--muted);font-weight:500">Ghost</button>
+                  <button style="height:32px;padding:0 12px;border-radius:7px;border:1px solid var(--red);background:transparent;color:var(--red);font-weight:500">Danger</button>
+                  <button disabled style="height:32px;padding:0 12px;border-radius:7px;border:0;background:var(--primary);color:var(--on-primary);font-weight:600">Disabled</button>
+                </div>
+                <div style="font-weight:600;margin-top:4px">ResourceMeter</div>
+                <div style="display:flex;flex-direction:column;gap:6px">
+                  <div style="display:flex;align-items:center;gap:8px"><span style="font-size:11px;color:var(--faint);width:30px">RAM</span><div style="flex:1;height:6px;border-radius:4px;background:var(--surface3);overflow:hidden"><div style="height:100%;width:42%;background:var(--green)"></div></div><span style="font-family:'JetBrains Mono',monospace;font-size:11.5px;color:var(--green)">3.1/7.4</span></div>
+                  <div style="display:flex;align-items:center;gap:8px"><span style="font-size:11px;color:var(--faint);width:30px">RAM</span><div style="flex:1;height:6px;border-radius:4px;background:var(--surface3);overflow:hidden"><div style="height:100%;width:80%;background:var(--amber)"></div></div><span style="font-family:'JetBrains Mono',monospace;font-size:11.5px;color:var(--amber)">5.9/7.4</span></div>
+                  <div style="display:flex;align-items:center;gap:8px"><span style="font-size:11px;color:var(--faint);width:30px">RAM</span><div style="flex:1;height:6px;border-radius:4px;background:var(--surface3);overflow:hidden"><div style="height:100%;width:93%;background:var(--red)"></div></div><span style="font-family:'JetBrains Mono',monospace;font-size:11.5px;color:var(--red)">6.9/7.4</span></div>
+                </div>
+                <div style="font-weight:600;margin-top:4px">Sparkline · TimeRangePicker</div>
+                <div style="display:flex;align-items:center;gap:12px">{{ demoSpark }}<div role="group" style="display:flex;gap:2px;padding:2px;border:1px solid var(--border);border-radius:7px;background:var(--bg)"><sc-for list="{{ ranges }}" as="r" hint-placeholder-count="4"><button onClick="{{ r.go }}" style="height:24px;padding:0 9px;border-radius:5px;border:0;background:{{ r.bg }};color:{{ r.color }};font-size:12px;font-weight:500;font-family:'JetBrains Mono',monospace">{{ r.l }}</button></sc-for></div></div>
+              </div>
+              <div style="border:1px solid var(--border);border-radius:8px;background:var(--surface);padding:16px;display:flex;flex-direction:column;gap:12px">
+                <div style="font-weight:600">CidrInput (live validation)</div>
+                <input value="{{ vpcCidr }}" onChange="{{ setVpcCidr }}" aria-label="CIDR" style="height:34px;border-radius:7px;border:1px solid {{ cidrBorder }};background:var(--bg);padding:0 10px;font-family:'JetBrains Mono',monospace;font-size:13px;width:100%">
+                <div style="font-size:12px;color:{{ cidrColor }};display:flex;align-items:center;gap:6px">{{ cidrHelp }}</div>
+                <div style="font-weight:600;margin-top:4px">Skeleton · Toast · LearnPopover</div>
+                <div style="height:14px;width:60%;border-radius:4px;background:linear-gradient(90deg,var(--surface2) 25%,var(--surface3) 50%,var(--surface2) 75%);background-size:200% 100%;animation:hcShimmer 1.4s linear infinite"></div>
+                <div style="display:flex;gap:8px;flex-wrap:wrap"><button onClick="{{ toastOk }}" style="height:28px;padding:0 10px;border-radius:6px;border:1px solid var(--border);background:transparent;color:var(--text)">Show toast</button><button onClick="{{ tipDesired }}" style="height:28px;padding:0 10px;border-radius:6px;border:1px solid var(--border);background:transparent;color:var(--text);display:inline-flex;align-items:center;gap:6px">{{ infoIcon }}Show popover</button><button onClick="{{ askReboot }}" style="height:28px;padding:0 10px;border-radius:6px;border:1px solid var(--red);background:transparent;color:var(--red)">Confirm dialog</button><button onClick="{{ openCreateVpc }}" style="height:28px;padding:0 10px;border-radius:6px;border:1px solid var(--border);background:transparent;color:var(--text)">Slide-over</button></div>
+              </div>
+            </div>
+          </section>
+
+          <section style="display:flex;flex-direction:column;gap:10px">
+            <h2 style="margin:0;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--faint);font-weight:500">Hand-off · component props (React + Tailwind, shadcn/ui base)</h2>
+            <div style="border:1px solid var(--border);border-radius:8px;background:var(--surface);overflow:hidden">
+              <sc-for list="{{ handoff }}" as="h" hint-placeholder-count="10">
+                <div style="display:grid;grid-template-columns:minmax(140px,180px) 1fr;gap:12px;padding:9px 16px;border-bottom:1px solid var(--border);font-size:12.5px"><span style="font-family:'JetBrains Mono',monospace;color:var(--purple);font-weight:500">{{ h.c }}</span><span style="color:var(--muted)">{{ h.p }}</span></div>
+              </sc-for>
+            </div>
+          </section>
+        </div>
+      </sc-if>
+    </main>
+
+    <!-- Mobile bottom tabs -->
+    <sc-if value="{{ isMobile }}" hint-placeholder-val="{{ false }}">
+      <nav style="flex:0 0 auto;display:flex;border-top:1px solid var(--border);background:var(--surface);padding:6px 4px calc(6px + env(safe-area-inset-bottom))">
+        <sc-for list="{{ tabs }}" as="t" hint-placeholder-count="5">
+          <button onClick="{{ t.go }}" style="flex:1;min-height:48px;border:0;background:transparent;color:{{ t.color }};display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:10.5px;font-weight:500;border-radius:8px"><span style="display:inline-flex">{{ t.icon }}</span>{{ t.l }}</button>
+        </sc-for>
+      </nav>
+    </sc-if>
+  </div>
+
+  <!-- ===== Overlays ===== -->
+
+  <!-- Learn popover -->
+  <sc-if value="{{ hasPopover }}" hint-placeholder-val="{{ false }}">
+    <div onClick="{{ closePopover }}" style="position:fixed;inset:0;z-index:60"></div>
+    <div role="dialog" style="position:fixed;left:{{ popX }}px;top:{{ popY }}px;width:280px;z-index:61;padding:12px 14px;border-radius:8px;background:var(--surface3);border:1px solid var(--border2);box-shadow:var(--shadow);animation:hcIn .15s ease;display:flex;flex-direction:column;gap:6px">
+      <div style="font-weight:600;display:flex;align-items:center;gap:6px"><span style="color:var(--blue);display:inline-flex">{{ infoIcon }}</span>{{ tipTitle }}</div>
+      <p style="margin:0;font-size:12.5px;color:var(--text);text-wrap:pretty">{{ tipBody }}</p>
+      <div style="font-size:11.5px;color:var(--muted);font-family:'JetBrains Mono',monospace">{{ tipAws }}</div>
+    </div>
+  </sc-if>
+
+  <!-- Bell dropdown -->
+  <sc-if value="{{ bellOpen }}" hint-placeholder-val="{{ false }}">
+    <div onClick="{{ closeMenus }}" style="position:fixed;inset:0;z-index:60"></div>
+    <div style="position:fixed;top:56px;right:12px;width:min(360px,calc(100vw - 24px));z-index:61;border-radius:8px;background:var(--surface);border:1px solid var(--border2);box-shadow:var(--shadow);animation:hcIn .15s ease;overflow:hidden">
+      <div style="padding:10px 14px;border-bottom:1px solid var(--border);font-weight:600;display:flex;justify-content:space-between"><span>Alarms</span><span style="color:var(--faint);font-weight:400">{{ alarmCount }} open</span></div>
+      <sc-for list="{{ alarms }}" as="al" hint-placeholder-count="3">
+        <div style="display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid var(--border)">
+          <span style="display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:600;padding:2px 8px;border-radius:999px;background:{{ al.bg }};color:{{ al.color }}"><span style="width:6px;height:6px;border-radius:50%;background:currentColor"></span>{{ al.state }}</span>
+          <div style="flex:1;min-width:0"><div style="font-weight:500;font-size:12.5px">{{ al.n }}</div><div style="font-size:11.5px;color:var(--faint)">{{ al.last }}</div></div>
+        </div>
+      </sc-for>
+      <button onClick="{{ goAlarms }}" style="width:100%;border:0;background:transparent;color:var(--blue);font-weight:500;padding:10px">View all alarms →</button>
+    </div>
+  </sc-if>
+
+  <!-- User menu -->
+  <sc-if value="{{ userOpen }}" hint-placeholder-val="{{ false }}">
+    <div onClick="{{ closeMenus }}" style="position:fixed;inset:0;z-index:60"></div>
+    <div style="position:fixed;top:56px;right:12px;width:240px;z-index:61;border-radius:8px;background:var(--surface);border:1px solid var(--border2);box-shadow:var(--shadow);animation:hcIn .15s ease;overflow:hidden;padding:6px">
+      <div style="padding:8px 10px"><div style="font-weight:600">admin</div><div style="font-size:11.5px;color:var(--faint)">admin@homecloud.local · 2FA on</div></div>
+      <button onClick="{{ toggleTheme }}" style="width:100%;display:flex;align-items:center;gap:8px;border:0;background:transparent;color:var(--text);padding:8px 10px;border-radius:6px;text-align:left" style-hover="background:var(--surface3)">{{ themeIcon }}Switch to {{ otherTheme }} mode</button>
+      <button onClick="{{ goSettings }}" style="width:100%;display:flex;align-items:center;gap:8px;border:0;background:transparent;color:var(--text);padding:8px 10px;border-radius:6px;text-align:left" style-hover="background:var(--surface3)">{{ settingsIcon }}Settings</button>
+      <button onClick="{{ goDesign }}" style="width:100%;display:flex;align-items:center;gap:8px;border:0;background:transparent;color:var(--text);padding:8px 10px;border-radius:6px;text-align:left" style-hover="background:var(--surface3)">{{ componentIcon }}Design system</button>
+      <div style="height:1px;background:var(--border);margin:4px 0"></div>
+      <button onClick="{{ signOut }}" style="width:100%;display:flex;align-items:center;gap:8px;border:0;background:transparent;color:var(--muted);padding:8px 10px;border-radius:6px;text-align:left" style-hover="background:var(--surface3)">Sign out</button>
+    </div>
+  </sc-if>
+
+  <!-- Command palette -->
+  <sc-if value="{{ cmdOpen }}" hint-placeholder-val="{{ false }}">
+    <div onClick="{{ closeCmd }}" style="position:fixed;inset:0;background:var(--scrim);z-index:70"></div>
+    <div role="dialog" aria-label="Command palette" style="position:fixed;top:min(14vh,120px);left:50%;transform:translateX(-50%);width:min(600px,calc(100vw - 24px));z-index:71;border-radius:10px;background:var(--surface);border:1px solid var(--border2);box-shadow:var(--shadow);overflow:hidden;animation:hcIn .15s ease">
+      <div style="display:flex;align-items:center;gap:10px;padding:0 14px;border-bottom:1px solid var(--border);color:var(--faint)">{{ searchIcon }}<input autoFocus="{{ true }}" value="{{ cmdQuery }}" onChange="{{ setCmdQuery }}" onKeyDown="{{ cmdKey }}" placeholder="Type a command, resource ID or page…" style="flex:1;height:48px;border:0;background:transparent;outline:none;font-size:14px;color:var(--text)"><kbd style="font-family:'JetBrains Mono',monospace;font-size:10.5px;border:1px solid var(--border2);border-radius:4px;padding:1px 5px">Esc</kbd></div>
+      <div style="max-height:360px;overflow:auto;padding:6px">
+        <sc-for list="{{ cmdResults }}" as="c" hint-placeholder-count="6">
+          <button onClick="{{ c.go }}" style="width:100%;display:flex;align-items:center;gap:10px;padding:8px 10px;border:0;border-radius:6px;background:{{ c.bg }};color:var(--text);text-align:left" style-hover="background:var(--surface3)">
+            <span style="color:var(--muted);display:inline-flex">{{ c.icon }}</span>
+            <span style="flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ c.l }}</span>
+            <span style="font-size:11px;color:var(--faint);font-family:'JetBrains Mono',monospace">{{ c.hint }}</span>
+          </button>
+        </sc-for>
+        <sc-if value="{{ cmdEmpty }}" hint-placeholder-val="{{ false }}"><div style="padding:18px;text-align:center;color:var(--faint)">Nothing matches “{{ cmdQuery }}”. Try a page name, an action, or an ID like i-0c44de.</div></sc-if>
+      </div>
+    </div>
+  </sc-if>
+
+  <!-- Confirm dialog -->
+  <sc-if value="{{ hasConfirm }}" hint-placeholder-val="{{ false }}">
+    <div style="position:fixed;inset:0;background:var(--scrim);z-index:80"></div>
+    <div role="dialog" aria-modal="true" style="position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);width:min(440px,calc(100vw - 24px));z-index:81;border-radius:10px;background:var(--surface);border:1px solid var(--border2);box-shadow:var(--shadow);animation:hcIn .15s ease;display:flex;flex-direction:column">
+      <div style="padding:18px 20px 0;display:flex;flex-direction:column;gap:8px">
+        <div style="font-size:16px;font-weight:600;display:flex;align-items:center;gap:8px"><sc-if value="{{ confirmDanger }}" hint-placeholder-val="{{ false }}"><span style="color:var(--red);display:inline-flex">{{ alertIcon }}</span></sc-if>{{ confirmTitle }}</div>
+        <p style="margin:0;color:var(--muted);text-wrap:pretty">{{ confirmBody }}</p>
+        <sc-if value="{{ confirmHasList }}" hint-placeholder-val="{{ false }}">
+          <div style="border:1px solid var(--border);border-radius:7px;overflow:hidden;font-size:12.5px">
+            <sc-for list="{{ confirmList }}" as="li" hint-placeholder-count="3"><div style="display:flex;justify-content:space-between;gap:10px;padding:7px 12px;border-bottom:1px solid var(--border)"><span>{{ li.l }}</span><span style="font-family:'JetBrains Mono',monospace;color:var(--muted)">{{ li.v }}</span></div></sc-for>
+          </div>
+        </sc-if>
+        <sc-if value="{{ confirmHasCost }}" hint-placeholder-val="{{ false }}">
+          <div style="display:flex;align-items:center;gap:8px;padding:8px 12px;border-radius:7px;background:var(--orange-bg);color:var(--orange);font-size:12.5px">{{ dollarIcon }}<span>Estimated cost <strong style="font-family:'JetBrains Mono',monospace">{{ confirmCost }}</strong></span></div>
+        </sc-if>
+        <sc-if value="{{ confirmNeedsType }}" hint-placeholder-val="{{ false }}">
+          <label style="display:flex;flex-direction:column;gap:6px;margin-top:4px"><span style="font-size:12.5px">Type <strong style="font-family:'JetBrains Mono',monospace;font-weight:500">{{ confirmTypeWord }}</strong> to confirm</span><input value="{{ typed }}" onChange="{{ setTyped }}" autoFocus="{{ true }}" style="height:34px;border-radius:7px;border:1px solid var(--border2);background:var(--bg);padding:0 10px;font-family:'JetBrains Mono',monospace"></label>
+        </sc-if>
+      </div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;padding:16px 20px">
+        <button onClick="{{ cancelConfirm }}" style="height:32px;padding:0 12px;border-radius:7px;border:1px solid var(--border);background:transparent;color:var(--text);font-weight:500">Cancel</button>
+        <button onClick="{{ doConfirm }}" disabled="{{ confirmDisabled }}" style="height:32px;padding:0 12px;border-radius:7px;border:0;background:{{ confirmBtnBg }};color:{{ confirmBtnColor }};font-weight:600">{{ confirmLabel }}</button>
+      </div>
+    </div>
+  </sc-if>
+
+  <!-- Slide-over: Create VPC -->
+  <sc-if value="{{ slideOpen }}" hint-placeholder-val="{{ false }}">
+    <div onClick="{{ closeSlide }}" style="position:fixed;inset:0;background:var(--scrim);z-index:70"></div>
+    <div role="dialog" aria-label="Create VPC" style="position:fixed;top:0;right:0;bottom:0;width:min(440px,100vw);z-index:71;background:var(--surface);border-left:1px solid var(--border2);box-shadow:var(--shadow);display:flex;flex-direction:column;animation:hcSlide .2s ease">
+      <div style="display:flex;align-items:center;justify-content:space-between;padding:14px 20px;border-bottom:1px solid var(--border)">
+        <div><div style="font-size:16px;font-weight:600">Create VPC</div><div style="font-size:12px;color:var(--faint)">in <span style="font-family:'JetBrains Mono',monospace;color:var(--green)">home-1</span></div></div>
+        <button onClick="{{ closeSlide }}" aria-label="Close" style="border:0;background:transparent;color:var(--muted);width:32px;height:32px;border-radius:6px;display:grid;place-items:center" style-hover="background:var(--surface3)">{{ xIcon }}</button>
+      </div>
+      <div style="flex:1;overflow:auto;padding:20px;display:flex;flex-direction:column;gap:18px">
+        <div style="display:flex;gap:10px;padding:10px 12px;border-radius:7px;background:var(--blue-bg);font-size:12.5px"><span style="color:var(--blue);display:inline-flex;flex:0 0 auto">{{ infoIcon }}</span><span>A VPC is your own private network with an address range. Subnets slice it up; instances live in subnets. <span style="color:var(--muted);font-family:'JetBrains Mono',monospace">AWS: VPC</span></span></div>
+        <label style="display:flex;flex-direction:column;gap:6px"><span style="font-weight:500">Name</span><input value="{{ vpcName }}" onChange="{{ setVpcName }}" style="height:36px;border-radius:7px;border:1px solid var(--border2);background:var(--bg);padding:0 10px"></label>
+        <div style="display:flex;flex-direction:column;gap:6px">
+          <span style="font-weight:500;display:flex;align-items:center;gap:6px">IPv4 CIDR block <button onClick="{{ tipCidr }}" aria-label="What is a CIDR?" style="border:0;background:transparent;color:var(--faint);padding:0;display:inline-flex" style-hover="color:var(--text)">{{ infoIcon }}</button></span>
+          <input value="{{ vpcCidr }}" onChange="{{ setVpcCidr }}" style="height:36px;border-radius:7px;border:1px solid {{ cidrBorder }};background:var(--bg);padding:0 10px;font-family:'JetBrains Mono',monospace">
+          <div style="font-size:12px;color:{{ cidrColor }}">{{ cidrHelp }}</div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px">
+            <sc-for list="{{ cidrPresets }}" as="p" hint-placeholder-count="4"><button onClick="{{ p.go }}" style="height:26px;padding:0 9px;border-radius:5px;border:1px solid var(--border);background:var(--bg);color:var(--muted);font-family:'JetBrains Mono',monospace;font-size:11.5px" style-hover="border-color:var(--border2);color:var(--text)">{{ p.l }}</button></sc-for>
+          </div>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:6px">
+          <span style="font-weight:500">Tags <span style="color:var(--faint);font-weight:400">optional</span></span>
+          <div style="display:flex;gap:6px"><input placeholder="key" style="flex:1;height:34px;border-radius:7px;border:1px solid var(--border);background:var(--bg);padding:0 10px;font-family:'JetBrains Mono',monospace;font-size:12px"><input placeholder="value" style="flex:1;height:34px;border-radius:7px;border:1px solid var(--border);background:var(--bg);padding:0 10px;font-family:'JetBrains Mono',monospace;font-size:12px"></div>
+        </div>
+      </div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;padding:14px 20px;border-top:1px solid var(--border)">
+        <button onClick="{{ closeSlide }}" style="height:34px;padding:0 12px;border-radius:7px;border:1px solid var(--border);background:transparent;color:var(--text);font-weight:500">Cancel</button>
+        <button onClick="{{ createVpc }}" disabled="{{ cidrInvalid }}" style="height:34px;padding:0 14px;border-radius:7px;border:0;background:var(--primary);color:var(--on-primary);font-weight:600">Create VPC</button>
+      </div>
+    </div>
+  </sc-if>
+
+  <!-- Session expired -->
+  <sc-if value="{{ isSession }}" hint-placeholder-val="{{ false }}">
+    <div style="position:fixed;inset:0;background:var(--scrim);backdrop-filter:blur(4px);z-index:90"></div>
+    <div role="dialog" aria-modal="true" style="position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);width:min(380px,calc(100vw - 24px));z-index:91;border-radius:12px;background:var(--surface);border:1px solid var(--border2);box-shadow:var(--shadow);padding:28px 24px;display:flex;flex-direction:column;align-items:center;text-align:center;gap:10px;animation:hcIn .2s ease">
+      <div style="width:44px;height:44px;border-radius:12px;background:linear-gradient(135deg,var(--green),#1f8f62);display:grid;place-items:center;color:#04140c;font-weight:600;font-size:15px">hc</div>
+      <div style="font-size:17px;font-weight:600">Your session expired</div>
+      <p style="margin:0;color:var(--muted);text-wrap:pretty">Sessions last 5 minutes without activity. Sign in again and you'll land right back here — nothing was lost.</p>
+      <button onClick="{{ signIn }}" style="margin-top:8px;height:38px;width:100%;border-radius:8px;border:0;background:var(--primary);color:var(--on-primary);font-weight:600">Sign in with HomeCloud SSO</button>
+      <div style="font-size:11.5px;color:var(--faint);font-family:'JetBrains Mono',monospace">auth.homecloud.local · OIDC + PKCE</div>
+    </div>
+  </sc-if>
+
+  <!-- Toasts -->
+  <div aria-live="polite" style="position:fixed;right:16px;bottom:{{ toastBottom }};z-index:100;display:flex;flex-direction:column;gap:8px;pointer-events:none;max-width:min(380px,calc(100vw - 32px))">
+    <sc-for list="{{ toasts }}" as="t" hint-placeholder-count="0">
+      <div style="display:flex;align-items:center;gap:10px;padding:10px 14px;border-radius:8px;background:var(--surface3);border:1px solid var(--border2);box-shadow:var(--shadow);animation:hcIn .2s ease;font-size:12.5px;pointer-events:auto"><span style="color:{{ t.color }};display:inline-flex;flex:0 0 auto">{{ t.icon }}</span><span>{{ t.text }}</span></div>
+    </sc-for>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props="{&quot;theme&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;dark&quot;,&quot;light&quot;],&quot;default&quot;:&quot;dark&quot;,&quot;tsType&quot;:&quot;'dark' | 'light'&quot;,&quot;section&quot;:&quot;Appearance&quot;},&quot;scenario&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;normal&quot;,&quot;loading&quot;,&quot;empty&quot;,&quot;error&quot;,&quot;warning&quot;,&quot;session&quot;],&quot;default&quot;:&quot;normal&quot;,&quot;tsType&quot;:&quot;'normal' | 'loading' | 'empty' | 'error' | 'warning' | 'session'&quot;,&quot;section&quot;:&quot;Demo state&quot;}}">
+const ICONS = {
+  home:'<path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/>',
+  cpu:'<rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M15 2v2M15 20v2M2 15h2M2 9h2M20 15h2M20 9h2M9 2v2M9 20v2"/>',
+  share:'<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/>',
+  grid:'<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/>',
+  shield:'<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>',
+  globe:'<circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>',
+  server:'<rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/><line x1="6" y1="6" x2="6.01" y2="6"/><line x1="6" y1="18" x2="6.01" y2="18"/>',
+  layers:'<path d="m12 2 10 5-10 5L2 7z"/><path d="m2 12 10 5 10-5"/><path d="m2 17 10 5 10-5"/>',
+  box:'<path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/>',
+  disk:'<line x1="22" y1="12" x2="2" y2="12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/><line x1="6" y1="16" x2="6.01" y2="16"/><line x1="10" y1="16" x2="10.01" y2="16"/>',
+  db:'<ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5"/><path d="M3 12a9 3 0 0 0 18 0"/>',
+  file:'<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/>',
+  gauge:'<path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/>',
+  bell:'<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
+  list:'<line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/>',
+  template:'<rect x="3" y="3" width="18" height="7" rx="1"/><rect x="3" y="14" width="9" height="7" rx="1"/><rect x="16" y="14" width="5" height="7" rx="1"/>',
+  cloud:'<path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/>',
+  dollar:'<line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>',
+  settings:'<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>',
+  component:'<path d="M5.5 8.5 9 12l-3.5 3.5L2 12l3.5-3.5Z"/><path d="m12 2 3.5 3.5L12 9 8.5 5.5 12 2Z"/><path d="M18.5 8.5 22 12l-3.5 3.5L15 12l3.5-3.5Z"/><path d="m12 15 3.5 3.5L12 22l-3.5-3.5L12 15Z"/>',
+  search:'<circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>',
+  sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>',
+  moon:'<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
+  chevronsLeft:'<path d="m11 17-5-5 5-5"/><path d="m18 17-5-5 5-5"/>',
+  chevronsRight:'<path d="m13 17 5-5-5-5"/><path d="m6 17 5-5-5-5"/>',
+  x:'<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+  check:'<polyline points="20 6 9 17 4 12"/>',
+  alert:'<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>',
+  battery:'<path d="M15 7h1a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2h-2"/><path d="M6 7H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h1"/><path d="m11 7-3 5h4l-3 5"/><line x1="22" y1="11" x2="22" y2="13"/>',
+  copy:'<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
+  zap:'<polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>',
+  refresh:'<path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/>',
+  power:'<path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><line x1="12" y1="2" x2="12" y2="12"/>',
+  info:'<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>',
+  menu:'<line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="18" x2="20" y2="18"/>',
+  plus:'<path d="M5 12h14"/><path d="M12 5v14"/>',
+  arrow:'<line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/>',
+  play:'<polygon points="6 3 20 12 6 21 6 3"/>',
+};
+const I = (n, s = 16) => React.createElement('svg', { key: n, width: s, height: s, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.75, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true, dangerouslySetInnerHTML: { __html: ICONS[n] } });
+
+const TIPS = {
+  health:{t:'Platform services',b:'The pieces that make HomeCloud itself work. If one is down your instances keep running, but you may not be able to manage them.',a:'AWS: Service Health Dashboard'},
+  meter:{t:'Resource meter',b:'How much of the laptop your workloads use versus the limit you set. Check it before launching — the Console warns instead of failing.',a:'AWS: Service Quotas'},
+  desired:{t:'Desired vs actual',b:'Desired is what you asked for; actual is what is running right now. They differ briefly while things start, stop or fail.',a:'AWS: ECS desired count'},
+  spend:{t:'AWS spend',b:'Month-to-date cost from your real AWS account. It refreshes once a day, so today\u2019s usage shows up tomorrow.',a:'AWS: Cost Explorer'},
+  stacks:{t:'AWS stacks',b:'Real CloudFormation stacks in ap-south-1. Anything marked running costs money per hour until you stop it.',a:'AWS: CloudFormation'},
+  eco:{t:'Eco mode',b:'Pauses non-essential work — log retention jobs, slower metric scrapes, hc-labs stacks — to save power and heat. Instances keep running.',a:'AWS: no equivalent'},
+  cpu:{t:'CPU profile',b:'Power saver caps clock speed for quiet, cool running. Performance lets the CPU boost when workloads need it.',a:'AWS: instance family / burst credits'},
+  limits:{t:'Workload limits',b:'A ceiling for everything you launch. The platform itself always keeps the memory it needs, so the Console stays reachable.',a:'AWS: Service Quotas'},
+  battery:{t:'Battery = UPS',b:'The laptop battery keeps the platform alive during a power cut. On battery, Eco mode turns on automatically and you get a phone alert.',a:'AWS: not applicable'},
+  vpc:{t:'VPC',b:'Your own private network with an address range (CIDR). Subnets slice it up; instances and services live inside subnets.',a:'AWS: VPC'},
+  cidr:{t:'CIDR block',b:'An address range written as network/prefix. /16 gives 65,536 addresses, /24 gives 256. Blocks must not overlap other VPCs.',a:'AWS: IPv4 CIDR block'},
+};
+const PLACEHOLDERS = {
+  vpcs:{t:'VPCs',b:'List your private networks, see each one\u2019s CIDR map, and create new ones.',a:'VPC',n:2,i:'share'},
+  subnets:{t:'Subnets',b:'Slices of a VPC: Public, Private or Data, each a /24.',a:'Subnet',n:2,i:'grid'},
+  sgs:{t:'Security groups',b:'Inbound and outbound rules, plus a \u201cwho can reach this?\u201d diagram.',a:'Security Group',n:2,i:'shield'},
+  dns:{t:'DNS',b:'Names for your resources inside home-1 and on the public domain.',a:'Route 53',n:2,i:'globe'},
+  instances:{t:'Instances',b:'Launch, start, stop and connect to containers sized like t.micro — with a \u201cfits in budget?\u201d check.',a:'EC2',n:2,i:'server'},
+  services:{t:'Services',b:'Keep N copies of a container alive behind a load balancer; roll out new images with rollback.',a:'ECS',n:3,i:'layers'},
+  images:{t:'Images',b:'Your local image catalogue — the AMIs you can launch from.',a:'AMI',n:2,i:'box'},
+  volumes:{t:'Volumes',b:'Persistent disks you can attach to instances.',a:'EBS',n:2,i:'disk'},
+  buckets:{t:'Buckets',b:'S3-style object storage with a browser, presigned links and quotas.',a:'S3',n:3,i:'db'},
+  logs:{t:'Logs',b:'Search and live-tail logs from every service, instance and the platform.',a:'CloudWatch Logs',n:3,i:'file'},
+  metrics:{t:'Metrics & dashboards',b:'Explore any metric, build dashboards, set thresholds.',a:'CloudWatch Metrics',n:4,i:'gauge'},
+  audit:{t:'Audit log',b:'Every action, who did it, from which Tailscale device, with request and response.',a:'CloudTrail',n:4,i:'list'},
+  templates:{t:'Templates (Stacks)',b:'Describe resources in YAML, preview the change set, apply.',a:'CloudFormation',n:4,i:'template'},
+  awsstacks:{t:'AWS stacks',b:'Start, stop and delete real stacks in ap-south-1 and see what each costs per hour.',a:'CloudFormation (real account)',n:5,i:'cloud'},
+  costs:{t:'Costs & budgets',b:'Month-to-date spend, forecast and budget markers, by stack and by day.',a:'Cost Explorer / Budgets',n:5,i:'dollar'},
+  settings:{t:'Settings',b:'Profile, 2FA, hc CLI keys, notification targets, retention, AWS connection, backups, theme.',a:'IAM / account settings',n:5,i:'settings'},
+};
+const NAV = [
+  { items: [['overview','Overview','home'],['hardware','Hardware','cpu']] },
+  { label:'Network', items: [['vpcs','VPCs','share'],['subnets','Subnets','grid'],['sgs','Security groups','shield'],['dns','DNS','globe']] },
+  { label:'Compute', items: [['instances','Instances','server'],['services','Services','layers'],['images','Images','box'],['volumes','Volumes','disk']] },
+  { label:'Storage', items: [['buckets','Buckets','db']] },
+  { label:'Observe', items: [['logs','Logs','file'],['metrics','Metrics & dashboards','gauge'],['alarms','Alarms','bell'],['audit','Audit log','list']] },
+  { label:'Build', items: [['templates','Templates (Stacks)','template']] },
+  { label:'Hybrid AWS', items: [['awsstacks','AWS stacks','cloud'],['costs','Costs & budgets','dollar']] },
+  { items: [['settings','Settings','settings'],['design','Design system','component']] },
+];
+const RANGES = { '15m':{n:30,l:'15 min'}, '1h':{n:60,l:'1 hour'}, '24h':{n:96,l:'24 hours'}, '7d':{n:168,l:'7 days'} };
+const EXISTING = [{ n:'home-vpc', c:'10.10.0.0/16' }, { n:'aws-vpc', c:'10.20.0.0/16' }];
+const K = { ok:['green'], warn:['amber'], err:['red'] };
+
+function series(seed, n, base, amp) { let s = seed; const out = []; for (let i = 0; i < n; i++) { s = (s * 9301 + 49297) % 233280; const r = s / 233280; out.push(Math.max(0, base + (r - 0.5) * amp + Math.sin(i / n * 12.6 + seed) * amp * 0.35 + Math.sin(i / n * 3.1) * amp * 0.25)); } return out; }
+function pathOf(arr, max, w, h, area) { const st = w / (arr.length - 1); let d = ''; arr.forEach((v, i) => { d += (i ? 'L' : 'M') + (i * st).toFixed(1) + ',' + (h - Math.min(v, max) / max * h).toFixed(1); }); if (area) d += 'L' + w + ',' + h + 'L0,' + h + 'Z'; return d; }
+function chart(arr, max, color, h, key) {
+  return React.createElement('svg', { key, viewBox: '0 0 300 80', preserveAspectRatio: 'none', style: { width: '100%', height: h + 'px', display: 'block', overflow: 'visible' } },
+    React.createElement('path', { d: pathOf(arr, max, 300, 80, true), style: { fill: color, opacity: .14 } }),
+    React.createElement('path', { d: pathOf(arr, max, 300, 80, false), style: { fill: 'none', stroke: color, strokeWidth: 1.5, vectorEffect: 'non-scaling-stroke' } }));
+}
+function parseCidr(s) { const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})\/(\d{1,2})$/.exec((s || '').trim()); if (!m) return null; const o = m.slice(1, 5).map(Number); if (o.some(x => x > 255)) return null; const p = +m[5]; if (p < 8 || p > 28) return null; const ip = ((o[0] << 24) | (o[1] << 16) | (o[2] << 8) | o[3]) >>> 0; return { ip, p }; }
+function overlaps(a, b) { const p = Math.min(a.p, b.p); const mask = p === 0 ? 0 : (~0 << (32 - p)) >>> 0; return ((a.ip & mask) >>> 0) === ((b.ip & mask) >>> 0); }
+let toastId = 0;
+
+class Component extends DCLogic {
+  state = {
+    view: 'overview', themeOverride: null, region: 'all', range: '1h', collapsed: false,
+    width: typeof window !== 'undefined' ? window.innerWidth : 1440, drawer: false,
+    cmdOpen: false, cmdQuery: '', bellOpen: false, userOpen: false, popover: null,
+    confirm: null, typed: '', toasts: [], hover: null,
+    eco: false, profile: 'Balanced', ramLimit: 5.5, cpuLimit: 80, savedLimits: '5.5|80', onBattery: false, battPct: 80,
+    cores: [34, 18, 22, 12, 40, 9], temp: 61, gpu: 3, gpuTemp: 46, ram: 3.1, diskUsed: 212, cleaned: false,
+    netIn: series(7, 40, 1.2, 1.6), netOut: series(11, 40, 0.4, 0.6),
+    scenarioOverride: null, retrying: false, slide: null, vpcName: 'home-vpc', vpcCidr: '10.10.0.0/16', created: [],
+    restartSvc: 'hc-api', restarting: null, alarmFixed: false, updatesScheduled: false,
+  };
+  componentDidMount() {
+    this._rs = () => this.setState({ width: window.innerWidth }); window.addEventListener('resize', this._rs);
+    this._kd = e => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); this.setState(s => ({ cmdOpen: !s.cmdOpen, cmdQuery: '' })); }
+      else if (e.key === 'Escape') this.setState({ cmdOpen: false, confirm: null, slide: null, popover: null, bellOpen: false, userOpen: false, drawer: false });
+    }; window.addEventListener('keydown', this._kd);
+    this._iv = setInterval(() => this.tick(), 2000);
+    this.applyTheme();
+  }
+  componentDidUpdate() { this.applyTheme(); }
+  componentWillUnmount() { window.removeEventListener('resize', this._rs); window.removeEventListener('keydown', this._kd); clearInterval(this._iv); }
+  theme() { return this.state.themeOverride || this.props.theme || 'dark'; }
+  applyTheme() { if (document.body.dataset.theme !== this.theme()) document.body.dataset.theme = this.theme(); }
+  scenario() { return this.state.scenarioOverride || this.props.scenario || 'normal'; }
+  tick() {
+    this.setState(s => {
+      const j = (v, a, lo, hi) => Math.min(hi, Math.max(lo, v + (Math.random() - 0.5) * a));
+      const cores = s.cores.map((c, i) => j(c, 10, 3, [60, 40, 45, 30, 70, 25][i]));
+      const netIn = s.netIn.slice(1).concat([j(s.netIn[s.netIn.length - 1], 0.6, 0.2, 3)]);
+      const netOut = s.netOut.slice(1).concat([j(s.netOut[s.netOut.length - 1], 0.25, 0.05, 1.2)]);
+      return { cores, temp: j(s.temp, 1.2, 58, 66), gpu: j(s.gpu, 2, 1, 8), gpuTemp: j(s.gpuTemp, 0.8, 44, 49), ram: j(s.ram, 0.06, 2.9, 3.3), netIn, netOut, battPct: s.onBattery ? Math.max(5, s.battPct - 0.2) : Math.min(80, s.battPct + 0.3) };
+    });
+  }
+  toast(text, kind = 'ok') { const id = ++toastId; this.setState(s => ({ toasts: s.toasts.concat([{ id, text, kind }]) })); setTimeout(() => this.setState(s => ({ toasts: s.toasts.filter(t => t.id !== id) })), 3600); }
+  go(view) { this.setState({ view, drawer: false, cmdOpen: false, bellOpen: false, userOpen: false, popover: null }); }
+  tip(key) { return e => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); const x = Math.min(window.innerWidth - 292, Math.max(8, r.left - 20)); this.setState({ popover: { key, x, y: r.bottom + 8 } }); }; }
+  ask(c) { this.setState({ confirm: c, typed: '' }); }
+  copy(txt) { return e => { e.stopPropagation(); try { navigator.clipboard && navigator.clipboard.writeText(txt); } catch (err) {} this.toast('Copied ' + txt); }; }
+  setScenario(sc) { this.setState({ scenarioOverride: sc, cmdOpen: false, created: [] }); }
+
+  renderVals() {
+    const s = this.state, sc = this.scenario(), theme = this.theme();
+    const isMobile = s.width < 780, isDesktop = !isMobile, isWide = s.width >= 1200;
+    const isLoading = sc === 'loading', isEmpty = sc === 'empty', isError = sc === 'error', isWarning = sc === 'warning', isSession = sc === 'session';
+    const v = (name) => `var(--${name})`, vb = (name) => `var(--${name}-bg)`;
+    const pill = (l, k) => ({ l, bg: vb(k), color: v(k) });
+    const ram = isWarning ? 6.9 : (isEmpty ? 0.8 : s.ram); const ramLimit = s.ramLimit; const ramPct = Math.round(ram / 7.4 * 100);
+    const ramColor = ram / ramLimit > 0.92 ? v('red') : ram / ramLimit > 0.75 ? v('amber') : v('green');
+    const cpu = Math.round(s.cores.reduce((a, b) => a + b, 0) / 6 * (s.eco ? 0.6 : 1));
+    const diskUsed = s.diskUsed, diskPct = Math.round(diskUsed / 477 * 100);
+    const R = RANGES[s.range]; const cpuSeries = series(3 + R.n, R.n, cpu, 28); cpuSeries[R.n - 1] = cpu; const ramSeries = series(5 + R.n, R.n, ram, 0.9).map(x => Math.max(0.5, x)); ramSeries[R.n - 1] = ram;
+    const hover = s.hover; const hi = hover == null ? null : Math.round(hover * (R.n - 1));
+    const minsAgo = hi == null ? 0 : Math.round((R.n - 1 - hi) / (R.n - 1) * ({ '15m': 15, '1h': 60, '24h': 1440, '7d': 10080 })[s.range]);
+    const hoverTime = minsAgo === 0 ? 'now' : minsAgo < 60 ? `-${minsAgo} min` : minsAgo < 1440 ? `-${(minsAgo / 60).toFixed(1)} h` : `-${(minsAgo / 1440).toFixed(1)} d`;
+    const launchDisabled = isWarning || isError || isLoading;
+    const alarmFiring = !s.alarmFixed && !isEmpty;
+    const alarms = [
+      { n: 'svc-web unhealthy', cond: 'healthy copies < desired for 2 min', state: alarmFiring ? 'ALARM' : 'OK', last: alarmFiring ? 'Triggered 2 min ago' : 'Recovered just now', firing: alarmFiring, ...(alarmFiring ? { bg: vb('red'), color: v('red') } : { bg: vb('green'), color: v('green') }) },
+      { n: 'Host CPU > 80%', cond: 'cpu_pct > 80 for 5 min', state: 'OK', last: 'Last triggered 9 d ago', firing: false, bg: vb('green'), color: v('green') },
+      { n: 'Disk > 85%', cond: 'disk_used_pct > 85 for 10 min', state: 'OK', last: 'Never triggered', firing: false, bg: vb('green'), color: v('green') },
+    ];
+    const alarmCount = alarms.filter(a => a.firing).length;
+    const showLocal = s.region !== 'ap-south-1', showAws = s.region !== 'home-1';
+    const local = [
+      { title: 'Instances', home: true, value: isEmpty ? '0' : '1', unit: 'running', sub: isEmpty ? 'Nothing launched yet' : '1 stopped · web-1 t.micro, tools t.nano', go: () => this.go('instances') },
+      { title: 'Services', home: true, value: isEmpty ? '0' : '3/3', unit: isEmpty ? 'services' : 'copies running', sub: isEmpty ? 'Keep N copies of a container alive' : 'svc-web · nginx:1.27-alpine', hasPill: !isEmpty, ...(alarmFiring ? { pill: 'Unhealthy', pillBg: vb('red'), pillColor: v('red') } : { pill: 'Healthy', pillBg: vb('green'), pillColor: v('green') }), hasTip: true, tip: this.tip('desired'), go: () => this.go('services') },
+      { title: 'Buckets', home: true, value: isEmpty ? '0' : '2', unit: isEmpty ? 'buckets' : '· 21.2 GB', sub: isEmpty ? 'S3-style object storage' : 'photos 3.2 / 5 GB · backups 18 GB', hasBar: !isEmpty, barPct: 64, barColor: v('green'), go: () => this.go('buckets') },
+      { title: 'Open alarms', value: String(alarmCount), unit: alarmCount === 1 ? 'alarm' : 'alarms', sub: alarmCount ? 'svc-web unhealthy · 2 min ago' : 'All 3 alarms OK', hasPill: true, ...(alarmCount ? { pill: 'ALARM', pillBg: vb('red'), pillColor: v('red') } : { pill: 'OK', pillBg: vb('green'), pillColor: v('green') }), go: () => this.go('alarms') },
+    ];
+    const aws = [
+      { title: 'AWS spend', aws: true, value: '$3.42', unit: 'of $10 budget', sub: 'Forecast $6.10 · refreshed daily', hasBar: true, barPct: 34, barColor: v('orange'), hasTip: true, tip: this.tip('spend'), go: () => this.go('costs') },
+      { title: 'AWS stacks', aws: true, value: '1', unit: 'running · $0.012/h', sub: 'hc-burst · 3 always-on at $0 · auto-stop 23:00', hasPill: true, pill: 'RUNNING', pillBg: vb('orange'), pillColor: v('orange'), hasTip: true, tip: this.tip('stacks'), go: () => this.go('awsstacks') },
+    ];
+    const cards = [].concat(showLocal ? local : [], showAws ? aws : []);
+    const health = ['hc-api', 'Traefik', 'Garage', 'VictoriaLogs', 'VictoriaMetrics'].map((n, i) => {
+      const down = isError && n === 'hc-api', rst = s.restarting === n;
+      const k = down ? 'red' : rst ? 'amber' : 'green';
+      return { n, status: down ? 'Unreachable' : rst ? 'Restarting' : 'OK', color: v(k), ring: vb(k), lat: down ? '—' : rst ? '' : ['12 ms', '3 ms', '8 ms', '15 ms', '6 ms'][i] };
+    });
+    const act = (t, who, a, res, ok, r) => ({ t, who, ini: who.slice(0, 2).toUpperCase(), act: a, res, r, bg: ok ? vb('green') : vb('red'), color: ok ? v('green') : v('red'), copy: this.copy(res) });
+    const activity = isEmpty ? [act('Just now', 'admin', 'SignIn', 'console', true, 'OK')] : [
+      alarmFiring ? act('2 min ago', 'alarm', 'AlarmStateChange', 'svc-web unhealthy', false, 'ALARM') : act('Just now', 'admin', 'RestartService', 'svc-web', true, 'OK'),
+      act('14 min ago', 'admin', 'StartInstance', 'i-0c44de', true, 'OK'), act('1 h ago', 'scheduler', 'StopStack', 'hc-labs-01', true, 'OK'),
+      act('3 h ago', 'admin', 'CreateBucket', 'backups', true, 'OK'), act('Yesterday', 'ci', 'UpdateService', 'svc-web → nginx:1.27-alpine', true, 'OK'), act('Yesterday', 'admin', 'StopInstance', 'i-19ab07', true, 'OK'),
+    ];
+    const navGroups = NAV.map(g => ({ label: g.label, showLabel: !!g.label && (!s.collapsed || isMobile), items: g.items.map(([k, l, i]) => { const on = s.view === k; return { k, l, icon: I(i, 16), go: () => this.go(k), bg: on ? v('surface3') : 'transparent', color: on ? v('text') : v('muted'), weight: on ? 500 : 400 }; }) }));
+    const regions = [['home-1', 'home-1', v('green')], ['ap-south-1', 'ap-south-1', v('orange')], ['all', 'All', v('muted')]].map(([k, l, dot]) => { const on = s.region === k; return { l, dot, go: () => this.setState({ region: k }), bg: on ? v('surface3') : 'transparent', color: on ? v('text') : v('muted') }; });
+    const ranges = Object.keys(RANGES).map(k => { const on = s.range === k; return { l: k, go: () => this.setState({ range: k, hover: null }), bg: on ? v('surface3') : 'transparent', color: on ? v('text') : v('muted') }; });
+    const profiles = ['Power saver', 'Balanced', 'Performance'].map(p => { const on = s.profile === p; return { l: p, bg: on ? v('surface3') : 'transparent', color: on ? v('text') : v('muted'), go: () => on ? null : this.ask({ title: `Switch to ${p}?`, body: p === 'Performance' ? 'The CPU may boost to 4.0 GHz. Expect more fan noise and about 8 W extra draw under load.' : p === 'Power saver' ? 'Clock speed is capped at 1.8 GHz. Quiet and cool; builds and thumbnails take longer.' : 'The default. Boosts briefly, then settles.', label: `Switch to ${p}`, onOk: () => { this.setState({ profile: p }); this.toast(`CPU profile set to ${p}`); } }) }; });
+    const tabs = [['overview', 'Overview', 'home'], ['alarms', 'Alarms', 'bell'], ['hardware', 'Hardware', 'cpu'], ['awsstacks', 'AWS', 'cloud'], ['instances', 'Instances', 'server']].map(([k, l, i]) => ({ l, icon: I(i, 20), go: () => this.go(k), color: s.view === k ? v('green') : v('muted') }));
+    const cores = s.cores.map((c, i) => ({ i: i + 1, v: Math.round(c * (s.eco ? 0.6 : 1)), color: c > 60 ? v('amber') : v('green') }));
+    const diskParts = [['System & images', 135.8 - (s.cleaned ? 6.4 : 0), v('purple')], ['Volumes', 24, v('blue')], ['backups', 18, v('green')], ['photos', 3.2, v('amber')], ['Logs & metrics', 31, v('orange')]].map(([n, gb, color]) => ({ n, gb: gb.toFixed(1), pct: (gb / 477 * 100).toFixed(1), color }));
+    const checklist = [['Create a VPC', 'Your private network, e.g. 10.10.0.0/16', s.created.length > 0], ['Add a subnet', 'A /24 slice: Public, Private or Data', false], ['Launch an instance', 'Pick a size that fits the RAM budget', false]].map(([l, sub, done], i) => ({ l, sub, mark: done ? '✓' : String(i + 1), border: done ? v('green') : v('border2'), bg: done ? vb('green') : 'transparent', color: done ? v('green') : v('muted'), deco: done ? 'line-through' : 'none', textColor: done ? v('muted') : v('text') }));
+    const cidr = parseCidr(s.vpcCidr); const existing = (isEmpty ? [] : EXISTING).concat(s.created);
+    let cidrHelp = 'Enter a block like 10.10.0.0/16', cidrState = 'muted';
+    if (s.vpcCidr && !cidr) { cidrHelp = 'Not a valid CIDR. Use a.b.c.d/prefix with a prefix between /8 and /28.'; cidrState = 'red'; }
+    else if (cidr) { const hit = existing.find(e => overlaps(cidr, parseCidr(e.c))); const count = Math.pow(2, 32 - cidr.p).toLocaleString(); cidrHelp = hit ? `${count} addresses · overlaps ${hit.n} (${hit.c}) ✗` : `${count} addresses · no overlap with other VPCs ✓`; cidrState = hit ? 'red' : 'green'; }
+    const cidrInvalid = !cidr || cidrState === 'red';
+    const c = s.confirm;
+    const confirmDisabled = !!(c && c.type && s.typed.trim() !== c.type);
+    const query = s.cmdQuery.trim().toLowerCase();
+    const allCmds = [].concat(
+      NAV.flatMap(g => g.items.map(([k, l, i]) => ({ l: `Go to ${l}`, hint: 'page', icon: I(i), go: () => this.go(k) }))),
+      [{ l: 'Launch instance', hint: 'action', icon: I('plus'), go: () => { this.go('instances'); } },
+       { l: 'Create VPC', hint: 'action', icon: I('plus'), go: () => this.setState({ slide: 'vpc', cmdOpen: false }) },
+       { l: s.eco ? 'Turn off Eco mode' : 'Turn on Eco mode', hint: 'action', icon: I('zap'), go: () => { this.setState({ cmdOpen: false }); this.askEco(); } },
+       { l: `Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`, hint: 'action', icon: I(theme === 'dark' ? 'sun' : 'moon'), go: () => this.setState({ themeOverride: theme === 'dark' ? 'light' : 'dark', cmdOpen: false }) },
+       { l: 'web-1 · i-0c44de · t.micro · running', hint: 'instance', icon: I('server'), go: () => this.go('instances') },
+       { l: 'tools · i-19ab07 · t.nano · stopped', hint: 'instance', icon: I('server'), go: () => this.go('instances') },
+       { l: 'burst-1 · i-0aws9f · ap-south-1 · $0.012/h', hint: 'instance', icon: I('cloud'), go: () => this.go('instances') },
+       { l: 'home-vpc · vpc-7f3a91 · 10.10.0.0/16', hint: 'vpc', icon: I('share'), go: () => this.go('vpcs') },
+       { l: 'hc-burst · AWS stack · running', hint: 'stack', icon: I('cloud'), go: () => this.go('awsstacks') },
+       { l: 'Demo: normal state', hint: 'demo', icon: I('play'), go: () => this.setScenario('normal') },
+       { l: 'Demo: loading skeletons', hint: 'demo', icon: I('play'), go: () => this.setScenario('loading') },
+       { l: 'Demo: first run (empty)', hint: 'demo', icon: I('play'), go: () => this.setScenario('empty') },
+       { l: 'Demo: hc-api unreachable', hint: 'demo', icon: I('play'), go: () => this.setScenario('error') },
+       { l: 'Demo: RAM almost full', hint: 'demo', icon: I('play'), go: () => this.setScenario('warning') },
+       { l: 'Demo: session expired', hint: 'demo', icon: I('play'), go: () => this.setScenario('session') },
+       { l: 'Demo: power cut (on battery)', hint: 'demo', icon: I('battery'), go: () => { this.setState({ onBattery: true, eco: true, cmdOpen: false }); this.toast('Mains power lost — Eco mode on, phone alerted', 'warn'); } }]);
+    const cmdResults = (query ? allCmds.filter(x => x.l.toLowerCase().includes(query) || x.hint.includes(query)) : allCmds.slice(0, 9)).slice(0, 12).map((x, i) => ({ ...x, bg: i === 0 ? v('surface2') : 'transparent' }));
+    const PH = PLACEHOLDERS[s.view];
+    const isPlaceholder = !!PH;
+    const battColor = s.onBattery ? v('amber') : v('green');
+    const tokens = [['bg', '#0b0e14', '#f4f6f9', 'Page background'], ['surface', '#10141c', '#ffffff', 'Cards, bars'], ['surface2', '#161b25', '#f6f8fb', 'Hover rows'], ['surface3', '#1d2432', '#eceff5', 'Active, overlays'], ['border', '#222a38', '#e3e8ef', '1px dividers'], ['text', '#e7ebf1', '#161b26', 'Primary text'], ['muted', '#98a2b3', '#5c6779', 'Secondary text'], ['green', '#3ecf8e', '#12805c', 'home-1 · healthy'], ['orange', '#f5a524', '#b35a06', 'AWS · cost'], ['purple', '#a78bfa', '#6a4fd3', 'Control plane'], ['red', '#f3697a', '#c8313f', 'Failed · alarm'], ['amber', '#f4c740', '#8f6400', 'Warning · pending'], ['blue', '#5aa9ff', '#1d63c9', 'Network · Tailscale']].map(([n, d, l, use]) => ({ n, d, l, use }));
+    const T = s.popover ? TIPS[s.popover.key] : null;
+    const toastIcon = { ok: ['check', 'green'], warn: ['alert', 'amber'], err: ['alert', 'red'] };
+    return {
+      isMobile, isDesktop, isWide, searchMin: isWide ? '0' : '32px', searchFlex: isWide ? '1 1 120px' : '0 0 32px', searchPad: isWide ? '10px' : '0', showSidebar: isDesktop, expanded: !s.collapsed, sidebarW: s.collapsed ? 56 : 228, drawerOpen: s.drawer && isMobile,
+      pageTitle: s.view === 'overview' ? 'Overview' : s.view === 'hardware' ? 'Hardware' : s.view === 'alarms' ? 'Alarms' : s.view === 'design' ? 'Design system' : PH ? PH.t : 'HomeCloud',
+      mainPad: isMobile ? '16px 14px 24px' : '20px 24px 40px',
+      isOverview: s.view === 'overview', isHardware: s.view === 'hardware', isAlarms: s.view === 'alarms', isDesign: s.view === 'design', isPlaceholder,
+      phIcon: PH ? I(PH.i, 24) : null, phTitle: PH ? PH.t : '', phBody: PH ? PH.b : '', phAws: PH ? PH.a : '', phBatch: PH ? PH.n : '',
+      isLoading, notLoading: !isLoading, isEmpty, isError, isWarning, isSession, onBattery: s.onBattery,
+      showHostCharts: !isEmpty, showActivity: !isLoading,
+      retrying: s.retrying, retryLabel: s.retrying ? 'Retrying…' : 'Retry',
+      retry: () => { this.setState({ retrying: true }); setTimeout(() => { this.setState({ retrying: false, scenarioOverride: 'normal' }); this.toast('Reconnected to hc-api'); }, 1400); },
+      restorePower: () => { this.setState({ onBattery: false }); this.toast('Mains power restored — charging'); },
+      ramPct, ramColor, ramText: `${ram.toFixed(1)} / 7.4 GB`, ramUsedText: `${ram.toFixed(1)} GB`, ramFreeText: `${Math.max(0, 7.4 - 0.8 - ram).toFixed(1)} GB`, ramResPct: Math.round(0.8 / 7.4 * 100), ramLimitText: `${ramLimit.toFixed(1)} GB`,
+      cpuText: `${cpu}%`, tempText: `${Math.round(s.temp)} °C`, tempColor: s.temp > 70 ? v('amber') : v('muted'), clockText: s.profile === 'Power saver' ? '1.8 GHz cap' : s.profile === 'Performance' ? 'up to 4.0 GHz' : '3.0 GHz base',
+      gpuText: `${Math.round(s.gpu)}%`, gpuTempText: `${Math.round(s.gpuTemp)} °C`, diskText: `${Math.round(diskUsed)} / 477 GB`, diskPctText: `${diskPct}%`, diskParts,
+      battPct: Math.round(s.battPct), battColor, battBorder: s.onBattery ? v('amber') : v('border'), battStatus: s.onBattery ? 'On battery' : 'Charging', battSub: s.onBattery ? 'About 2 h 10 min left at current load · Eco mode on' : 'Charge limit 80% to protect the cells · acts as your UPS',
+      netInText: `${s.netIn[s.netIn.length - 1].toFixed(1)} Mb/s`, netOutText: `${s.netOut[s.netOut.length - 1].toFixed(2)} Mb/s`,
+      netInChart: chart(s.netIn, 3.2, v('blue'), 40, 'ni'), netOutChart: chart(s.netOut, 1.3, v('purple'), 40, 'no'),
+      cpuChart: chart(cpuSeries, 100, v('green'), 96, 'cpu'), ramChart: chart(ramSeries, 7.4, v('blue'), 96, 'ram'), demoSpark: chart(series(9, 30, 40, 30), 100, v('green'), 28, 'demo'),
+      hasHover: hi != null && !isLoading, hoverLeft: hover == null ? '0%' : `${(hover * 100).toFixed(1)}%`, hoverShift: hover != null && hover > 0.6 ? 'calc(-100% - 8px)' : '8px', hoverTime,
+      cpuHoverVal: hi == null ? '' : `${Math.round(cpuSeries[hi])}%`, ramHoverVal: hi == null ? '' : `${ramSeries[hi].toFixed(1)} GB`,
+      onHover: e => { const r = e.currentTarget.getBoundingClientRect(); this.setState({ hover: Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) }); }, offHover: () => this.setState({ hover: null }),
+      rangeLabel: R.l, cores, ranges, regions, navGroups, tabs, cards, health, activity, alarms, alarmCount, hasAlarms: alarmCount > 0, checklist, checklistDone: checklist.filter(x => x.mark === '✓').length, six: [1, 2, 3, 4, 5, 6],
+      launchDisabled, launchTitle: isWarning ? 'Disabled: RAM almost full' : isError ? 'Disabled: hc-api unreachable' : 'Launch a new instance',
+      launch: () => this.go('instances'),
+      goHardware: () => this.go('hardware'), goOverview: () => this.go('overview'), goAlarms: () => this.go('alarms'), goAudit: () => this.go('audit'), goLogs: () => this.go('logs'), goSettings: () => this.go('settings'), goDesign: () => this.go('design'),
+      toggleCollapse: () => this.setState(x => ({ collapsed: !x.collapsed })), collapseIcon: I(s.collapsed ? 'chevronsRight' : 'chevronsLeft'),
+      openDrawer: () => this.setState({ drawer: true }), closeDrawer: () => this.setState({ drawer: false }),
+      toggleTheme: () => this.setState({ themeOverride: theme === 'dark' ? 'light' : 'dark', userOpen: false }), themeIcon: I(theme === 'dark' ? 'sun' : 'moon'), otherTheme: theme === 'dark' ? 'light' : 'dark',
+      toggleBell: () => this.setState(x => ({ bellOpen: !x.bellOpen, userOpen: false })), toggleUser: () => this.setState(x => ({ userOpen: !x.userOpen, bellOpen: false })), closeMenus: () => this.setState({ bellOpen: false, userOpen: false }), bellOpen: s.bellOpen, userOpen: s.userOpen,
+      signOut: () => this.setState({ scenarioOverride: 'session', userOpen: false }), signIn: () => { this.setState({ scenarioOverride: 'normal' }); this.toast('Signed in as admin'); },
+      openCmd: () => this.setState({ cmdOpen: true, cmdQuery: '' }), closeCmd: () => this.setState({ cmdOpen: false }), cmdOpen: s.cmdOpen, cmdQuery: s.cmdQuery, setCmdQuery: e => this.setState({ cmdQuery: e.target.value }), cmdResults, cmdEmpty: cmdResults.length === 0,
+      cmdKey: e => { if (e.key === 'Enter' && cmdResults[0]) cmdResults[0].go(); },
+      hasPopover: !!T, popX: s.popover ? s.popover.x : 0, popY: s.popover ? s.popover.y : 0, tipTitle: T ? T.t : '', tipBody: T ? T.b : '', tipAws: T ? T.a : '', closePopover: () => this.setState({ popover: null }),
+      tipMeter: this.tip('meter'), tipHealth: this.tip('health'), tipEco: this.tip('eco'), tipCpu: this.tip('cpu'), tipLimits: this.tip('limits'), tipBattery: this.tip('battery'), tipVpc: this.tip('vpc'), tipCidr: this.tip('cidr'), tipDesired: this.tip('desired'),
+      eco: s.eco, ecoBg: s.eco ? v('green') : v('border2'), ecoKnob: s.eco ? '21px' : '3px', ecoSub: s.eco ? 'On · metrics every 60 s, retention jobs paused, hc-labs stopped' : 'Off · everything runs at full tilt',
+      askEco: () => this.askEco(),
+      profile: s.profile, profiles,
+      cleaned: s.cleaned, cleanupLabel: s.cleaned ? 'Nothing to clean' : 'Clean up 6.4 GB',
+      askCleanup: () => this.ask({ title: 'Clean up 6.4 GB?', body: 'Removes only things HomeCloud can rebuild. Your volumes, buckets and instances are untouched.', list: [{ l: 'Unused images', v: '4.1 GB' }, { l: 'Stopped-container layers', v: '1.2 GB' }, { l: 'Logs older than 7 days', v: '1.1 GB' }], label: 'Free 6.4 GB', onOk: () => { this.setState(x => ({ cleaned: true, diskUsed: x.diskUsed - 6.4 })); this.toast('Freed 6.4 GB'); } }),
+      restartSvc: s.restartSvc, setRestartSvc: e => this.setState({ restartSvc: e.target.value }),
+      askRestart: () => this.ask({ title: `Restart ${s.restartSvc}?`, body: s.restartSvc === 'hc-api' ? 'The Console will be read-only for about 5 seconds. Instances and services are not affected.' : `${s.restartSvc} is unavailable for about 5 seconds. Instances and services are not affected.`, label: 'Restart', onOk: () => { const n = s.restartSvc; this.setState({ restarting: n }); this.toast(`Restarting ${n}…`); setTimeout(() => { this.setState({ restarting: null }); this.toast(`${n} is back`); }, 3000); } }),
+      askRestartSvcWeb: () => this.ask({ title: 'Restart svc-web?', body: 'Copies restart one at a time, so the site stays up. Takes about 20 seconds.', label: 'Restart service', onOk: () => { this.toast('svc-web restarting, one copy at a time'); setTimeout(() => { this.setState({ alarmFixed: true }); this.toast('svc-web healthy · alarm back to OK'); }, 2500); } }),
+      askReboot: () => this.ask({ title: 'Reboot homecloud-01?', body: 'Every instance and service stops for about 2 minutes. The Console reconnects on its own. Battery-backed, so a power blip won’t interrupt the reboot.', danger: true, type: 'homecloud-01', label: 'Reboot host', onOk: () => this.toast('Reboot scheduled in 10 s — you can cancel from your phone', 'warn') }),
+      askShutdown: () => this.ask({ title: 'Shut down homecloud-01?', body: 'Everything stops and the Console goes offline. You will need to press the power button to bring it back — there is no remote power-on.', danger: true, type: 'homecloud-01', label: 'Shut down', onOk: () => this.toast('Shutting down in 10 s', 'warn') }),
+      applyUpdates: () => { this.setState({ updatesScheduled: true }); this.toast('Updates scheduled for 03:00 · reboot only if the kernel changes'); },
+      ramLimit: s.ramLimit, setRamLimit: e => this.setState({ ramLimit: +e.target.value }), cpuLimit: s.cpuLimit, setCpuLimit: e => this.setState({ cpuLimit: +e.target.value }), cpuLimitCores: (s.cpuLimit / 100 * 6).toFixed(1),
+      ramLimitHint: s.ramLimit < ram ? `Below current use (${ram.toFixed(1)} GB) — new launches would be blocked.` : s.ramLimit > 6 ? 'Leaves under 0.6 GB headroom for the platform. Risky under load.' : `Room for about ${Math.floor((s.ramLimit - ram) / 0.5)} more t.micro instances.`, ramLimitHintColor: s.ramLimit < ram || s.ramLimit > 6 ? v('amber') : v('faint'),
+      limitsClean: `${s.ramLimit}|${s.cpuLimit}` === s.savedLimits, saveLimits: () => { this.setState({ savedLimits: `${s.ramLimit}|${s.cpuLimit}` }); this.toast('Workload limits saved'); }, resetLimits: () => this.setState({ ramLimit: 5.5, cpuLimit: 80 }),
+      hasConfirm: !!c, confirmTitle: c ? c.title : '', confirmBody: c ? c.body : '', confirmDanger: !!(c && c.danger), confirmHasList: !!(c && c.list), confirmList: c && c.list || [], confirmHasCost: !!(c && c.cost), confirmCost: c ? c.cost : '', confirmNeedsType: !!(c && c.type), confirmTypeWord: c ? c.type : '', typed: s.typed, setTyped: e => this.setState({ typed: e.target.value }),
+      confirmDisabled, confirmLabel: c ? c.label : 'Confirm', confirmBtnBg: c && c.danger ? v('red') : v('primary'), confirmBtnColor: c && c.danger ? '#fff' : v('on-primary'),
+      cancelConfirm: () => this.setState({ confirm: null }), doConfirm: () => { if (c && !confirmDisabled) { this.setState({ confirm: null }); c.onOk(); } },
+      slideOpen: s.slide === 'vpc', openCreateVpc: () => this.setState({ slide: 'vpc', cmdOpen: false }), closeSlide: () => this.setState({ slide: null }),
+      vpcName: s.vpcName, setVpcName: e => this.setState({ vpcName: e.target.value }), vpcCidr: s.vpcCidr, setVpcCidr: e => this.setState({ vpcCidr: e.target.value }),
+      cidrHelp, cidrColor: v(cidrState), cidrBorder: cidrState === 'red' ? v('red') : cidrState === 'green' ? v('green') : v('border2'), cidrInvalid,
+      cidrPresets: ['10.10.0.0/16', '10.30.0.0/16', '172.16.0.0/16', '192.168.0.0/24'].map(l => ({ l, go: () => this.setState({ vpcCidr: l }) })),
+      createVpc: () => { if (cidrInvalid) return; this.setState(x => ({ created: x.created.concat([{ n: x.vpcName || 'vpc', c: x.vpcCidr }]), slide: null })); this.toast(`${s.vpcName} created · vpc-${Math.random().toString(16).slice(2, 8)}`); },
+      copyDemo: this.copy('i-0c44de'), toastOk: () => this.toast('Saved · this is a toast'),
+      toasts: s.toasts.map(t => ({ ...t, icon: I(toastIcon[t.kind][0]), color: v(toastIcon[t.kind][1]) })), toastBottom: isMobile ? '84px' : '16px',
+      tokens, spacing: [4, 8, 12, 16, 24, 32],
+      pills: [pill('Pending', 'amber'), pill('Running', 'green'), pill('Stopping', 'amber'), pill('Stopped', 'muted'), pill('Failed', 'red'), pill('Drifted', 'purple')].map(p => p.l === 'Stopped' ? { ...p, bg: v('surface3') } : p),
+      handoff: [['StatusPill', 'state: pending | running | stopping | stopped | failed | drifted · showIcon'], ['RegionBadge', 'region: "home-1" | "ap-south-1" · costPerHour?'], ['IdChip', 'id · onCopy → toast'], ['ResourceMeter', 'used · limit · unit · warnAt=0.75 · dangerAt=0.92'], ['Sparkline / AreaChart', 'data[] · max · color · height · onHover(index)'], ['TimeRangePicker', 'value: 15m | 1h | 24h | 7d · onChange'], ['ConfirmDialog', 'title · body · danger · typeToConfirm? · estimatedCost? · items[] · onConfirm'], ['SlideOver', 'title · subtitle · width=440 · footer · onClose'], ['LearnPopover', 'title · body · awsName · anchor'], ['Toast', 'kind: ok | warn | error · text · timeout=3600'], ['Skeleton', 'width · height · radius'], ['EmptyState', 'icon · title · body · primaryAction · learnTip'], ['CidrInput', 'value · existing[] · onChange → { valid, addressCount, overlapsWith }'], ['DataTable', 'columns · rows · sort · filter · columnChooser · bulkSelect · pagination (keyset)'], ['CommandPalette', 'items[] · recent · hotkey=Ctrl+K']].map(([c, p]) => ({ c, p })),
+      infoIcon: I('info', 14), searchIcon: I('search'), bellIcon: I('bell'), menuIcon: I('menu', 20), xIcon: I('x'), alertIcon: I('alert'), refreshIcon: I('refresh'), batteryIcon: I('battery'), plusIcon: I('plus'), copyIcon: I('copy', 12), checkIcon: I('check', 14), zapIcon: I('zap'), cpuIcon: I('cpu'), diskIcon: I('disk'), powerIcon: I('power', 14), dollarIcon: I('dollar'), shareIcon: I('share', 20), settingsIcon: I('settings'), componentIcon: I('component'),
+    };
+  }
+  askEco() {
+    const on = !this.state.eco;
+    this.ask({ title: on ? 'Turn on Eco mode?' : 'Turn off Eco mode?', body: on ? 'Pauses non-essential work to save power and heat. Your instances and services keep running.' : 'Everything returns to normal speed and the hc-labs stacks may start again on schedule.', list: on ? [{ l: 'Metrics scrape interval', v: '15 s → 60 s' }, { l: 'Log retention jobs', v: 'paused' }, { l: 'hc-labs-* stacks', v: 'stopped' }, { l: 'Estimated saving', v: '≈ 6 W' }] : null, label: on ? 'Turn on' : 'Turn off', onOk: () => { this.setState({ eco: on }); this.toast(on ? 'Eco mode on' : 'Eco mode off'); } });
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 640" width="1000" height="640">
+  <style>
+    text{font-family:'Segoe UI',Helvetica,Arial,sans-serif;fill:#212121}
+    .t{font-size:24px;font-weight:700}
+    .h{font-size:17px;font-weight:700}
+    .k{font-size:14.5px;font-weight:700}
+    .b{font-size:13px}
+    .s{font-size:12.5px;fill:#546E7A}
+    .m{font-family:Consolas,'Courier New',monospace}
+    .c{text-anchor:middle}
+  </style>
+  <rect width="1000" height="640" fill="#FFFFFF"/>
+  <text x="500" y="38" class="t c">Address plan (CIDR) — no two blocks overlap</text>
+  <text x="500" y="66" class="b c">A CIDR such as <tspan class="m" style="font-weight:700">10.10.0.0/16</tspan> is a block of addresses. A smaller number after the “/” means a bigger block.</text>
+  <text x="500" y="88" class="s c"><tspan class="m">/16</tspan> = 65,536 addresses (a whole VPC)   ·   <tspan class="m">/24</tspan> = 256 addresses (one subnet)</text>
+
+  <!-- Home VPC -->
+  <rect x="40" y="110" width="440" height="340" rx="16" fill="#E8F5E9" stroke="#2E7D32" stroke-width="2.5"/>
+  <text x="260" y="140" class="h c">home-vpc  <tspan class="m">10.10.0.0/16</tspan></text>
+  <text x="260" y="160" class="s c">on the laptop (region home-1)</text>
+  <rect x="65" y="178" width="390" height="70" rx="10" fill="#FFFFFF" stroke="#2E7D32"/>
+  <text x="85" y="206" class="k">public   <tspan class="m">10.10.1.0/24</tspan></text>
+  <text x="85" y="230" class="b">web apps, reachable through the Traefik load balancer</text>
+  <rect x="65" y="262" width="390" height="70" rx="10" fill="#FFFFFF" stroke="#2E7D32"/>
+  <text x="85" y="290" class="k">private  <tspan class="m">10.10.2.0/24</tspan></text>
+  <text x="85" y="314" class="b">APIs and workers, outbound internet only</text>
+  <rect x="65" y="346" width="390" height="70" rx="10" fill="#FFFFFF" stroke="#2E7D32"/>
+  <text x="85" y="374" class="k">data     <tspan class="m">10.10.3.0/24</tspan></text>
+  <text x="85" y="398" class="b">databases, no internet at all (Docker “internal”)</text>
+
+  <!-- AWS VPC -->
+  <rect x="520" y="110" width="440" height="340" rx="16" fill="#FFF3E0" stroke="#E65100" stroke-width="2.5"/>
+  <text x="740" y="140" class="h c">aws-vpc  <tspan class="m">10.20.0.0/16</tspan></text>
+  <text x="740" y="160" class="s c">real AWS, Mumbai (ap-south-1)</text>
+  <rect x="545" y="178" width="390" height="70" rx="10" fill="#FFFFFF" stroke="#E65100"/>
+  <text x="565" y="206" class="k">public   <tspan class="m">10.20.1.0/24</tspan></text>
+  <text x="565" y="230" class="b">burst EC2 + Tailscale; security group allows no inbound</text>
+  <rect x="545" y="262" width="390" height="70" rx="10" fill="#FFFFFF" stroke="#E65100"/>
+  <text x="565" y="290" class="k">private  <tspan class="m">10.20.2.0/24</tspan></text>
+  <text x="565" y="314" class="b">labs: RDS, Lambda-in-VPC</text>
+  <rect x="545" y="346" width="390" height="70" rx="10" fill="#FFEBEE" stroke="#C62828" stroke-dasharray="6 4"/>
+  <text x="565" y="374" class="k" style="fill:#C62828">No NAT Gateway (on purpose)</text>
+  <text x="565" y="398" class="b">it costs about $1+ per day even when idle</text>
+
+  <!-- Tailscale -->
+  <line x1="260" y1="450" x2="260" y2="482" stroke="#1565C0" stroke-width="2.5"/>
+  <line x1="740" y1="450" x2="740" y2="482" stroke="#1565C0" stroke-width="2.5"/>
+  <rect x="40" y="482" width="920" height="58" rx="12" fill="#E3F2FD" stroke="#1565C0" stroke-width="2"/>
+  <text x="500" y="507" class="k c">Tailscale  <tspan class="m">100.64.0.0/10</tspan></text>
+  <text x="500" y="527" class="b c">an encrypted link that joins the laptop, AWS, your phone and your PC, with zero open ports</text>
+
+  <!-- Leave alone -->
+  <rect x="40" y="560" width="450" height="58" rx="10" fill="#F5F5F5" stroke="#9E9E9E"/>
+  <text x="265" y="585" class="k c">Home Wi-Fi  <tspan class="m">192.168.x.0/24</tspan></text>
+  <text x="265" y="605" class="s c">your router's network, leave it alone</text>
+  <rect x="510" y="560" width="450" height="58" rx="10" fill="#F5F5F5" stroke="#9E9E9E"/>
+  <text x="735" y="585" class="k c">Docker default  <tspan class="m">172.17.0.0/16</tspan></text>
+  <text x="735" y="605" class="s c">we don't put anything here (avoids clashes)</text>
+</svg>

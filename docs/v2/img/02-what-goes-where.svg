@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 640" width="1000" height="640">
+  <style>
+    text{font-family:'Segoe UI',Helvetica,Arial,sans-serif;fill:#212121}
+    .t{font-size:24px;font-weight:700}
+    .h{font-size:20px;font-weight:700}
+    .k{font-size:14px;font-weight:700}
+    .b{font-size:13.5px}
+    .s{font-size:13px;fill:#546E7A}
+    .c{text-anchor:middle}
+  </style>
+  <rect width="1000" height="640" fill="#FFFFFF"/>
+  <text x="500" y="40" class="t c">What runs where?</text>
+
+  <!-- Laptop card -->
+  <rect x="30" y="66" width="460" height="474" rx="16" fill="#E8F5E9" stroke="#2E7D32" stroke-width="2.5"/>
+  <text x="260" y="98" class="h c">On the laptop</text>
+  <text x="260" y="118" class="s c">free · always on · private</text>
+  <text x="55" y="146" class="s" style="font-weight:700">AWS idea</text>
+  <text x="225" y="146" class="s" style="font-weight:700">Our version</text>
+  <line x1="50" y1="154" x2="470" y2="154" stroke="#A5D6A7"/>
+  <g>
+    <text x="55" y="178" class="k">VPC · Subnets</text><text x="225" y="178" class="b">Docker networks with your CIDRs</text>
+    <text x="55" y="212" class="k">Security Groups</text><text x="225" y="212" class="b">Firewall rules per network</text>
+    <text x="55" y="246" class="k">EC2</text><text x="225" y="246" class="b">Containers with sizes (t.micro …)</text>
+    <text x="55" y="280" class="k">ECS</text><text x="225" y="280" class="b">Our scheduler (self-healing)</text>
+    <text x="55" y="314" class="k">Load Balancer</text><text x="225" y="314" class="b">Traefik</text>
+    <text x="55" y="348" class="k">S3</text><text x="225" y="348" class="b">Garage, files on the SSD</text>
+    <text x="55" y="382" class="k">EBS</text><text x="225" y="382" class="b">Docker volumes with quotas</text>
+    <text x="55" y="416" class="k">CloudWatch</text><text x="225" y="416" class="b">VictoriaLogs + VictoriaMetrics</text>
+    <text x="55" y="450" class="k">CloudFormation</text><text x="225" y="450" class="b">HomeCloud Templates (YAML)</text>
+    <text x="55" y="484" class="k">CloudTrail</text><text x="225" y="484" class="b">Audit log of every action</text>
+    <text x="55" y="518" class="k">IAM · Route 53</text><text x="225" y="518" class="b">Console login · local DNS</text>
+  </g>
+
+  <!-- AWS card -->
+  <rect x="510" y="66" width="460" height="474" rx="16" fill="#FFF3E0" stroke="#E65100" stroke-width="2.5"/>
+  <text x="740" y="98" class="h c">On real AWS</text>
+  <text x="740" y="118" class="s c">pay per hour · on demand · built by CloudFormation</text>
+  <text x="535" y="146" class="s" style="font-weight:700">Service</text>
+  <text x="735" y="146" class="s" style="font-weight:700">Why there?</text>
+  <line x1="530" y1="154" x2="950" y2="154" stroke="#FFCC80"/>
+  <g>
+    <text x="535" y="178" class="k">Burst EC2 (spot)</text><text x="735" y="178" class="b">laptop is out of RAM</text>
+    <text x="535" y="212" class="k">Real VPC + Internet GW</text><text x="735" y="212" class="b">learn the real network</text>
+    <text x="535" y="246" class="k">S3 + Glacier</text><text x="735" y="246" class="b">off-site backups (cents)</text>
+    <text x="535" y="280" class="k">Lambda · API GW · SQS</text><text x="735" y="280" class="b">real serverless, free tier</text>
+    <text x="535" y="314" class="k">RDS · ALB · EKS labs</text><text x="735" y="314" class="b">create → learn → delete</text>
+    <text x="535" y="348" class="k">Budgets + alarms</text><text x="735" y="348" class="b">always on, free, safety net</text>
+  </g>
+  <rect x="535" y="400" width="410" height="110" rx="12" fill="#FFFFFF" stroke="#E65100" stroke-dasharray="6 4"/>
+  <text x="740" y="432" class="k c">Everything here is a CloudFormation stack.</text>
+  <text x="740" y="458" class="b c">Delete the stack → the cost stops.</text>
+  <text x="740" y="482" class="b c">New AWS account? Same templates rebuild it</text>
+  <text x="740" y="500" class="b c">in minutes.</text>
+
+  <!-- Rule -->
+  <rect x="30" y="558" width="940" height="66" rx="12" fill="#FFFDE7" stroke="#F9A825" stroke-width="2"/>
+  <text x="500" y="584" class="b c"><tspan style="font-weight:700">Rule of thumb:</tspan> cheap and simple to run locally → laptop.</text>
+  <text x="500" y="608" class="b c">Needs a public IP, more RAM than we have, or a real managed AWS service → AWS (and delete it after).</text>
+</svg>

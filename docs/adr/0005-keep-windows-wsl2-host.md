@@ -1,0 +1,61 @@
+# ADR-0005: Keep Windows 11 Home and run HomeCloud inside WSL2
+
+- **Status:** Accepted
+- **Date:** 2026-12-08
+- **Phase:** 0 (affects all)
+- **Supersedes:** ADR-0001 (wipe Windows → Ubuntu Server)
+- **Amends:** ADR-0002 (capacity profile)
+
+## Context
+The owner wants to keep Windows on the laptop and accepts lower performance to avoid a reinstall. The laptop
+has Windows 11 Home Single Language (build 26300), a hypervisor is already active (VBS), and WSL is not installed yet.
+
+## Options considered
+1. **Docker Desktop (WSL2 backend)**: easy GUI, but an extra ≈ 0.5–1 GB, its own VM and update cycle, and licence terms to watch.
+2. **WSL2 Ubuntu 24.04 + Docker Engine installed inside it (no Docker Desktop)**: the same Linux Docker as the design, lighter, provisioned by
+   the existing Ansible roles in local mode.
+3. **Hyper-V VM**: not available on Home edition.
+
+## Decision
+Option 2.
+- **WSL2** distro `Ubuntu-24.04` with `systemd=true` (`/etc/wsl.conf`). Docker Engine + Compose v2 inside it.
+- **`.wslconfig`**: `memory=4.5GB`, `swap=2GB`, `networkingMode=mirrored`, `autoMemoryReclaim=gradual`,
+  `sparseVhd=true`, `hostAddressLoopback=true` (written by `scripts/windows/setup-host.ps1`). The VM is kept alive by the boot task, not by an idle-timeout setting.
+- **Keep-alive and boot:** the Task Scheduler task `HomeCloud-WSL` (S4U logon, so no stored password) runs `wsl -d Ubuntu-24.04 --exec sleep infinity` at boot, which starts systemd + Docker and keeps the VM running. Fallback if boot-without-login
+  doesn't work: Windows auto-sign-in + lock screen (a trade-off the owner must accept explicitly).
+- **Power:** `powercfg` on AC: never sleep, never hibernate, lid close = do nothing. Windows Update active hours set to the max window.
+- **Network access:** **Tailscale for Windows** runs on the host in unattended mode. The Console listens on `127.0.0.1` inside WSL
+  (mirrored mode makes it Windows' localhost) and is published to the tailnet with **`tailscale serve`** (HTTPS,
+  MagicDNS name). Windows Firewall keeps blocking inbound traffic, and there are no port forwards.
+- **Hardware data:** WSL2 only sees its own VM, so **hc-agent** (Node, on Windows, started by Task Scheduler) reports
+  the real CPU/RAM/disk/battery/network (via the `systeminformation` library + CIM/WMI), GPU via `nvidia-smi.exe`, and SSD health via
+  `Get-PhysicalDisk`. CPU temperature is optional, through LibreHardwareMonitor (Windows exposes it poorly). Actions are allow-listed:
+  power plan switch, reboot/shutdown, and cleanup. hc-api talks to hc-agent on `127.0.0.1` with a shared token.
+- **Setup as code:** `scripts/windows/setup-host.ps1` (idempotent, run as admin) for the Windows parts. Ansible (`local` mode inside
+  WSL) for Ubuntu. Roles `power`, `firewall` and `tailscale` are skipped when `host_profile=wsl`.
+
+## RAM budget (amends ADR-0002; 7.36 GB usable)
+| Part | GB |
+|---|---|
+| Windows 11 + hc-agent (outside WSL) | ≈ 2.9 |
+| WSL2 VM limit | 4.5 |
+| ↳ Ubuntu + Docker | 0.4 |
+| ↳ hc-api + Console + Traefik + socket proxy | 0.3 |
+| ↳ Garage | 0.15 |
+| ↳ Monitoring (VictoriaLogs, VictoriaMetrics, vmalert, Fluent Bit, ntfy) | 0.35 |
+| ↳ **Workload limit (default)** | **2.5** |
+| ↳ Buffer | 0.8 |
+
+cAdvisor is dropped (per-container stats come from `docker stats` via hc-api). A 16 GB RAM upgrade lets the WSL limit go to ≈ 12 GB.
+
+## Consequences
+- **We lose** LUKS (Windows Home may offer "Device encryption". Turn it on if it's listed), UFW (replaced by Windows Firewall + Tailscale),
+  logind lid handling (replaced by powercfg), and unattended-upgrades on the host (Windows Update + apt inside WSL).
+- **Risk: Windows Update restarts.** After a restart, the boot task must bring WSL + Docker back. This is tested in Phase 0.
+- **Risk: the WSL disk only grows.** `sparseVhd` + `docker system prune` (the Console's Clean up) keep it in check.
+- Docker draws its own networks only from `172.18.0.0/15` (`default-address-pools`), so it never clashes with the LAN in mirrored mode. Docker networks, custom subnets, `internal` networks and iptables `DOCKER-USER` rules all live inside the WSL kernel, so the VPC
+  design is unchanged. Checked in Phase 2.
+- GPU workloads (Phase 8): NVIDIA's Windows driver + `nvidia-container-toolkit` in WSL.
+- The Hardware page shows "Windows 11 + WSL2 (Ubuntu 24.04)" instead of "Ubuntu 24.04". The battery charge limit is an HP BIOS setting,
+  shown read-only.
+- If the owner later wipes Windows, ADR-0001 can be revived. Only Phase 0 changes.

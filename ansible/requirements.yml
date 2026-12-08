@@ -1,0 +1,4 @@
+---
+# Ubuntu's `ansible` apt package already bundles these; needed only with bare ansible-core.
+collections:
+  - name: community.general

@@ -1,0 +1,109 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 520" width="1000" height="520">
+  <style>
+    text{font-family:'Segoe UI',Helvetica,Arial,sans-serif;fill:#212121}
+    .t{font-size:24px;font-weight:700}
+    .p{font-size:12px;font-weight:700;fill:#546E7A}
+    .h{font-size:15px;font-weight:700}
+    .d{font-size:12px;fill:#37474F}
+    .c{text-anchor:middle}
+  </style>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#455A64"/></marker>
+  </defs>
+  <rect width="1000" height="520" fill="#FFFFFF"/>
+  <text x="500" y="40" class="t c">Roadmap: every phase ends with a demo you can show</text>
+
+  <!-- row 1 -->
+  <rect x="30" y="74" width="170" height="160" rx="12" fill="#ECEFF1" stroke="#546E7A" stroke-width="1.5"/>
+  <text x="115" y="98" class="p c">PHASE 0 · Windows host</text>
+  <text x="115" y="124" class="h c">Host ready</text>
+  <text x="115" y="156" class="d c">WSL2, Docker,</text>
+  <text x="115" y="174" class="d c">Tailscale, power plan.</text>
+  <text x="115" y="198" class="d c" style="font-style:italic">Demo: verify scripts</text>
+  <text x="115" y="214" class="d c" style="font-style:italic">all green</text>
+
+  <rect x="222" y="74" width="170" height="160" rx="12" fill="#E8F5E9" stroke="#2E7D32" stroke-width="1.5"/>
+  <text x="307" y="98" class="p c">PHASE 1</text>
+  <text x="307" y="124" class="h c">Console + Hardware</text>
+  <text x="307" y="156" class="d c">hc-api skeleton,</text>
+  <text x="307" y="174" class="d c">login, live host page.</text>
+  <text x="307" y="198" class="d c" style="font-style:italic">Demo: see CPU, RAM,</text>
+  <text x="307" y="214" class="d c" style="font-style:italic">temp, GPU live</text>
+
+  <rect x="415" y="74" width="170" height="160" rx="12" fill="#E8F5E9" stroke="#2E7D32" stroke-width="1.5"/>
+  <text x="500" y="98" class="p c">PHASE 2</text>
+  <text x="500" y="124" class="h c">Networks</text>
+  <text x="500" y="156" class="d c">VPC, subnets, CIDR</text>
+  <text x="500" y="174" class="d c">checks, firewall rules.</text>
+  <text x="500" y="198" class="d c" style="font-style:italic">Demo: private subnet</text>
+  <text x="500" y="214" class="d c" style="font-style:italic">can't reach internet</text>
+
+  <rect x="607" y="74" width="170" height="160" rx="12" fill="#E8F5E9" stroke="#2E7D32" stroke-width="1.5"/>
+  <text x="692" y="98" class="p c">PHASE 3</text>
+  <text x="692" y="124" class="h c">Compute</text>
+  <text x="692" y="156" class="d c">Instances + Services,</text>
+  <text x="692" y="174" class="d c">load balancer.</text>
+  <text x="692" y="198" class="d c" style="font-style:italic">Demo: kill one, it</text>
+  <text x="692" y="214" class="d c" style="font-style:italic">comes back; scale 1→3</text>
+
+  <rect x="800" y="74" width="170" height="160" rx="12" fill="#E8F5E9" stroke="#2E7D32" stroke-width="1.5"/>
+  <text x="885" y="98" class="p c">PHASE 4</text>
+  <text x="885" y="124" class="h c">Storage</text>
+  <text x="885" y="156" class="d c">Buckets + volumes</text>
+  <text x="885" y="174" class="d c">with quotas.</text>
+  <text x="885" y="198" class="d c" style="font-style:italic">Demo: upload in UI</text>
+  <text x="885" y="214" class="d c" style="font-style:italic">and with aws cli</text>
+
+  <line x1="200" y1="154" x2="220" y2="154" stroke="#455A64" stroke-width="2" marker-end="url(#a)"/>
+  <line x1="392" y1="154" x2="413" y2="154" stroke="#455A64" stroke-width="2" marker-end="url(#a)"/>
+  <line x1="585" y1="154" x2="605" y2="154" stroke="#455A64" stroke-width="2" marker-end="url(#a)"/>
+  <line x1="777" y1="154" x2="798" y2="154" stroke="#455A64" stroke-width="2" marker-end="url(#a)"/>
+
+  <!-- connector -->
+  <path d="M885,234 L885,256 L115,256 L115,280" stroke="#455A64" stroke-width="2" fill="none" marker-end="url(#a)"/>
+
+  <!-- row 2 -->
+  <rect x="30" y="282" width="170" height="160" rx="12" fill="#E8F5E9" stroke="#2E7D32" stroke-width="1.5"/>
+  <text x="115" y="306" class="p c">PHASE 5</text>
+  <text x="115" y="332" class="h c">Monitoring</text>
+  <text x="115" y="364" class="d c">Logs, metrics,</text>
+  <text x="115" y="382" class="d c">alarms, audit log.</text>
+  <text x="115" y="406" class="d c" style="font-style:italic">Demo: CPU alarm</text>
+  <text x="115" y="422" class="d c" style="font-style:italic">pings your phone</text>
+
+  <rect x="222" y="282" width="170" height="160" rx="12" fill="#E8F5E9" stroke="#2E7D32" stroke-width="1.5"/>
+  <text x="307" y="306" class="p c">PHASE 6</text>
+  <text x="307" y="332" class="h c">Templates + CLI</text>
+  <text x="307" y="364" class="d c">CloudFormation-style</text>
+  <text x="307" y="382" class="d c">YAML · hc command.</text>
+  <text x="307" y="406" class="d c" style="font-style:italic">Demo: one file builds</text>
+  <text x="307" y="422" class="d c" style="font-style:italic">it all; delete removes it</text>
+
+  <rect x="415" y="282" width="170" height="160" rx="12" fill="#FFF3E0" stroke="#E65100" stroke-width="1.5"/>
+  <text x="500" y="306" class="p c">PHASE 7</text>
+  <text x="500" y="332" class="h c">Hybrid AWS</text>
+  <text x="500" y="364" class="d c">CFN stacks, start/stop,</text>
+  <text x="500" y="382" class="d c">budget + cost page.</text>
+  <text x="500" y="406" class="d c" style="font-style:italic">Demo: EC2 in AWS joins</text>
+  <text x="500" y="422" class="d c" style="font-style:italic">home network; Stop</text>
+
+  <rect x="607" y="282" width="170" height="160" rx="12" fill="#F3E5F5" stroke="#6A1B9A" stroke-width="1.5"/>
+  <text x="692" y="306" class="p c">PHASE 8 · pick &amp; mix</text>
+  <text x="692" y="332" class="h c">Extras</text>
+  <text x="692" y="364" class="d c">K3s, functions, queues,</text>
+  <text x="692" y="382" class="d c">DNS, local AI on GPU.</text>
+  <text x="692" y="406" class="d c" style="font-style:italic">Demo: one extra</text>
+  <text x="692" y="422" class="d c" style="font-style:italic">at a time</text>
+
+  <line x1="200" y1="362" x2="220" y2="362" stroke="#455A64" stroke-width="2" marker-end="url(#a)"/>
+  <line x1="392" y1="362" x2="413" y2="362" stroke="#455A64" stroke-width="2" marker-end="url(#a)"/>
+  <line x1="585" y1="362" x2="605" y2="362" stroke="#455A64" stroke-width="2" marker-end="url(#a)"/>
+
+  <!-- legend -->
+  <rect x="800" y="290" width="18" height="18" rx="4" fill="#E8F5E9" stroke="#2E7D32"/><text x="826" y="304" class="d">on the laptop</text>
+  <rect x="800" y="320" width="18" height="18" rx="4" fill="#FFF3E0" stroke="#E65100"/><text x="826" y="334" class="d">uses real AWS</text>
+  <rect x="800" y="350" width="18" height="18" rx="4" fill="#F3E5F5" stroke="#6A1B9A"/><text x="826" y="364" class="d">optional extras</text>
+  <rect x="800" y="380" width="18" height="18" rx="4" fill="#ECEFF1" stroke="#546E7A"/><text x="826" y="394" class="d">from v1 (reused)</text>
+
+  <text x="500" y="484" class="d c" style="font-size:13px">Tip: Phase 7 can move earlier if your AWS credits are close to expiring; it only needs Phase 1 (the console).</text>
+</svg>
