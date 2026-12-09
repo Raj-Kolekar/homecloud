@@ -1,6 +1,6 @@
 # 02 · Tasks & status (v2)
 
-**Current phase: 1 (Console + Hardware)** · Phase 0 ✅ 2026-12-08 · Last updated: 2026-12-08
+**Current phase: 2 (Networks)** · Phase 0 ✅ 2026-12-08 · Phase 1 ✅ 2026-12-09 · Last updated: 2026-12-08
 
 Legend: `[x]` done · `[ ]` todo · `[~]` in progress · 👤 = manual step (you) · 🤖 = repo/automation (Claude)
 How each phase is built: [v2/02-phase-plans.md](v2/02-phase-plans.md). Why: [v2/00-v2-plan.md](v2/00-v2-plan.md).
@@ -9,8 +9,8 @@ Decisions: ADR-0004 (v2), ADR-0005 (Windows + WSL2), ADR-0006 (hybrid AWS).
 | Phase | Scope | Exit demo | Status |
 |---|---|---|---|
 | 0 | Windows host: WSL2 Ubuntu, Docker, Tailscale, power, boot task | Smoke page on phone via Tailscale; survives a reboot | ✅ done 2026-12-08 |
-| 1 | hc-agent, hc-api, Console shell, Login, Overview, Hardware, Audit | Live hardware on phone; power-plan change audited | 🟡 built, your demo next |
-| 2 | VPCs, subnets, security groups, IPAM | `data` subnet has no internet; overlap rejected | ⚪ |
+| 1 | hc-agent, hc-api, Console shell, Login, Overview, Hardware, Audit | Live hardware on phone; power-plan change audited | ✅ done 2026-12-09 |
+| 2 | VPCs, subnets, security groups, IPAM | `data` subnet has no internet; overlap rejected | 🟡 in progress |
 | 3 | Instances, services, Traefik, quotas | Killed container returns; scale 1→3 | ⚪ |
 | 4 | Buckets (Garage), volumes | Upload in UI, list with `aws` CLI | ⚪ |
 | 5 | Logs, metrics, alarms, audit, Eco mode | Alarm → phone → restart → OK | ⚪ |
@@ -107,13 +107,50 @@ Batch 3 before Phase 3–4 · Batch 4 before Phase 5–6 · Batch 5 before Phase
 
 ### 1.F Verify & demo
 - [x] Claude, on this laptop: sign-in + TOTP enrolment, live Hardware tiles with real values, power-mode command → Windows → audit log, restart hc-console from the UI, mobile layout
-- [ ] 👤 Phone over Tailscale: sign in with password + authenticator code
+- [x] 👤 Phone over Tailscale: sign in with password + authenticator code (user `raj`, 2FA on)
 - [ ] 👤 Hardware tiles update every 2 s and match Task Manager within ±5 %
 - [ ] 👤 Change the power mode from the phone → Windows Settings shows it → it's in the Audit log
-- [ ] 👤 Reboot test: hc-agent comes back by itself (task) and the Console shows "hc-agent OK"
-- [ ] Mark Phase 1 ✅ · Phase 1 explainer PDF
+- [x] 👤 Reboot test: hc-agent and the stack came back by themselves (2026-12-09, after the battery ran flat)
+- [x] Incident 2026-12-09: localhost blocked after that reboot (WSL `loopback0` vs Docker 28 raw/nat rules) → `hc-loopback-fix` service + timer (Ansible docker role), checks in both verify scripts, ADR-0005 note
+- [x] Mark Phase 1 ✅ · Phase 1 explainer PDF: `docs/explainers/HomeCloud-Phase1-Explained.pdf`
 
-## Phases 2–8
+## Phase 2: Networks
+Plan: [v2/02-phase-plans.md › Phase 2](v2/02-phase-plans.md). Concepts: [explainers/HomeCloud-Networking-Basics.pdf](explainers/HomeCloud-Networking-Basics.pdf).
+
+### 2.A Learn + design 👤🤖
+- [x] Networking basics PDF (IP, CIDR, subnets, routes, ports, security groups, DNS, NAT, practice questions)
+- [x] Phase 2 plan detailed (VPC-local routing via hc-netd, data-subnet egress block, reachability check)
+- [ ] 👤 Optional: Claude Design Batch 2 with `docs/v2/03-claude-design-batch2-prompt.md`
+
+### 2.B IPAM 🤖
+- [x] `packages/shared/src/ipam.ts` (shared so the Console validates live): parse/format, contains, overlaps, alignment hint, reserved ranges, next free /24, gateway, usable count
+- [x] Unit tests (7): edge cases /32, /0, misaligned hint, siblings, reserved ranges, next free /24
+
+### 2.C Model + API 🤖
+- [x] Migration 2: `vpcs`, `subnets`, `security_groups`, `sg_rules`, `sg_attachments` (IDs `vpc-…`, `subnet-…`, `sg-…`)
+- [x] `/v1/vpcs`, `/v1/subnets`, `/v1/security-groups` (+ rules, attach/detach), `/v1/reachability`, `/v1/network/firewall`, `/v1/netd/*`: plain-word errors + audit
+- [x] API tests (5): overlap/alignment errors, reconcile + drift repair + delete, rule validation, netd auth, ruleset rendering
+
+### 2.D Reconciler + hc-netd 🤖
+- [x] Network reconciler: Docker bridge per subnet (`hc-<8hex>`, labels), drift detection + repair, safe delete, orphan cleanup
+- [x] Rules renderer (`net/rules.ts`) + `apps/hc-netd` (pulls ruleset, `iptables-restore --noflush` into `HC-VPC`/`HC-SG-*`/`HC-NAT`, keeps jumps on top)
+- [x] Reachability check (busybox probe + listener containers, real TCP connect)
+
+### 2.E Console 🤖
+- [x] VPCs list + detail (address grid map), create VPC with `CidrInput`, subnets with type cards, security group editor + attach, reachability panel, firewall tab, drift/repair, Overview Networks card
+- [x] Checked at 1280/1366/1440/1536/1920 × dark/light (70 shots, no overflow)
+
+### 2.F Verify & demo
+- [x] Exit demo 1–5 run on the real stack, scripted: 19/19 (VPC + validation, 3 subnets, private→internet ✓, data→internet ✗,
+  same-VPC ✓, db-sg 5432 private ✓ / public ✗ / other port ✗, drift repaired + audited, other VPC ✗ both ways)
+- [ ] 👤 Demo it yourself in the Console (phone or laptop): steps in the Phase 2 explainer PDF
+- [x] Owner review fixes: request storm on the VPC page (and the CIDR field reset while typing), inline field errors +
+  disabled-button reasons on every form, labelled RAM limit marker, phone layout (cards, compact map, scrolling tabs),
+  reachability queue, cached Docker facts + shared health result, `slow request` log
+- [x] Playwright regression suite (`npm run e2e`, 32 checks, laptop + phone) + CI job (allowed to fail)
+- [x] Phase 2 explainer PDF: [explainers/HomeCloud-Phase2-Explained.pdf](explainers/HomeCloud-Phase2-Explained.pdf) (13 pages)
+
+## Phases 3–8
 Broken down when each phase starts (outline in [v2/02-phase-plans.md](v2/02-phase-plans.md)).
 
 ---

@@ -24,10 +24,27 @@ Each phase must end **demoable** (MVP first, grow later).
 
 ## Code map (Phase 1+)
 - `packages/shared` zod contracts · `apps/hc-agent` (Windows, pushes snapshots, long-polls commands) ·
-  `apps/hc-api` (Fastify + node:sqlite, in Docker) · `apps/console` (React + Tailwind v4, nginx) · `stacks/console.yml`
+  `apps/hc-api` (Fastify + node:sqlite, in Docker; `src/net/` = VPCs, reconciler, rules, reachability) ·
+  `apps/hc-netd` (host-network container, NET_ADMIN: applies hc-api's ruleset to iptables) ·
+  `apps/console` (React + Tailwind v4, nginx) · `stacks/console.yml`
+- Subnet bridges use `gateway_mode_ipv4=nat-unprotected` (Docker 28 raw-table drops would block same-VPC traffic);
+  `HC-VPC` therefore owns the "nothing new comes in from outside the VPC" guard. Keep that rule when changing `rules.ts`
 - `npm test` · `npm run typecheck` · Node 26 runs `.ts` directly: **erasable syntax only** (no enums/parameter properties)
 - To test uncommitted work in WSL, copy the tree to a scratch dir (tar, excluding node_modules) and build there; don't touch `~/homecloud`
+- Keep LF line endings: when a script rewrites files on Windows, open with `newline=''` (a CRLF `.sh` breaks in WSL)
 - The hc-api DB is the user's real data: create test users only in a throwaway DB, or delete them afterwards
+
+## Console rules (owner feedback, 2026-12-09)
+- **Polling only through `usePoll`** (`apps/console/src/poll.ts`): fixed interval, no overlap, pauses when hidden, drops
+  late answers. Never put fetched data in an effect's deps (that caused a ~70 req/s storm). Background refreshes must
+  never overwrite what the user is typing
+- **Forms never make people guess**: invalid field → red border + short reason under it (`Field error=…`, `fieldCls`),
+  a one-click fix where possible; a disabled main button always has its reason next to it (`FormFooter problem=…`).
+  Validation rules live in `packages/shared` so the Console and hc-api say the same words
+- Phones are a primary screen: tables get a card layout under 640 px; tabs scroll sideways instead of wrapping
+- **Before handing over UI work run `npm run e2e`** (Playwright, `tests/e2e`: own throwaway stack, laptop + phone sizes,
+  request-storm and overflow checks). CI runs it too, allowed to fail for now
+- hc-api logs any request slower than 300 ms as `slow request` with its route; check `docker logs hc-api | grep slow`
 
 ## Rules
 - Pin image tags; never `:latest`.
