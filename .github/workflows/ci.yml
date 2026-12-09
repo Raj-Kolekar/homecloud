@@ -19,6 +19,30 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+  e2e:
+    # Console regression suite (Playwright, tests/e2e). Allowed to fail for now (owner's call, 2026-12-09);
+    # it never blocks a merge. Same suite runs on the laptop with `npm run e2e` (uses the installed Edge).
+    runs-on: ubuntu-24.04
+    needs: check
+    continue-on-error: true
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium
+      - run: npm run e2e
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7
   images:
     runs-on: ubuntu-24.04
     needs: check
