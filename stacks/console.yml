@@ -57,6 +57,24 @@ services:
     depends_on: [hc-docker-proxy]
     labels: { hc.platform: api }
 
+  # Phase 2: applies the VPC / security-group firewall rendered by hc-api. The only piece with NET_ADMIN.
+  hc-netd:
+    <<: *hardening
+    # network: host for the build: apk inside BuildKit's default network can hang on IPv6 under WSL mirrored mode.
+    build: { context: .., dockerfile: apps/hc-netd/Dockerfile, network: host }
+    image: homecloud/hc-netd:${HC_VERSION:-dev}
+    container_name: hc-netd
+    env_file: ../secrets/hc.env       # HC_AGENT_TOKEN, shared with hc-agent
+    environment:
+      HC_API_URL: http://127.0.0.1:3001
+    network_mode: host                # iptables must act on the WSL host's network namespace
+    cap_add: [NET_ADMIN, NET_RAW]
+    tmpfs: [/tmp, /run]
+    mem_limit: 64m
+    cpus: 0.25
+    depends_on: [hc-api]
+    labels: { hc.platform: netd }
+
   hc-console:
     <<: *hardening
     build: { context: .., dockerfile: apps/console/Dockerfile }
