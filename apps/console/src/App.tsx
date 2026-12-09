@@ -9,6 +9,7 @@ import { Login } from './pages/Login.tsx';
 import { Overview } from './pages/Overview.tsx';
 import { Hardware } from './pages/Hardware.tsx';
 import { Audit, Placeholder } from './pages/Misc.tsx';
+import { AllSecurityGroups, AllSubnets, VpcDetail, VpcList } from './pages/Networks.tsx';
 import { gb } from './format.ts';
 
 const viewFromHash = () => window.location.hash.replace(/^#\/?/, '') || 'overview';
@@ -60,10 +61,17 @@ function Main({ session, theme, setTheme, onSignOut }: { session: SessionInfo; t
     return () => window.removeEventListener('hashchange', on);
   }, []);
   const go = (k: string) => { window.location.hash = `#/${k}`; };
+  const [base = 'overview', param] = view.split('/');
 
   return (
-    <Shell view={view} go={go} region={region} setRegion={setRegion} theme={theme} setTheme={setTheme} username={session.username} onSignOut={onSignOut} banners={<Banners go={go} />}>
-      {view === 'overview' ? <Overview go={go} region={region} /> : view === 'hardware' ? <Hardware /> : view === 'audit' ? <Audit /> : <Placeholder view={view} go={go} />}
+    <Shell view={base} go={go} region={region} setRegion={setRegion} theme={theme} setTheme={setTheme} username={session.username} onSignOut={onSignOut} banners={<Banners go={go} />}>
+      {base === 'overview' ? <Overview go={go} region={region} />
+        : base === 'hardware' ? <Hardware />
+        : base === 'audit' ? <Audit />
+        : base === 'vpcs' ? (param ? <VpcDetail key={param} id={param} go={go} /> : <VpcList go={go} />)
+        : base === 'subnets' ? <AllSubnets go={go} />
+        : base === 'sgs' ? <AllSecurityGroups go={go} />
+        : <Placeholder view={base} go={go} />}
     </Shell>
   );
 }

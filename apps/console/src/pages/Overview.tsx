@@ -1,9 +1,10 @@
 // Overview (design screen A). Phase 1: health strip, host charts and activity are real; resource cards
 // show their empty state until the phase that brings them.
 import { useEffect, useState } from 'react';
-import { Bell, Cloud, Cpu, Database, DollarSign, Layers, Plus, Server, type LucideIcon } from 'lucide-react';
-import type { AuditEntry, HistoryPoint } from '@homecloud/shared';
+import { Bell, Cloud, Cpu, Database, DollarSign, Layers, Plus, Server, Share2, type LucideIcon } from 'lucide-react';
+import type { AuditEntry, HistoryPoint, SubnetView, VpcView } from '@homecloud/shared';
 import { api } from '../api.ts';
+import { usePoll } from '../poll.ts';
 import { useLive } from '../data.tsx';
 import { ago, gb } from '../format.ts';
 import { AreaChart } from '../components/charts.tsx';
@@ -19,17 +20,22 @@ export function Overview({ go, region }: { go: (k: string) => void; region: Regi
   const [points, setPoints] = useState<HistoryPoint[] | null>(null);
   const [hover, setHover] = useState<number | null>(null);
   const [activity, setActivity] = useState<AuditEntry[] | null>(null);
+  const [net, setNet] = useState<{ vpcs: VpcView[]; subnets: SubnetView[] } | null>(null);
 
-  useEffect(() => {
-    let alive = true;
-    const load = () => api<{ points: HistoryPoint[] }>(`/v1/host/history?range=${range}`).then((r) => alive && setPoints(r.points)).catch(() => {});
-    void load();
-    const t = setInterval(load, 10_000);
-    return () => { alive = false; clearInterval(t); };
-  }, [range]);
-  useEffect(() => {
-    api<AuditEntry[]>('/v1/audit?limit=6').then(setActivity).catch(() => setActivity(null));
-  }, []);
+  usePoll(async (alive) => {
+    const r = await api<{ points: HistoryPoint[] }>(`/v1/host/history?range=${range}`);
+    if (alive()) setPoints(r.points);
+  }, 10_000, [range]);
+  usePoll(async (alive) => {
+    const [a, vpcs, subnets] = await Promise.all([
+      api<AuditEntry[]>('/v1/audit?limit=6').catch(() => null),
+      api<VpcView[]>('/v1/vpcs').catch(() => null),
+      api<SubnetView[]>('/v1/subnets').catch(() => null),
+    ]);
+    if (!alive()) return;
+    setActivity(a);
+    if (vpcs && subnets) setNet({ vpcs, subnets });
+  }, 30_000, []);
 
   const showLocal = region !== 'ap-south-1';
   const showAws = region !== 'home-1';
@@ -62,6 +68,18 @@ export function Overview({ go, region }: { go: (k: string) => void; region: Regi
         <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))' }}>
           {showLocal && <StatCard icon={Server} title="Instances" region="home-1" value="0" unit="running" sub="Launch your first instance in Phase 3" />}
           {showLocal && <StatCard icon={Layers} title="Services" region="home-1" value="0/0" unit="copies running" learn sub="Keep N copies alive, ECS-style (Phase 3)" />}
+          {showLocal && (
+            <StatCard
+              icon={Share2}
+              title="Networks"
+              region="home-1"
+              value={String(net?.vpcs.length ?? 0)}
+              unit={`VPC${net?.vpcs.length === 1 ? '' : 's'} · ${net?.subnets.length ?? 0} subnets`}
+              pill={net && net.subnets.some((x) => x.state !== 'available') ? <StatusPill tone="amber">Changing</StatusPill> : undefined}
+              sub={net?.vpcs.length ? net.vpcs.map((v) => `${v.name} ${v.cidr}`).join(' · ') : 'Create your first VPC'}
+              onClick={() => go('vpcs')}
+            />
+          )}
           {showLocal && <StatCard icon={Database} title="Buckets" region="home-1" value="0" unit="· 0 GB" sub="S3-style storage on the SSD (Phase 4)" />}
           <StatCard icon={Bell} tone="amber" title="Open alarms" value="0" unit="alarms" pill={<StatusPill tone="muted">Phase 5</StatusPill>} sub="Rules that push to your phone" />
           {showAws && <StatCard icon={DollarSign} tone="orange" title="AWS spend" region="ap-south-1" value="—" unit="not connected" sub="Budget and spend appear in Phase 7" />}
@@ -129,7 +147,14 @@ function StatCard({ icon: Icon, tone = 'accent', title, region, value, unit, pil
   pill?: React.ReactNode; bar?: number; sub: string; learn?: boolean; onClick?: () => void;
 }) {
   return (
-    <button onClick={onClick} disabled={!onClick} className="group text-left bg-surface border border-line rounded-xl shadow-card px-4 py-3.5 min-h-[124px] flex flex-col gap-2 transition-[box-shadow,border-color,transform] enabled:hover:shadow-card-hover enabled:hover:border-line2 enabled:hover:-translate-y-px disabled:cursor-default">
+    // A div, not a <button>: the card can contain its own (?) button, and buttons may not be nested.
+    <div
+      role={onClick ? 'button' : undefined}
+      tabIndex={onClick ? 0 : undefined}
+      onClick={onClick}
+      onKeyDown={onClick ? (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onClick(); } } : undefined}
+      className={`group text-left bg-surface border border-line rounded-xl shadow-card px-4 py-3.5 min-h-[124px] flex flex-col gap-2 transition-[box-shadow,border-color,transform] ${onClick ? 'cursor-pointer hover:shadow-card-hover hover:border-line2 hover:-translate-y-px focus-visible:outline-2 focus-visible:outline-accent' : ''}`}
+    >
       <div className="flex items-center gap-2 text-[12.5px] font-medium text-muted">
         <IconTile tone={tone} size={26}><Icon size={14} strokeWidth={2} /></IconTile>
         {title}{region && <RegionBadge region={region} />}
@@ -142,7 +167,7 @@ function StatCard({ icon: Icon, tone = 'accent', title, region, value, unit, pil
       </div>
       {bar !== undefined && <Bar ratio={bar} height={5} />}
       <div className="text-[12px] text-faint mt-auto">{sub}</div>
-    </button>
+    </div>
   );
 }
 

@@ -1,5 +1,6 @@
 // Live data: the host snapshot over Server-Sent Events, plus slower polls for health and the host view.
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { usePoll } from './poll.ts';
 import type { HostSnapshot, HostView, PlatformHealthItem } from '@homecloud/shared';
 import { api } from './api.ts';
 
@@ -47,11 +48,7 @@ export function LiveProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  useEffect(() => {
-    void refresh();
-    const t = setInterval(() => void refresh(), 10_000);
-    return () => clearInterval(t);
-  }, [refresh]);
+  usePoll(() => refresh(), 10_000, [refresh]);
 
   useEffect(() => {
     let es: EventSource | null = null;

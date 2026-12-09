@@ -12,9 +12,9 @@ export const NAV: NavGroup[] = [
     { key: 'hardware', label: 'Hardware', icon: Cpu },
   ] },
   { label: 'Network', items: [
-    { key: 'vpcs', label: 'VPCs', icon: Share2, aws: 'VPC', phase: 2, explainer: 'Your own private networks, each a block of addresses (CIDR).' },
-    { key: 'subnets', label: 'Subnets', icon: LayoutGrid, aws: 'Subnet', phase: 2, explainer: 'Slices of a VPC: public, private, or data (no internet).' },
-    { key: 'sgs', label: 'Security groups', icon: Shield, aws: 'Security group', phase: 2, explainer: 'Firewall rules that say who may reach what.' },
+    { key: 'vpcs', label: 'VPCs', icon: Share2, aws: 'VPC', explainer: 'Your own private networks, each a block of addresses (CIDR).' },
+    { key: 'subnets', label: 'Subnets', icon: LayoutGrid, aws: 'Subnet', explainer: 'Slices of a VPC: public, private, or data (no internet).' },
+    { key: 'sgs', label: 'Security groups', icon: Shield, aws: 'Security group', explainer: 'Firewall rules that say who may reach what.' },
     { key: 'dns', label: 'DNS', icon: Globe, aws: 'Route 53', phase: 3, explainer: 'Friendly names like web-1.home.internal for your resources.' },
   ] },
   { label: 'Compute', items: [

@@ -84,13 +84,13 @@ export function Segmented<T extends string>({ value, options, onChange, mono, di
   value: T; options: { value: T; label: ReactNode; dot?: string }[]; onChange: (v: T) => void; mono?: boolean; disabled?: boolean;
 }) {
   return (
-    <div className="inline-flex border border-line bg-surface2 rounded-lg p-0.5 gap-0.5">
+    <div className="inline-flex max-w-full overflow-x-auto border border-line bg-surface2 rounded-lg p-0.5 gap-0.5">
       {options.map((o) => (
         <button
           key={o.value}
           disabled={disabled}
           onClick={() => onChange(o.value)}
-          className={`h-[26px] px-2.5 rounded-[5px] inline-flex items-center gap-1.5 ${mono ? 'font-mono text-[12px] font-medium' : 'text-[12px]'} ${value === o.value ? 'bg-surface text-fg shadow-card ring-1 ring-line2' : 'text-muted hover:text-fg'} disabled:opacity-50`}
+          className={`h-[26px] px-2.5 rounded-[5px] inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 ${mono ? 'font-mono text-[12px] font-medium' : 'text-[12px]'} ${value === o.value ? 'bg-surface text-fg shadow-card ring-1 ring-line2' : 'text-muted hover:text-fg'} disabled:opacity-50`}
         >
           {o.dot && <span className="size-[7px] rounded-full" style={{ background: o.dot }} />}
           {o.label}
@@ -165,11 +165,11 @@ export function Banner({ kind, lead, children, action }: { kind: 'error' | 'warn
 export function PageHeader({ title, sub, chip, actions }: { title: string; sub?: ReactNode; chip?: ReactNode; actions?: ReactNode }) {
   return (
     <div className="flex flex-wrap items-start justify-between gap-3">
-      <div>
-        <h1 className="m-0 text-[20px] font-semibold tracking-[-0.01em] flex items-center gap-2">{title}{chip}</h1>
+      <div className="min-w-0">
+        <h1 className="m-0 text-[20px] font-semibold tracking-[-0.01em] flex flex-wrap items-center gap-2 break-words">{title}{chip}</h1>
         {sub && <div className="text-muted mt-0.5">{sub}</div>}
       </div>
-      {actions && <div className="flex items-center gap-2">{actions}</div>}
+      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </div>
   );
 }
