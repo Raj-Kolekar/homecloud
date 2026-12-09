@@ -125,8 +125,11 @@ if ($SkipSmoke) {
   Check 'Smoke page answers on http://127.0.0.1:8080 (Windows -> WSL)' {
     (Invoke-WebRequest -Uri 'http://127.0.0.1:8080/' -UseBasicParsing -TimeoutSec 5).StatusCode -eq 200
   }
-  Check 'Smoke page published to the tailnet (tailscale serve)' {
-    ((Invoke-Quiet $tsExe @('serve', 'status')).Out -join "`n") -match '127\.0\.0\.1:8080'
+  Check 'Console answers on http://127.0.0.1:3000 (Windows -> WSL, loopback exception)' {
+    (Invoke-WebRequest -Uri 'http://127.0.0.1:3000/healthz' -UseBasicParsing -TimeoutSec 5).StatusCode -eq 200
+  }
+  Check 'Console published to the tailnet (tailscale serve -> 127.0.0.1:3000)' {
+    ((Invoke-Quiet $tsExe @('serve', 'status')).Out -join "`n") -match '127\.0\.0\.1:3000'
   }
 }
 

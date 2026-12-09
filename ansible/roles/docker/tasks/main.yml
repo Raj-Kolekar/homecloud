@@ -62,3 +62,30 @@
   loop: "{{ homecloud_networks }}"
   loop_control:
     label: "{{ item.name }}"
+
+# WSL mirrored networking delivers localhost traffic on "loopback0", which Docker 28+'s raw-table protection
+# drops for ports published on 127.0.0.1. Keep a narrow exception (see files/hc-loopback-fix.sh). 2026-12-09.
+- name: Install the WSL loopback exception script
+  ansible.builtin.copy:
+    src: hc-loopback-fix.sh
+    dest: /usr/local/sbin/hc-loopback-fix.sh
+    mode: "0755"
+  when: host_profile == 'wsl'
+
+- name: Install the WSL loopback exception service and timer
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: "/etc/systemd/system/{{ item }}"
+    mode: "0644"
+  loop: [hc-loopback-fix.service, hc-loopback-fix.timer]
+  register: loopback_units
+  when: host_profile == 'wsl'
+
+- name: Enable the WSL loopback exception (runs after Docker starts, re-checked every minute)
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    enabled: true
+    state: started
+    daemon_reload: "{{ loopback_units is changed }}"
+  loop: [hc-loopback-fix.service, hc-loopback-fix.timer]
+  when: host_profile == 'wsl'

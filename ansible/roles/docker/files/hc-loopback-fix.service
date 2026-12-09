@@ -1,0 +1,13 @@
+[Unit]
+Description=HomeCloud: allow WSL mirrored localhost to reach Docker ports on 127.0.0.1
+After=docker.service
+Wants=docker.service
+PartOf=docker.service
+
+[Service]
+Type=oneshot
+ExecStartPre=/bin/sleep 3
+ExecStart=/usr/local/sbin/hc-loopback-fix.sh
+
+[Install]
+WantedBy=multi-user.target docker.service

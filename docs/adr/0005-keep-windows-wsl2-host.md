@@ -59,3 +59,12 @@ cAdvisor is dropped (per-container stats come from `docker stats` via hc-api). A
 - The Hardware page shows "Windows 11 + WSL2 (Ubuntu 24.04)" instead of "Ubuntu 24.04". The battery charge limit is an HP BIOS setting,
   shown read-only.
 - If the owner later wipes Windows, ADR-0001 can be revived. Only Phase 0 changes.
+
+## Incident note: localhost blocked after a reboot (2026-12-09)
+After a restart (the battery ran flat), every container was healthy, but `127.0.0.1:3000/3001` timed out from Windows and WSL.
+Cause: with mirrored networking, WSL delivers localhost traffic on the **`loopback0`** interface. Docker 28+ (1) drops traffic to
+127.0.0.1-published ports unless it arrives on `lo` (raw PREROUTING), and (2) DNATs it straight to the container with source
+127.0.0.1, so replies are lost. Fix: `hc-loopback-fix` (script + service + 1-minute timer, Ansible docker role) keeps two narrow
+exceptions at the top of raw and nat PREROUTING, only for `-i loopback0 -d 127.0.0.1`. Traffic from the LAN still hits Docker's
+protections. `verify-host.sh` checks the rules are on top.
+
