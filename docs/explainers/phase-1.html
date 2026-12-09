@@ -1,0 +1,519 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>HomeCloud: Phase 1 Explained</title>
+<style>
+  @page { size: A4; margin: 17mm 16mm 16mm 16mm;
+    @top-left  { content: "HomeCloud · Phase 1"; font: 700 8.5pt 'Segoe UI', Arial, sans-serif; color: #1f2430; vertical-align: bottom; padding-bottom: 3mm; border-bottom: 0.4pt solid #c9ced8; }
+    @top-right { content: "Console + Hardware · verified 2026-12-09"; font: 400 8pt 'Segoe UI', Arial, sans-serif; color: #7a8394; vertical-align: bottom; padding-bottom: 3mm; border-bottom: 0.4pt solid #c9ced8; }
+    @bottom-right { content: counter(page); font: 400 8pt 'Segoe UI', Arial, sans-serif; color: #7a8394; vertical-align: top; padding-top: 3mm; border-top: 0.4pt solid #c9ced8; }
+    @bottom-left { content: ""; border-top: 0.4pt solid #c9ced8; }
+  }
+  @page cover { margin: 0; @top-left { content: none; border: 0 } @top-right { content: none; border: 0 } @bottom-right { content: none; border: 0 } @bottom-left { content: none; border: 0 } }
+
+  * { box-sizing: border-box; }
+  html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body { margin: 0; font-family: 'Segoe UI', 'DejaVu Sans Condensed', Arial, sans-serif; font-size: 9.6pt; line-height: 1.42; color: #1f2430; }
+  code, .mono { font-family: Consolas, 'DejaVu Sans Mono', monospace; font-size: 0.95em; }
+
+  .cover { page: cover; height: 297mm; background: #1f2430; color: #fff; position: relative; break-after: page; }
+  .cover .stripe { position: absolute; top: 78mm; left: 0; right: 0; height: 3.2mm; background: #f39c12; }
+  .cover .inner { position: absolute; top: 92mm; left: 17mm; right: 17mm; }
+  .cover h1 { font-size: 30pt; margin: 0 0 3mm; letter-spacing: -0.3pt; }
+  .cover .sub { color: #f39c12; font-weight: 700; font-size: 13.5pt; margin-bottom: 3mm; }
+  .cover .tag { color: #aab2c0; font-size: 10pt; margin-bottom: 14mm; }
+  .cover ol { list-style: none; padding: 0; margin: 0; font-size: 9.6pt; color: #dfe3ea; }
+  .cover li { margin: 0 0 2.4mm; }
+  .cover li b { display: inline-block; width: 9mm; color: #f39c12; font-weight: 600; }
+  .cover .foot { position: absolute; bottom: 13mm; left: 17mm; color: #7d8696; font-style: italic; font-size: 8.4pt; }
+
+  h2 { font-size: 19pt; margin: 0 0 2.5mm; letter-spacing: -0.2pt; }
+  h3 { color: #c87a12; font-size: 12pt; margin: 5mm 0 1.5mm; }
+  p { margin: 0 0 2.4mm; }
+  .chapter { break-before: page; }
+  .lead { font-size: 10.2pt; }
+
+  table { width: 100%; border-collapse: collapse; margin: 1.5mm 0 3.5mm; font-size: 8.7pt; break-inside: avoid; }
+  th { background: #2b303b; color: #fff; text-align: left; font-weight: 600; padding: 1.4mm 2mm; }
+  td { padding: 1.3mm 2mm; border-bottom: 0.4pt solid #dde1e8; vertical-align: top; }
+  tr:nth-child(even) td { background: #f4f6f9; }
+  td:first-child { font-weight: 600; }
+
+  figure { margin: 2mm 0 4mm; break-inside: avoid; }
+  figure svg { width: 100%; height: auto; display: block; }
+  figure img { width: 100%; display: block; border: 0.5pt solid #c9ced8; border-radius: 2.5mm; }
+  figcaption { color: #7a8394; font-style: italic; font-size: 8.4pt; margin-top: 1.2mm; }
+
+  .box { border-left: 2.2mm solid #f39c12; background: #fff7ea; padding: 2.4mm 3.2mm; margin: 2mm 0 3.5mm; break-inside: avoid; }
+  .box.green { border-color: #3f9142; background: #eef8ee; }
+  .box.blue  { border-color: #3b6fd6; background: #eef3fc; }
+  .box b:first-child { margin-right: 1mm; }
+  .cols { display: flex; gap: 5mm; }
+  .cols > div { flex: 1; }
+  .ok { color: #2f7d32; font-weight: 700; }
+  .no { color: #c0392b; font-weight: 700; }
+  .sw { display: inline-block; width: 3.4mm; height: 3.4mm; border-radius: 0.8mm; vertical-align: -0.6mm; margin-right: 1.2mm; border: 0.4pt solid #c9ced8; }
+</style>
+</head>
+<body>
+
+<!-- ============================================================ COVER -->
+<section class="cover">
+  <div class="stripe"></div>
+  <div class="inner">
+    <h1>HomeCloud: Phase 1 Explained</h1>
+    <div class="sub">Your Console: sign in from your phone and watch the laptop live</div>
+    <div class="tag">hc-agent · hc-api · the Console: high level, plain words, lots of pictures</div>
+    <ol>
+      <li><b>1</b>The big idea in one picture</li>
+      <li><b>2</b>The three new pieces</li>
+      <li><b>3</b>hc-agent: the hardware reader on Windows</li>
+      <li><b>4</b>hc-api: the brain</li>
+      <li><b>5</b>Signing in safely</li>
+      <li><b>6</b>The Console you see</li>
+      <li><b>7</b>How one click travels</li>
+      <li><b>8</b>Packaging and the safety rules</li>
+      <li><b>9</b>How we proved it works</li>
+      <li><b>10</b>Bumps we hit, and what comes next</li>
+    </ol>
+  </div>
+  <div class="foot">Phase 1 built and tested · 18 automated tests · checked at 5 laptop sizes in 2 themes · tested on a phone</div>
+</section>
+
+<!-- ============================================================ HOW TO READ -->
+<section>
+  <h2>How to read this</h2>
+  <p class="lead">Phase 0 gave us an always-on laptop with Linux, Docker and a private path from your phone. Phase 1 puts the
+  first real HomeCloud software on it: a <b>Console</b> that looks like the AWS Console, where you sign in and watch the
+  laptop's hardware live. As before, each chapter answers <b>what</b>, <b>why</b> and <b>how</b>, mostly with a picture.</p>
+  <table>
+    <tr><th style="width:22%">Word</th><th style="width:50%">Plain meaning</th><th>Like in AWS…</th></tr>
+    <tr><td>Console</td><td>The web page you use to look at and control HomeCloud</td><td>AWS Management Console</td></tr>
+    <tr><td>hc-api</td><td>The "brain" behind the Console: it checks who you are, remembers things, and carries out actions</td><td>AWS control plane / APIs</td></tr>
+    <tr><td>hc-agent</td><td>A small program on Windows that reads the real hardware and reports it</td><td>SSM Agent</td></tr>
+    <tr><td>Snapshot</td><td>One reading of the hardware (CPU, RAM, battery…) taken every 2 seconds</td><td>A CloudWatch data point</td></tr>
+    <tr><td>TOTP / 2FA</td><td>The 6-digit code from your phone's authenticator app; it changes every 30 seconds</td><td>MFA device</td></tr>
+    <tr><td>Audit log</td><td>A record of every sign-in and every change: who, what, when, from where</td><td>CloudTrail</td></tr>
+    <tr><td>Socket proxy</td><td>A guard that lets hc-api use only a few safe Docker functions</td><td>An IAM policy</td></tr>
+  </table>
+  <div class="box"><b>Same rule as Phase 0:</b> nothing is open to the internet. Every new piece listens on <code>127.0.0.1</code>
+  only, and your phone reaches the Console through Tailscale.</div>
+</section>
+
+<!-- ============================================================ 1 BIG IDEA -->
+<section class="chapter">
+  <h2>1. The big idea in one picture</h2>
+  <p>Your phone opens the Console over Tailscale. The Console asks hc-api for data. hc-api gets the hardware numbers from
+  hc-agent on Windows, and talks to Docker only through a guard. Every arrow below stays inside the laptop, except the
+  blue Tailscale link from your phone.</p>
+  <figure>
+    <svg viewBox="0 0 680 300" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial" font-size="11">
+      <defs>
+        <marker id="a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#455064"/></marker>
+        <marker id="b1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3b6fd6"/></marker>
+      </defs>
+      <rect x="8" y="110" width="104" height="62" rx="8" fill="#eef3fc" stroke="#3b6fd6" stroke-width="1.4"/>
+      <text x="60" y="136" text-anchor="middle" font-weight="700">Your phone</text>
+      <text x="60" y="154" text-anchor="middle" fill="#5c6779" font-size="9.5">or PC browser</text>
+      <line x1="112" y1="141" x2="150" y2="141" stroke="#3b6fd6" stroke-width="2.4" marker-end="url(#b1)"/>
+      <text x="131" y="128" text-anchor="middle" fill="#3b6fd6" font-weight="700" font-size="9">Tailscale</text>
+
+      <rect x="152" y="8" width="520" height="284" rx="12" fill="#eaf6e9" stroke="#3f9142" stroke-width="1.5"/>
+      <text x="412" y="27" text-anchor="middle" font-weight="700">Laptop</text>
+
+      <!-- Windows side -->
+      <rect x="164" y="38" width="160" height="244" rx="9" fill="#fff" stroke="#8a94a6"/>
+      <text x="176" y="56" font-weight="700" fill="#5c6779">Windows 11</text>
+      <rect x="176" y="68" width="136" height="44" rx="7" fill="#eef3fc" stroke="#3b6fd6"/>
+      <text x="244" y="86" text-anchor="middle" font-weight="700" fill="#3b6fd6">tailscale serve</text>
+      <text x="244" y="101" text-anchor="middle" fill="#5c6779" font-size="9.5">→ 127.0.0.1:3000</text>
+      <rect x="176" y="190" width="136" height="80" rx="7" fill="#fff7ea" stroke="#e8820c" stroke-width="1.4"/>
+      <text x="244" y="211" text-anchor="middle" font-weight="700" fill="#b8650a">hc-agent</text>
+      <text x="244" y="228" text-anchor="middle" fill="#5c6779" font-size="9.5">reads CPU, RAM, disk,</text>
+      <text x="244" y="242" text-anchor="middle" fill="#5c6779" font-size="9.5">battery, GPU, network</text>
+      <text x="244" y="258" text-anchor="middle" fill="#5c6779" font-size="9.5">power mode / reboot</text>
+
+      <!-- WSL side -->
+      <rect x="336" y="38" width="326" height="244" rx="9" fill="#fff" stroke="#8a94a6"/>
+      <text x="348" y="56" font-weight="700" fill="#5c6779">WSL2 · Docker</text>
+      <rect x="350" y="68" width="140" height="44" rx="7" fill="#eaf6e9" stroke="#3f9142" stroke-width="1.4"/>
+      <text x="420" y="86" text-anchor="middle" font-weight="700">Console</text>
+      <text x="420" y="101" text-anchor="middle" fill="#5c6779" font-size="9.5">web page · nginx</text>
+      <rect x="350" y="150" width="140" height="56" rx="7" fill="#ede7f6" stroke="#6a4fd3" stroke-width="1.4"/>
+      <text x="420" y="172" text-anchor="middle" font-weight="700" fill="#4c35a8">hc-api</text>
+      <text x="420" y="188" text-anchor="middle" fill="#5c6779" font-size="9.5">sign-in · audit · actions</text>
+      <rect x="514" y="150" width="136" height="56" rx="7" fill="#f6f7f9" stroke="#8a94a6"/>
+      <text x="582" y="172" text-anchor="middle" font-weight="700">socket proxy</text>
+      <text x="582" y="188" text-anchor="middle" fill="#5c6779" font-size="9.5">the Docker guard</text>
+      <rect x="514" y="226" width="136" height="44" rx="7" fill="#eef3fc" stroke="#3b6fd6"/>
+      <text x="582" y="252" text-anchor="middle" font-weight="700" fill="#3b6fd6">Docker Engine</text>
+      <rect x="350" y="226" width="140" height="44" rx="7" fill="#f6f7f9" stroke="#8a94a6" stroke-dasharray="4 3"/>
+      <text x="420" y="246" text-anchor="middle" font-weight="700">SQLite database</text>
+      <text x="420" y="261" text-anchor="middle" fill="#5c6779" font-size="9.5">users · sessions · audit</text>
+
+      <line x1="312" y1="90" x2="348" y2="90" stroke="#455064" stroke-width="1.6" marker-end="url(#a1)"/>
+      <line x1="420" y1="112" x2="420" y2="148" stroke="#455064" stroke-width="1.6" marker-end="url(#a1)"/>
+      <text x="426" y="134" fill="#5c6779" font-size="9.5">/api</text>
+      <line x1="490" y1="178" x2="512" y2="178" stroke="#455064" stroke-width="1.6" marker-end="url(#a1)"/>
+      <line x1="582" y1="206" x2="582" y2="224" stroke="#455064" stroke-width="1.6" marker-end="url(#a1)"/>
+      <line x1="420" y1="206" x2="420" y2="224" stroke="#455064" stroke-width="1.6" marker-end="url(#a1)"/>
+      <path d="M312,224 C330,224 330,186 348,186" stroke="#e8820c" stroke-width="1.8" fill="none" marker-end="url(#a1)"/>
+      <text x="300" y="183" text-anchor="end" fill="#b8650a" font-size="9.5" font-weight="700">push every 2 s</text>
+    </svg>
+    <figcaption>Figure 1.1: Orange is the hardware data path, purple the brain, and blue the only way in from outside.</figcaption>
+  </figure>
+  <h3>1.1 What you can do now</h3>
+  <table>
+    <tr><th style="width:30%">From the Console you can…</th><th>Where</th></tr>
+    <tr><td>Sign in with password + 6-digit code</td><td>Login page (first time: scan a QR code)</td></tr>
+    <tr><td>See CPU, RAM, disk, GPU, battery, network live</td><td>Hardware page, updated every 2 seconds</td></tr>
+    <tr><td>Switch the Windows power mode / Eco mode</td><td>Hardware → Controls</td></tr>
+    <tr><td>Free disk space taken by Docker leftovers</td><td>Hardware → Clean up</td></tr>
+    <tr><td>Restart a stuck part of HomeCloud</td><td>Hardware → Restart a platform service</td></tr>
+    <tr><td>Set how much RAM/CPU your future apps may use</td><td>Hardware → Workload limits</td></tr>
+    <tr><td>Reboot or shut down the laptop (type the name to confirm)</td><td>Hardware → Danger zone</td></tr>
+    <tr><td>See who did what, and when</td><td>Audit log page</td></tr>
+  </table>
+</section>
+
+<!-- ============================================================ 2 THREE PIECES -->
+<section class="chapter">
+  <h2>2. The three new pieces</h2>
+  <p>Each piece has one job. Keeping them separate means one can restart without taking the others down.</p>
+  <table>
+    <tr><th style="width:16%">Piece</th><th style="width:22%">Runs where</th><th style="width:36%">Its one job</th><th>Memory</th></tr>
+    <tr><td>hc-agent</td><td>Windows (a startup task)</td><td>Read the real hardware and report it; carry out power commands</td><td>≈ 60 MB</td></tr>
+    <tr><td>hc-api</td><td>Docker container in WSL2</td><td>Sign-in, audit log, settings, and every action</td><td>≈ 45 MB</td></tr>
+    <tr><td>Console</td><td>Docker container (nginx)</td><td>Serve the web pages and pass <code>/api</code> to hc-api</td><td>≈ 12 MB</td></tr>
+    <tr><td>Socket proxy</td><td>Docker container</td><td>Let hc-api use only safe Docker functions</td><td>≈ 5 MB</td></tr>
+  </table>
+  <div class="box green"><b>Tiny on purpose:</b> all of Phase 1 together uses about 120 MB of RAM, which leaves almost all
+  of the 4.5 GB Linux budget free for the instances and services you'll launch from Phase 3.</div>
+  <h3>2.1 Why TypeScript everywhere</h3>
+  <p>All three pieces are written in TypeScript, so they share one definition of what a hardware snapshot or an audit
+  entry looks like (<code>packages/shared</code>). Node 26 runs TypeScript files directly, so there's no build step for
+  hc-agent and hc-api. You change a file and restart.</p>
+  <figure>
+    <svg viewBox="0 0 680 110" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial" font-size="11">
+      <defs><marker id="a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#455064"/></marker></defs>
+      <rect x="250" y="8" width="180" height="46" rx="8" fill="#2b303b"/>
+      <text x="340" y="28" text-anchor="middle" fill="#fff" font-weight="700" font-family="Consolas">packages/shared</text>
+      <text x="340" y="44" text-anchor="middle" fill="#c9ced8" font-size="9.5">one shared “contract”</text>
+      <rect x="20" y="70" width="170" height="34" rx="7" fill="#fff7ea" stroke="#e8820c"/><text x="105" y="91" text-anchor="middle" font-weight="700">hc-agent</text>
+      <rect x="255" y="70" width="170" height="34" rx="7" fill="#ede7f6" stroke="#6a4fd3"/><text x="340" y="91" text-anchor="middle" font-weight="700">hc-api</text>
+      <rect x="490" y="70" width="170" height="34" rx="7" fill="#eaf6e9" stroke="#3f9142"/><text x="575" y="91" text-anchor="middle" font-weight="700">Console</text>
+      <line x1="280" y1="54" x2="140" y2="68" stroke="#455064" marker-end="url(#a2)"/>
+      <line x1="340" y1="54" x2="340" y2="68" stroke="#455064" marker-end="url(#a2)"/>
+      <line x1="400" y1="54" x2="540" y2="68" stroke="#455064" marker-end="url(#a2)"/>
+    </svg>
+    <figcaption>Figure 2.1: If the shape of the data changes, all three sides find out at the same time.</figcaption>
+  </figure>
+</section>
+
+<!-- ============================================================ 3 HC-AGENT -->
+<section class="chapter">
+  <h2>3. hc-agent: the hardware reader on Windows</h2>
+  <div class="cols">
+    <div><h3 style="margin-top:0">Why it exists</h3><p>Linux inside WSL2 only sees its own small virtual machine. It can't see
+    the battery, the GPU, the real RAM or the SSD's health. A Windows program can, so hc-agent runs on Windows.</p></div>
+    <div><h3 style="margin-top:0">How it talks</h3><p>It <b>pushes</b> a snapshot to hc-api every 2 seconds and <b>asks</b>
+    hc-api for commands (power mode, reboot). It never waits for incoming connections, so it opens no port at all.</p></div>
+  </div>
+  <figure>
+    <svg viewBox="0 0 680 170" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial" font-size="11">
+      <defs>
+        <marker id="o3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#e8820c"/></marker>
+        <marker id="p3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#6a4fd3"/></marker>
+      </defs>
+      <rect x="10" y="20" width="200" height="130" rx="10" fill="#fff7ea" stroke="#e8820c" stroke-width="1.4"/>
+      <text x="110" y="42" text-anchor="middle" font-weight="700" fill="#b8650a">hc-agent (Windows)</text>
+      <text x="26" y="66" fill="#5c6779" font-size="10">• CPU, RAM: from Node itself</text>
+      <text x="26" y="84" fill="#5c6779" font-size="10">• battery, network, power mode:</text>
+      <text x="36" y="98" fill="#5c6779" font-size="10">one PowerShell, kept open</text>
+      <text x="26" y="116" fill="#5c6779" font-size="10">• GPU: nvidia-smi every 5 s</text>
+      <text x="26" y="134" fill="#5c6779" font-size="10">• disk + SSD health: every 60 s</text>
+
+      <rect x="470" y="20" width="200" height="130" rx="10" fill="#ede7f6" stroke="#6a4fd3" stroke-width="1.4"/>
+      <text x="570" y="42" text-anchor="middle" font-weight="700" fill="#4c35a8">hc-api (WSL)</text>
+      <text x="570" y="64" text-anchor="middle" fill="#5c6779" font-size="10">127.0.0.1:3001</text>
+      <text x="570" y="92" text-anchor="middle" fill="#5c6779" font-size="10">keeps the latest snapshot</text>
+      <text x="570" y="108" text-anchor="middle" fill="#5c6779" font-size="10">+ 24 h of chart points</text>
+      <text x="570" y="132" text-anchor="middle" fill="#5c6779" font-size="10">queues your commands</text>
+
+      <line x1="210" y1="62" x2="468" y2="62" stroke="#e8820c" stroke-width="2.2" marker-end="url(#o3)"/>
+      <text x="340" y="54" text-anchor="middle" fill="#b8650a" font-weight="700" font-size="10">① snapshot, every 2 s (with a secret token)</text>
+      <line x1="210" y1="100" x2="468" y2="100" stroke="#6a4fd3" stroke-width="1.6" stroke-dasharray="5 3" marker-end="url(#p3)"/>
+      <text x="340" y="92" text-anchor="middle" fill="#4c35a8" font-size="10">② “any commands for me?” (waits up to 25 s)</text>
+      <line x1="468" y1="128" x2="212" y2="128" stroke="#6a4fd3" stroke-width="2" marker-end="url(#p3)"/>
+      <text x="340" y="144" text-anchor="middle" fill="#4c35a8" font-weight="700" font-size="9.5">③ “use Balanced” → done → result back</text>
+    </svg>
+    <figcaption>Figure 3.1: The agent always starts the conversation. That's why nothing on Windows needs to listen for connections.</figcaption>
+  </figure>
+  <table>
+    <tr><th style="width:30%">Detail</th><th>Why it matters</th></tr>
+    <tr><td>One long-lived PowerShell</td><td>Starting PowerShell costs ~0.5 s and ~60 MB each time; reusing one keeps the agent light</td></tr>
+    <tr><td>Power mode via <code>powrprof.dll</code></td><td>Same switch as Settings → Power mode, and no admin rights needed</td></tr>
+    <tr><td>Reboot / shutdown wait 60 s</td><td>Time to cancel (“Cancel pending” in the Console, or <code>shutdown /a</code>)</td></tr>
+    <tr><td>Started by the <code>HomeCloud-Agent</code> task</td><td>Runs at power-on before anyone signs in, and restarts itself if it stops</td></tr>
+    <tr><td>Shared token</td><td>Created once by <code>phase1-secrets.sh</code>; without it hc-api ignores the agent</td></tr>
+  </table>
+</section>
+
+<!-- ============================================================ 4 HC-API -->
+<section class="chapter">
+  <h2>4. hc-api: the brain</h2>
+  <p>hc-api is the only part allowed to <i>change</i> anything. The Console just shows what hc-api says and asks it to act.
+  Every request is checked first, and every change is written to the audit log.</p>
+  <figure>
+    <svg viewBox="0 0 680 196" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial" font-size="11">
+      <defs><marker id="a4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#455064"/></marker></defs>
+      <rect x="8" y="70" width="110" height="50" rx="8" fill="#eaf6e9" stroke="#3f9142"/>
+      <text x="63" y="92" text-anchor="middle" font-weight="700">a request</text>
+      <text x="63" y="108" text-anchor="middle" fill="#5c6779" font-size="9.5">from the Console</text>
+      <line x1="118" y1="95" x2="140" y2="95" stroke="#455064" stroke-width="1.6" marker-end="url(#a4)"/>
+      <g font-size="10">
+        <rect x="142" y="18" width="128" height="40" rx="7" fill="#fff" stroke="#8a94a6"/><text x="206" y="35" text-anchor="middle" font-weight="700">① signed in?</text><text x="206" y="50" text-anchor="middle" fill="#5c6779" font-size="9">session cookie</text>
+        <rect x="142" y="76" width="128" height="40" rx="7" fill="#fff" stroke="#8a94a6"/><text x="206" y="93" text-anchor="middle" font-weight="700">② 2nd factor done?</text><text x="206" y="108" text-anchor="middle" fill="#5c6779" font-size="9">6-digit code checked</text>
+        <rect x="142" y="134" width="128" height="40" rx="7" fill="#fff" stroke="#8a94a6"/><text x="206" y="151" text-anchor="middle" font-weight="700">③ from our page?</text><text x="206" y="166" text-anchor="middle" fill="#5c6779" font-size="9">special header (CSRF)</text>
+      </g>
+      <line x1="270" y1="95" x2="300" y2="95" stroke="#455064" stroke-width="1.6" marker-end="url(#a4)"/>
+      <rect x="302" y="60" width="150" height="70" rx="9" fill="#ede7f6" stroke="#6a4fd3" stroke-width="1.4"/>
+      <text x="377" y="86" text-anchor="middle" font-weight="700" fill="#4c35a8">④ do the work</text>
+      <text x="377" y="104" text-anchor="middle" fill="#5c6779" font-size="9.5">read data · send a command</text>
+      <text x="377" y="118" text-anchor="middle" fill="#5c6779" font-size="9.5">restart · clean up · limits</text>
+      <line x1="452" y1="80" x2="490" y2="52" stroke="#455064" stroke-width="1.6" marker-end="url(#a4)"/>
+      <line x1="452" y1="110" x2="490" y2="140" stroke="#455064" stroke-width="1.6" marker-end="url(#a4)"/>
+      <rect x="492" y="22" width="180" height="52" rx="8" fill="#f6f7f9" stroke="#8a94a6"/>
+      <text x="582" y="44" text-anchor="middle" font-weight="700">⑤ write the audit log</text>
+      <text x="582" y="61" text-anchor="middle" fill="#5c6779" font-size="9.5">who · what · when · from where</text>
+      <rect x="492" y="116" width="180" height="52" rx="8" fill="#f6f7f9" stroke="#8a94a6"/>
+      <text x="582" y="138" text-anchor="middle" font-weight="700">Docker, through the guard</text>
+      <text x="582" y="155" text-anchor="middle" fill="#5c6779" font-size="9.5">list · restart · clean up only</text>
+    </svg>
+    <figcaption>Figure 4.1: Three checks before anything happens, and a record of everything afterwards.</figcaption>
+  </figure>
+  <h3>4.1 The Docker guard (socket proxy)</h3>
+  <p>Whoever controls Docker effectively controls the machine. So hc-api never touches Docker directly; it goes through a
+  proxy that only allows a short list.</p>
+  <table>
+    <tr><th style="width:50%">Allowed</th><th>Blocked</th></tr>
+    <tr><td style="font-weight:400"><span class="ok">✓</span> list containers, images, networks · restart a container ·
+      clean up unused images, stopped containers, build cache · disk usage</td>
+      <td><span class="no">✗</span> run commands inside containers (<code>exec</code>) · touch volumes (your data) ·
+      secrets · swarm/cluster functions</td></tr>
+  </table>
+  <div class="box blue"><b>Clean up is careful too:</b> it never removes a container that HomeCloud manages (marked
+  <code>hc.id</code>), even when stopped, and it never removes volumes. A stopped instance in Phase 3 is still yours.</div>
+</section>
+
+<!-- ============================================================ 5 SIGN-IN -->
+<section class="chapter">
+  <h2>5. Signing in safely</h2>
+  <p>The Console is only reachable over Tailscale, and on top of that it asks for two things: something you <b>know</b>
+  (your password) and something you <b>have</b> (your phone's authenticator app).</p>
+  <figure>
+    <svg viewBox="0 0 680 120" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial" font-size="10.5">
+      <g font-weight="700" fill="#fff" text-anchor="middle">
+        <path d="M10,14 h122 l14,24 l-14,24 h-122 z" fill="#5c6779"/><text x="72" y="36">create-admin</text><text x="72" y="50" font-weight="400" font-size="9">once, in WSL</text>
+        <path d="M150,14 h122 l14,24 l-14,24 h-122 l14,-24 z" fill="#3b6fd6"/><text x="212" y="36">Password</text><text x="212" y="50" font-weight="400" font-size="9">12+ characters</text>
+        <path d="M290,14 h122 l14,24 l-14,24 h-122 l14,-24 z" fill="#6a4fd3"/><text x="352" y="36">Scan QR code</text><text x="352" y="50" font-weight="400" font-size="9">first time only</text>
+        <path d="M430,14 h122 l14,24 l-14,24 h-122 l14,-24 z" fill="#e8820c"/><text x="492" y="36">6-digit code</text><text x="492" y="50" font-weight="400" font-size="9">every sign-in</text>
+        <path d="M570,14 h100 l0,48 h-100 l14,-24 z" fill="#3f9142"/><text x="625" y="36">Signed in</text><text x="625" y="50" font-weight="400" font-size="9">30 min idle</text>
+      </g>
+      <text x="340" y="88" text-anchor="middle" fill="#5c6779">5 wrong tries → wait 15 minutes · every success and failure goes to the audit log</text>
+      <text x="340" y="106" text-anchor="middle" fill="#5c6779">Lost your phone? <tspan font-family="Consolas">node src/cli.ts reset-totp</tspan> sets up a new QR code</text>
+    </svg>
+    <figcaption>Figure 5.1: The sign-in flow. The password is stored only as a scrypt hash, never as plain text.</figcaption>
+  </figure>
+  <div class="cols">
+    <div><figure><img src="img/p1-login-dark.png" alt="Sign-in page"><figcaption>Figure 5.2: The sign-in page.</figcaption></figure></div>
+    <div>
+      <table>
+        <tr><th style="width:42%">Protection</th><th>What it stops</th></tr>
+        <tr><td>Cookie: HttpOnly + SameSite</td><td>Other websites and scripts reading or reusing your session</td></tr>
+        <tr><td>CSRF header</td><td>A random web page making your browser click buttons for you</td></tr>
+        <tr><td>Rate limit</td><td>Someone guessing passwords or codes</td></tr>
+        <tr><td>30-minute idle timeout</td><td>A forgotten open tab staying signed in</td></tr>
+        <tr><td>Strict security headers</td><td>The page being loaded inside another site, or running outside code</td></tr>
+      </table>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ 6 CONSOLE -->
+<section class="chapter">
+  <h2>6. The Console you see</h2>
+  <p>Built from your Claude Design Batch 1, then re-coloured after your feedback: calm slate tones, <b>one indigo accent</b>
+  for buttons and selection, and green / amber / red used <b>only for status</b>.</p>
+  <figure>
+    <img src="img/p1-overview-dark.png" alt="Overview page, dark theme">
+    <figcaption>Figure 6.1: Overview (dark). Platform health, one card per service (most arrive in later phases), live host charts.
+    Screenshots come from a test copy running on Windows, so RAM shows Windows memory here.</figcaption>
+  </figure>
+</section>
+<section>
+  <figure>
+    <img src="img/p1-hardware-light.png" alt="Hardware page, light theme">
+    <figcaption>Figure 6.2: Hardware (light). Seven live tiles; below them are the Controls, Workload limits and the Danger zone.</figcaption>
+  </figure>
+  <h3>6.1 The colour rules</h3>
+  <table>
+    <tr><th style="width:26%">Colour</th><th>Means</th></tr>
+    <tr><td><span class="sw" style="background:#4f6bed"></span>Indigo</td><td>Something you can click: buttons, links, the selected menu item, charts</td></tr>
+    <tr><td><span class="sw" style="background:#34d399"></span>Green</td><td>Healthy / OK, and the <code>home-1</code> region badge</td></tr>
+    <tr><td><span class="sw" style="background:#fbbf24"></span>Amber</td><td>Warning: getting full, on battery, pending</td></tr>
+    <tr><td><span class="sw" style="background:#f87171"></span>Red</td><td>Down, failed, or a dangerous action</td></tr>
+    <tr><td><span class="sw" style="background:#fb923c"></span>Orange</td><td>Real AWS (<code>ap-south-1</code>) and cost, from Phase 7</td></tr>
+  </table>
+  <p>Checked at <b>1280, 1366, 1440, 1536 and 1920 px</b> in both themes (40 screenshots, nothing spills off the screen), and on
+  your phone.</p>
+</section>
+
+<!-- ============================================================ 7 ONE CLICK -->
+<section>
+  <h2 style="margin-top:7mm">7. How one click travels</h2>
+  <p>Here's what happens when you tap <b>“Power saver”</b> on the Hardware page from your phone. It takes about a second.</p>
+  <figure>
+    <svg viewBox="0 0 680 250" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial" font-size="10.5">
+      <defs><marker id="a7" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#455064"/></marker></defs>
+      <g text-anchor="middle" font-weight="700">
+        <rect x="10" y="8" width="110" height="30" rx="6" fill="#eef3fc" stroke="#3b6fd6"/><text x="65" y="27">Phone</text>
+        <rect x="150" y="8" width="110" height="30" rx="6" fill="#eaf6e9" stroke="#3f9142"/><text x="205" y="27">Console</text>
+        <rect x="290" y="8" width="110" height="30" rx="6" fill="#ede7f6" stroke="#6a4fd3"/><text x="345" y="27">hc-api</text>
+        <rect x="430" y="8" width="110" height="30" rx="6" fill="#fff7ea" stroke="#e8820c"/><text x="485" y="27">hc-agent</text>
+        <rect x="570" y="8" width="100" height="30" rx="6" fill="#f6f7f9" stroke="#8a94a6"/><text x="620" y="27">Windows</text>
+      </g>
+      <g stroke="#c9ced8" stroke-dasharray="3 3"><line x1="65" y1="38" x2="65" y2="244"/><line x1="205" y1="38" x2="205" y2="244"/><line x1="345" y1="38" x2="345" y2="244"/><line x1="485" y1="38" x2="485" y2="244"/><line x1="620" y1="38" x2="620" y2="244"/></g>
+      <g stroke="#455064" stroke-width="1.5" fill="none">
+        <line x1="65" y1="62" x2="203" y2="62" marker-end="url(#a7)"/>
+        <line x1="205" y1="88" x2="343" y2="88" marker-end="url(#a7)"/>
+        <line x1="345" y1="114" x2="483" y2="114" marker-end="url(#a7)"/>
+        <line x1="485" y1="140" x2="618" y2="140" marker-end="url(#a7)"/>
+        <line x1="485" y1="166" x2="347" y2="166" marker-end="url(#a7)"/>
+        <line x1="345" y1="192" x2="207" y2="192" marker-end="url(#a7)"/>
+        <line x1="205" y1="218" x2="67" y2="218" marker-end="url(#a7)"/>
+      </g>
+      <g fill="#1f2430">
+        <text x="134" y="56" text-anchor="middle">① tap, then confirm</text>
+        <text x="274" y="82" text-anchor="middle">② POST power-profile</text>
+        <text x="414" y="108" text-anchor="middle">③ hands over the command</text>
+        <text x="552" y="134" text-anchor="middle">④ set power mode</text>
+        <text x="414" y="160" text-anchor="middle">⑤ “done”</text>
+        <text x="274" y="186" text-anchor="middle">⑥ OK + audit entry</text>
+        <text x="134" y="212" text-anchor="middle">⑦ toast “Power saver”</text>
+      </g>
+      <text x="345" y="240" text-anchor="middle" fill="#5c6779" font-size="9.5">Step ③ is instant: hc-agent was already waiting with its question “any commands for me?”</text>
+    </svg>
+    <figcaption>Figure 7.1: Every action follows this pattern: Console → hc-api checks → hc-agent or Docker → audit → answer.</figcaption>
+  </figure>
+  <figure>
+    <img src="img/p1-audit-dark.png" alt="Audit log page">
+    <figcaption>Figure 7.2: The audit log records every sign-in and change (shown from the test copy).</figcaption>
+  </figure>
+</section>
+
+<!-- ============================================================ 8 PACKAGING -->
+<section class="chapter">
+  <h2>8. Packaging and the safety rules</h2>
+  <p>The Console, hc-api and the Docker guard run as three containers described in one file,
+  <code>stacks/console.yml</code>. One command builds and starts them. hc-agent is the only piece outside Docker.</p>
+  <figure>
+    <svg viewBox="0 0 680 150" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial" font-size="10.5">
+      <rect x="10" y="10" width="660" height="130" rx="10" fill="#eef3fc" stroke="#3b6fd6"/>
+      <text x="24" y="30" font-weight="700" fill="#3b6fd6">Docker in WSL2</text>
+      <rect x="24" y="42" width="190" height="84" rx="8" fill="#fff" stroke="#3f9142"/>
+      <text x="119" y="62" text-anchor="middle" font-weight="700">hc-console</text>
+      <text x="119" y="80" text-anchor="middle" fill="#5c6779" font-size="9.5">network: hc-platform</text>
+      <text x="119" y="98" text-anchor="middle" font-family="Consolas" font-size="9.5">127.0.0.1:3000</text>
+      <text x="119" y="114" text-anchor="middle" fill="#5c6779" font-size="9">limit 48 MB</text>
+      <rect x="244" y="42" width="190" height="84" rx="8" fill="#fff" stroke="#6a4fd3"/>
+      <text x="339" y="62" text-anchor="middle" font-weight="700">hc-api</text>
+      <text x="339" y="80" text-anchor="middle" fill="#5c6779" font-size="9.5">networks: hc-platform + hc-control</text>
+      <text x="339" y="98" text-anchor="middle" font-family="Consolas" font-size="9.5">127.0.0.1:3001 (agent only)</text>
+      <text x="339" y="114" text-anchor="middle" fill="#5c6779" font-size="9">limit 192 MB · data volume</text>
+      <rect x="464" y="42" width="190" height="84" rx="8" fill="#fff" stroke="#8a94a6"/>
+      <text x="559" y="62" text-anchor="middle" font-weight="700">hc-docker-proxy</text>
+      <text x="559" y="80" text-anchor="middle" fill="#5c6779" font-size="9.5">network: hc-control (no internet)</text>
+      <text x="559" y="98" text-anchor="middle" fill="#5c6779" font-size="9.5">no published port</text>
+      <text x="559" y="114" text-anchor="middle" fill="#5c6779" font-size="9">limit 48 MB · socket read-only</text>
+    </svg>
+    <figcaption>Figure 8.1: Two doors, both on 127.0.0.1. The Docker guard has no door at all; only hc-api can reach it.</figcaption>
+  </figure>
+  <table>
+    <tr><th style="width:34%">Rule applied to every container</th><th>In plain words</th></tr>
+    <tr><td>Read-only file system</td><td>A break-in can't plant files inside the container</td></tr>
+    <tr><td>All Linux “capabilities” dropped, no privilege escalation</td><td>Even root inside the box can do very little</td></tr>
+    <tr><td>Memory and CPU limits</td><td>One piece can't starve the laptop</td></tr>
+    <tr><td>Health checks + <code>restart: unless-stopped</code></td><td>Docker notices when something is unwell and brings it back</td></tr>
+    <tr><td>Pinned image versions</td><td>The same versions every build; no surprise upgrades</td></tr>
+    <tr><td>Secrets only in <code>secrets/hc.env</code></td><td>Kept out of Git; only you and the containers can read it</td></tr>
+  </table>
+  <div class="box"><b>Automatic checks on GitHub:</b> every push to <code>dev</code> or <code>main</code> runs the typecheck, the
+  18 tests, the Console build and both Docker image builds on GitHub's machines, never on your laptop.</div>
+</section>
+
+<!-- ============================================================ 9 PROOF -->
+<section class="chapter">
+  <h2>9. How we proved it works</h2>
+  <table>
+    <tr><th style="width:44%">Test</th><th style="width:16%">Result</th><th>What it proves</th></tr>
+    <tr><td>18 automated tests (parsers, TOTP vectors, sign-in, CSRF, commands)</td><td class="ok">18 / 18</td><td>The core rules work and stay working</td></tr>
+    <tr><td>Your sign-in with password + authenticator code</td><td class="ok">Passed</td><td>Two-factor sign-in works end to end</td></tr>
+    <tr><td>Console on your phone over Tailscale</td><td class="ok">Passed</td><td>Private access from anywhere</td></tr>
+    <tr><td>Live tiles with your real hardware</td><td class="ok">Passed</td><td>hc-agent → hc-api → Console path works</td></tr>
+    <tr><td>Power mode command → Windows → audit log</td><td class="ok">Passed</td><td>Actions reach Windows and are recorded</td></tr>
+    <tr><td>Restart a platform service from the Console</td><td class="ok">Passed</td><td>Docker control through the guard works</td></tr>
+    <tr><td>Agent route blocked through the Console · no sign-in → refused</td><td class="ok">404 · 401</td><td>The doors are shut where they should be</td></tr>
+    <tr><td>5 laptop sizes × 2 themes, overflow check</td><td class="ok">40 / 40</td><td>Nothing spills off the screen</td></tr>
+    <tr><td>Memory of the three containers</td><td class="ok">≈ 60 MB</td><td>Phase 1 barely dents the RAM budget</td></tr>
+  </table>
+  <h3>9.1 Two quick things to keep an eye on</h3>
+  <table>
+    <tr><th style="width:34%">Seen</th><th>What it means</th></tr>
+    <tr><td>“Running on battery” banner</td><td>Correct: the laptop was unplugged. HomeCloud is meant to stay on mains; the battery is the backup</td></tr>
+    <tr><td>Power mode “Power saver” on battery</td><td>Windows keeps a separate power mode for battery; it switches back when plugged in</td></tr>
+  </table>
+</section>
+
+<!-- ============================================================ 10 BUMPS + NEXT -->
+<section class="chapter">
+  <h2>10. Bumps we hit, and what comes next</h2>
+  <table>
+    <tr><th style="width:28%">What happened</th><th style="width:36%">Cause</th><th>Fix</th></tr>
+    <tr><td>PowerShell answers timed out</td><td>Multi-line scripts sent to a waiting PowerShell got stuck</td><td>Send every script as one encoded line; start the timer only when it runs</td></tr>
+    <tr><td>Node refused a TypeScript file</td><td>Node's built-in TypeScript skips some shorthand syntax</td><td>Wrote it the plain way; the typecheck now catches it</td></tr>
+    <tr><td>Fonts blocked</td><td>The page's safety rules didn't allow built-in font files</td><td>Allowed exactly that, nothing more</td></tr>
+    <tr><td>Top-bar numbers ran off screen</td><td>The RAM bar stretched and squeezed its text</td><td>Fixed size, flexible search box, fewer items on smaller screens</td></tr>
+    <tr><td>Port 3001 “already in use”</td><td>Leftovers from a test run on Windows (shared localhost)</td><td>Waited for Windows to release it</td></tr>
+    <tr><td>Audit page said “Nothing yet”</td><td>It loaded during a restart and showed “empty” instead of an error</td><td>It now shows the error with a Retry button</td></tr>
+    <tr><td>Colours not liked</td><td>Neon green everywhere; weak light mode</td><td>Palette v2: slate + indigo, proper light theme</td></tr>
+  </table>
+
+  <h3>10.1 Phase 2: Networks</h3>
+  <p>Next you'll create your own <b>VPCs and subnets</b> from the Console, with real address blocks (CIDR), the way AWS
+  does it, plus firewall rules (security groups).</p>
+  <figure>
+    <svg viewBox="0 0 680 110" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial" font-size="11">
+      <rect x="10" y="8" width="660" height="94" rx="10" fill="#eaf6e9" stroke="#3f9142"/>
+      <text x="26" y="28" font-weight="700">home-vpc <tspan font-family="Consolas" font-weight="400" fill="#5c6779">10.10.0.0/16</tspan></text>
+      <rect x="26" y="40" width="200" height="50" rx="7" fill="#fff" stroke="#3f9142"/><text x="126" y="61" text-anchor="middle" font-weight="700">public <tspan font-family="Consolas" font-weight="400">10.10.1.0/24</tspan></text><text x="126" y="78" text-anchor="middle" fill="#5c6779" font-size="9.5">web apps</text>
+      <rect x="240" y="40" width="200" height="50" rx="7" fill="#fff" stroke="#3f9142"/><text x="340" y="61" text-anchor="middle" font-weight="700">private <tspan font-family="Consolas" font-weight="400">10.10.2.0/24</tspan></text><text x="340" y="78" text-anchor="middle" fill="#5c6779" font-size="9.5">APIs, workers</text>
+      <rect x="454" y="40" width="200" height="50" rx="7" fill="#fff" stroke="#3f9142" stroke-dasharray="4 3"/><text x="554" y="61" text-anchor="middle" font-weight="700">data <tspan font-family="Consolas" font-weight="400">10.10.3.0/24</tspan></text><text x="554" y="78" text-anchor="middle" fill="#5c6779" font-size="9.5">no internet at all</text>
+    </svg>
+    <figcaption>Figure 10.1: Phase 2 demo: a container in the “data” subnet can't reach the internet, and overlapping CIDRs are rejected.</figcaption>
+  </figure>
+  <h3>10.2 Where things live in the repo</h3>
+  <table>
+    <tr><th style="width:42%">File / folder</th><th>What it is</th></tr>
+    <tr><td><code>apps/hc-agent/</code></td><td>Windows hardware reader</td></tr>
+    <tr><td><code>apps/hc-api/</code> · <code>src/cli.ts</code></td><td>The brain, and its admin commands (create-admin, reset-totp…)</td></tr>
+    <tr><td><code>apps/console/</code> · <code>src/theme.css</code></td><td>The web pages, and the colour palette</td></tr>
+    <tr><td><code>packages/shared/</code></td><td>The shared data contract</td></tr>
+    <tr><td><code>stacks/console.yml</code> · <code>scripts/phase1-secrets.sh</code></td><td>How the containers run, and the one-time token</td></tr>
+    <tr><td><code>.github/workflows/ci.yml</code></td><td>Automatic checks on every push</td></tr>
+  </table>
+</section>
+
+</body>
+</html>
