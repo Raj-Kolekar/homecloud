@@ -9,6 +9,8 @@ export interface Config {
   sessionIdleMin: number;
   cookieSecure: boolean;
   defaultWorkloadRamGiB: number;
+  /** Extra blocks VPCs may not overlap, e.g. the home Wi-Fi (Phase 2). */
+  reservedCidrs: string[];
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
@@ -24,5 +26,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     sessionIdleMin: Number(env.SESSION_IDLE_MIN ?? 30),
     cookieSecure: (env.COOKIE_SECURE ?? 'true') !== 'false',
     defaultWorkloadRamGiB: Number(env.WORKLOAD_RAM_GIB ?? 2.5),
+    reservedCidrs: (env.HC_RESERVED_CIDRS ?? '192.168.1.0/24').split(',').map((s) => s.trim()).filter(Boolean),
   };
 }

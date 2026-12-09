@@ -8,12 +8,16 @@ import {
   CommandResult, GiB, HostSnapshot, Limits, PLATFORM_SERVICES, PowerProfile,
   type AuditEntry, type CleanupPreview, type HostView, type PlatformHealthItem, type SessionInfo,
 } from '@homecloud/shared';
+import { cached } from './cache.ts';
 import type { Config } from './config.ts';
 import { getSetting, setSetting, type Db } from './db.ts';
 import type { Docker } from './docker.ts';
 import type { HostStore } from './hoststore.ts';
 import { newToken, newTotpSecret, otpauthUri, safeEqual, sha256, verifyPassword, verifyTotp } from './auth/crypto.ts';
 import { kernel, readMeminfo } from './wsl.ts';
+import { NetStore } from './net/store.ts';
+import { NetReconciler } from './net/reconciler.ts';
+import { registerNetRoutes } from './net/routes.ts';
 
 export interface Deps { config: Config; db: Db; store: HostStore; docker: Docker }
 
@@ -22,6 +26,7 @@ interface SessionRow { id_hash: string; user_id: number; totp_ok: number; create
 
 declare module 'fastify' {
   interface FastifyRequest { user?: UserRow; session?: SessionRow }
+  interface FastifyInstance { netReconciler: NetReconciler }
 }
 
 const COOKIE = 'hc_session';
@@ -30,6 +35,15 @@ export function buildApp({ config, db, store, docker }: Deps): FastifyInstance {
   const app = Fastify({ logger: { level: process.env.LOG_LEVEL ?? 'info' }, trustProxy: true, bodyLimit: 256 * 1024 });
   // hc-agent posts every 2 s and the stream stays open: keep those out of the request log.
   const quiet = { logLevel: 'warn' as const };
+  // Name slow requests in the log (the default "request completed" line has no route). Long-polls/streams and the
+  // reachability check are slow by design.
+  const SLOW_OK = ['/v1/host/stream', '/v1/agent/commands', '/v1/reachability'];
+  app.addHook('onResponse', async (req, reply) => {
+    const ms = reply.elapsedTime;
+    if (ms > 300 && !SLOW_OK.some((p) => req.url.startsWith(p))) {
+      req.log.warn({ method: req.method, route: req.routeOptions.url ?? req.url, ms: Math.round(ms), status: reply.statusCode }, 'slow request');
+    }
+  });
 
   // ------------------------------------------------------------ helpers
   const idleMs = config.sessionIdleMin * 60_000;
@@ -94,7 +108,8 @@ export function buildApp({ config, db, store, docker }: Deps): FastifyInstance {
     const url = req.url.split('?')[0]!;
     if (url === '/healthz' || !url.startsWith('/v1/')) return;
 
-    if (url.startsWith('/v1/agent/')) {
+    // hc-agent (Windows) and hc-netd (WSL) share the local agent token.
+    if (url.startsWith('/v1/agent/') || url.startsWith('/v1/netd/')) {
       const auth = req.headers.authorization ?? '';
       if (!auth.startsWith('Bearer ') || !safeEqual(auth.slice(7), config.agentToken)) return reply.code(401).send({ error: 'bad agent token' });
       return;
@@ -114,12 +129,14 @@ export function buildApp({ config, db, store, docker }: Deps): FastifyInstance {
 
   app.setErrorHandler((err, req, reply) => {
     if (err instanceof ZodError) return reply.code(400).send({ error: 'invalid request', issues: err.issues.map((i) => `${i.path.join('.')}: ${i.message}`) });
-    req.log.error({ err }, 'request failed');
     const status = (err as { statusCode?: number }).statusCode ?? 500;
+    if (status >= 500) req.log.error({ err }, 'request failed');
+    else req.log.info({ status, msg: (err as Error).message }, 'request refused');
     return reply.code(status).send({ error: status === 500 ? 'internal error' : (err as Error).message });
   });
 
   // ------------------------------------------------------------ health
+  let netdStatus: () => { at: number; ok: boolean; message: string } | null = () => null;
   app.get('/healthz', quiet, async () => ({ ok: true }));
 
   // ------------------------------------------------------------ auth
@@ -186,14 +203,17 @@ export function buildApp({ config, db, store, docker }: Deps): FastifyInstance {
   });
 
   // ------------------------------------------------------------ host
+  // Docker facts change rarely; keep them 10 s and refresh in the background so /v1/host never waits on Docker.
+  const dockerFacts = cached(async () => {
+    try {
+      const [version, list] = await Promise.all([docker.version(), docker.containers()]);
+      return { dockerVersion: version as string | null, containers: list.filter((c) => c.state === 'running').length };
+    } catch { return { dockerVersion: null, containers: 0 }; } // docker proxy down: shown as down in health
+  }, 10_000, { stale: true });
+
   async function hostView(): Promise<HostView> {
     const mem = readMeminfo();
-    let dockerVersion: string | null = null;
-    let containers = 0;
-    try {
-      dockerVersion = await docker.version();
-      containers = (await docker.containers()).filter((c) => c.state === 'running').length;
-    } catch { /* docker proxy down: shown as degraded in health */ }
+    const { dockerVersion, containers } = await dockerFacts();
     return {
       snapshot: store.latest,
       ageSec: store.ageSec(),
@@ -243,7 +263,18 @@ export function buildApp({ config, db, store, docker }: Deps): FastifyInstance {
   });
 
   // ------------------------------------------------------------ platform
-  app.get('/v1/platform/health', async (): Promise<PlatformHealthItem[]> => {
+  // Shared by every open tab for 3 s; the Docker ping and the Console check run at the same time.
+  const health = cached(async (): Promise<PlatformHealthItem[]> => {
+    const consoleCheck = (async (): Promise<PlatformHealthItem | null> => {
+      if (!config.consoleHealthUrl) return null;
+      const t = performance.now();
+      try {
+        const r = await fetch(config.consoleHealthUrl, { signal: AbortSignal.timeout(2000) });
+        return { name: 'console', state: r.ok ? 'ok' : 'degraded', latencyMs: Math.round(performance.now() - t) };
+      } catch {
+        return { name: 'console', state: 'down', latencyMs: null };
+      }
+    })();
     const items: PlatformHealthItem[] = [{ name: 'hc-api', state: 'ok', latencyMs: 0 }];
     try {
       items.push({ name: 'docker', state: 'ok', latencyMs: await docker.ping() });
@@ -257,17 +288,19 @@ export function buildApp({ config, db, store, docker }: Deps): FastifyInstance {
       latencyMs: null,
       detail: age === null ? 'never reported' : `last report ${age} s ago`,
     });
-    if (config.consoleHealthUrl) {
-      const t = performance.now();
-      try {
-        const r = await fetch(config.consoleHealthUrl, { signal: AbortSignal.timeout(2000) });
-        items.push({ name: 'console', state: r.ok ? 'ok' : 'degraded', latencyMs: Math.round(performance.now() - t) });
-      } catch {
-        items.push({ name: 'console', state: 'down', latencyMs: null });
-      }
-    }
+    const nd = netdStatus();
+    const ndAge = nd ? Math.round((Date.now() - nd.at) / 1000) : null;
+    items.push({
+      name: 'hc-netd',
+      state: !nd ? 'down' : !nd.ok ? 'degraded' : ndAge !== null && ndAge > 20 ? 'degraded' : 'ok',
+      latencyMs: null,
+      detail: !nd ? 'never reported (firewall rules not applied)' : `${nd.message} · ${ndAge} s ago`,
+    });
+    const c = await consoleCheck;
+    if (c) items.push(c);
     return items;
-  });
+  }, 3000);
+  app.get('/v1/platform/health', () => health());
 
   app.get('/v1/platform/services', async () => (await docker.containers('hc.platform')).filter((c) => (PLATFORM_SERVICES as readonly string[]).includes(c.name)));
 
@@ -338,6 +371,13 @@ export function buildApp({ config, db, store, docker }: Deps): FastifyInstance {
     const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
     return store.complete(id, CommandResult.parse(req.body)) ? { ok: true } : reply.code(404).send({ error: 'unknown or expired command' });
   });
+
+  // ------------------------------------------------------------ Phase 2: networks
+  const netStore = new NetStore(db, config.reservedCidrs);
+  const netReconciler = new NetReconciler(netStore, docker, (actor, action, resource, result, detail) => audit(null, actor, action, resource, result, detail), app.log);
+  app.decorate('netReconciler', netReconciler);
+  const net = registerNetRoutes(app, { store: netStore, reconciler: netReconciler, docker, audit });
+  netdStatus = net.netdStatus;
 
   return app;
 }

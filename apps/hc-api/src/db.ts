@@ -31,6 +31,50 @@ const MIGRATIONS: string[] = [
    );
    CREATE INDEX audit_ts ON audit_log (ts DESC);
    CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);`,
+
+  // Phase 2: networks. IDs look like AWS (vpc-1a2b3c4d). Subnets are realised as Docker bridges by the reconciler.
+  `CREATE TABLE vpcs (
+     id TEXT PRIMARY KEY,
+     name TEXT NOT NULL UNIQUE,
+     cidr TEXT NOT NULL,
+     tags TEXT NOT NULL DEFAULT '{}',
+     created_at INTEGER NOT NULL
+   );
+   CREATE TABLE subnets (
+     id TEXT PRIMARY KEY,
+     vpc_id TEXT NOT NULL REFERENCES vpcs(id) ON DELETE RESTRICT,
+     name TEXT NOT NULL,
+     cidr TEXT NOT NULL,
+     type TEXT NOT NULL CHECK (type IN ('public', 'private', 'data')),
+     state TEXT NOT NULL DEFAULT 'pending',
+     state_detail TEXT,
+     docker_network_id TEXT,
+     tags TEXT NOT NULL DEFAULT '{}',
+     created_at INTEGER NOT NULL,
+     UNIQUE (vpc_id, name)
+   );
+   CREATE TABLE security_groups (
+     id TEXT PRIMARY KEY,
+     vpc_id TEXT NOT NULL REFERENCES vpcs(id) ON DELETE RESTRICT,
+     name TEXT NOT NULL,
+     description TEXT NOT NULL DEFAULT '',
+     created_at INTEGER NOT NULL,
+     UNIQUE (vpc_id, name)
+   );
+   CREATE TABLE sg_rules (
+     id TEXT PRIMARY KEY,
+     sg_id TEXT NOT NULL REFERENCES security_groups(id) ON DELETE CASCADE,
+     protocol TEXT NOT NULL CHECK (protocol IN ('tcp', 'udp', 'icmp', 'all')),
+     port_from INTEGER,
+     port_to INTEGER,
+     source TEXT NOT NULL,
+     description TEXT NOT NULL DEFAULT ''
+   );
+   CREATE TABLE sg_attachments (
+     sg_id TEXT NOT NULL REFERENCES security_groups(id) ON DELETE CASCADE,
+     subnet_id TEXT NOT NULL REFERENCES subnets(id) ON DELETE CASCADE,
+     PRIMARY KEY (sg_id, subnet_id)
+   );`,
 ];
 
 export type Db = DatabaseSync;

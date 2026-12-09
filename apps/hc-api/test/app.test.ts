@@ -12,7 +12,7 @@ import type { HostSnapshot } from '@homecloud/shared';
 const TOKEN = 'a'.repeat(40);
 const config: Config = {
   port: 0, host: '127.0.0.1', dataDir: ':memory:', agentToken: TOKEN, dockerUrl: 'http://x', consoleHealthUrl: null,
-  sessionIdleMin: 30, cookieSecure: false, defaultWorkloadRamGiB: 2.5,
+  sessionIdleMin: 30, cookieSecure: false, defaultWorkloadRamGiB: 2.5, reservedCidrs: ['192.168.1.0/24'],
 };
 const fakeDocker = {
   ping: async () => 1, version: async () => '29.0.0', containers: async () => [], restart: async () => {},
