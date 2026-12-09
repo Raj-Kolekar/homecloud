@@ -128,15 +128,52 @@ show the design's empty state with "Arrives in Phase N".
 ---
 
 ## Phase 2: Networks (VPC, subnets, security groups)
-- **hc-api resources:** `VPC {id, name, cidr, tags}`, `Subnet {id, vpcId, cidr, type: public|private|data}`, `SecurityGroup {rules[]}`.
-- **IPAM:** CIDR parse/validate, reject overlaps with other VPCs and with **reserved** ranges (`172.17.0.0/16` Docker default,
-  `100.64.0.0/10` Tailscale, the home LAN, `10.20.0.0/16` AWS). Suggest the next free /24.
-- **Reconciler:** subnet → `docker network create --subnet <cidr> --gateway <.1>` with labels `hc.id=…`. `data` → `--internal`.
-  Detects drift: a network removed outside HomeCloud → status *Drifted* → recreated.
-- **Security groups:** rules become iptables `DOCKER-USER` chains. They're applied by a tiny privileged helper **hc-netd** (systemd service in
-  WSL, local socket, accepts only rule sets from hc-api). hc-api itself never gets `NET_ADMIN`.
-- **Console:** VPC list/detail with a CIDR map, subnet create, SG rules (Batch 2 design).
-- **Demo:** create `home-vpc 10.10.0.0/16` + 3 subnets. A test container in `data` can't reach the internet. A 10.10.0.0/16 duplicate is rejected. An SG rule blocks a port.
+
+**Goal:** create VPCs, subnets and security groups from the Console, and see them really isolate traffic.
+**Read first:** [`docs/explainers/HomeCloud-Networking-Basics.pdf`](../explainers/HomeCloud-Networking-Basics.pdf).
+
+### The one design problem
+Docker keeps **every network fully separate**, but in AWS **subnets in the same VPC can reach each other** (the "local"
+route), limited only by security groups. And Docker's `--internal` networks have no gateway at all, so a database
+in such a network couldn't be reached from the API subnet. So we don't rely on Docker's defaults alone:
+
+| Behaviour we want (AWS) | How HomeCloud gets it |
+|---|---|
+| Subnet = a block of the VPC | One Docker bridge network per subnet, created with exactly that CIDR, gateway `.1`, bridge name `hc-<id>` |
+| Subnets of one VPC reach each other | **hc-netd** adds `ACCEPT` rules between the VPC's bridges (in our chain, jumped from `DOCKER-USER`) |
+| Different VPCs can't talk | No rule between them, so Docker's own isolation drops it |
+| `public` subnet | Normal bridge; the only way in from outside is Traefik (Phase 3) |
+| `private` subnet | Normal bridge: outbound internet OK, nothing published |
+| `data` (isolated) subnet | Normal bridge **plus** an hc-netd rule: anything leaving the VPC CIDR is dropped. It can still reach its own VPC |
+| Security group | hc-netd renders each SG into its own chain: default deny inbound, allow listed protocol/ports from a CIDR or another SG; replies allowed (stateful, `conntrack`) |
+
+### What we build
+| Piece | Where | Job |
+|---|---|---|
+| **IPAM** | `packages/shared/src/ipam.ts` (shared with the Console) | Parse/validate CIDRs, check "inside VPC" and overlaps, reserved ranges, next free /24, gateway + usable counts |
+| **Data model** | hc-api migration 2 | `vpcs`, `subnets`, `security_groups`, `sg_rules` with AWS-style IDs (`vpc-…`, `subnet-…`, `sg-…`) and tags |
+| **API** | `/v1/vpcs`, `/v1/subnets`, `/v1/security-groups` | CRUD + validation errors in plain words (e.g. "overlaps home-vpc 10.10.0.0/16") + audit |
+| **Network reconciler** | hc-api, every 5 s | Make Docker networks match the subnets; mark *Drifted* and repair if a network is changed or deleted outside HomeCloud |
+| **hc-netd** | new container, `network_mode: host`, `NET_ADMIN` only | **Pulls** the desired rule set from hc-api (token, like hc-agent) and applies it atomically with `iptables-restore` into `HC-VPC` / `HC-SG-*` chains. hc-api itself never gets `NET_ADMIN` |
+| **Reachability check** | hc-api + Console | Runs a tiny throwaway probe container in a subnet and tests "internet?", "other subnet?", "port X on Y?". Our version of the AWS *Reachability Analyzer*, and the Phase 2 demo |
+| **Console** | VPCs, Subnets, Security groups pages | VPC list + detail with a **CIDR map**, create forms with live CIDR validation (`CidrInput`), subnet type explainer, SG rule editor, reachability panel |
+
+### Reserved ranges (IPAM refuses these)
+`127.0.0.0/8` loopback · `172.17.0.0/16` Docker default · `172.18.0.0/15` HomeCloud's Docker pool · `100.64.0.0/10` Tailscale ·
+home LAN (`HC_RESERVED_CIDRS`, default `192.168.1.0/24`) · `10.20.0.0/16` the AWS VPC (Phase 7).
+VPCs: `/16` to `/24`, inside a private range (10/8, 172.16/12, 192.168/16). Subnets: `/16` to `/28`, inside their VPC, aligned
+(`10.10.1.5/24` → "did you mean `10.10.1.0/24`?"), no overlap with siblings.
+
+### Exit demo
+1. Create `home-vpc 10.10.0.0/16`, then subnets `public 10.10.1.0/24`, `private 10.10.2.0/24`, `data 10.10.3.0/24`.
+2. A second VPC `10.10.0.0/16` is refused with "overlaps home-vpc"; `10.10.1.5/24` gets "did you mean 10.10.1.0/24?".
+3. Reachability: from `private` → internet ✓ · from `data` → internet ✗ · from `private` → `data` ✓.
+4. Security group on `data` allowing TCP 5432 only from `private`: probe from `private` :5432 ✓, from `public` :5432 ✗.
+5. Delete the Docker network by hand (`docker network rm`) → the Console shows *Drifted* → it's repaired within 10 s, and both events are audited.
+
+### Design
+Claude Design Batch 2 (VPCs / Subnets / Security groups) is optional: the pages use the Batch 1 components and the
+palette v2 tokens. A ready-made prompt is in [03-claude-design-batch2-prompt.md](03-claude-design-batch2-prompt.md).
 
 ## Phase 3: Compute (instances, services, load balancer)
 - **Sizes:** `t.nano … t.medium` (+ `g.small` in Phase 8) → `--cpus/--memory`. The **quota check** refuses a launch that would pass the workload limit.
