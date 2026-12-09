@@ -142,11 +142,13 @@ export function Hardware() {
 
         <Tile title="RAM" value={`${gb(s.memory.usedBytes)} / ${gb(s.memory.totalBytes)} GB`} valueTone={meterTone(s.memory.usedBytes / s.memory.totalBytes)} right="Windows">
           <div className="text-[12px] text-muted mb-1">WSL2 VM (HomeCloud lives here): <span className="font-mono">{gb(wslUsed)} / {gb(view.wsl.memTotalBytes)} GB</span></div>
+          {/* The amber tick marks the workload limit: how much of this memory your instances and services may use. */}
           <div className="relative h-3 bg-surface3 rounded-full overflow-hidden flex">
             <div style={{ width: `${(wslUsed / view.wsl.memTotalBytes) * 100}%`, background: 'var(--purple)' }} />
+            <div className="absolute top-0 bottom-0 w-[3px] rounded-full bg-amber" style={{ left: `calc(${Math.min(100, (view.limits.workloadRamBytes / view.wsl.memTotalBytes) * 100)}% - 1.5px)` }}
+              title={`Workload limit ${gb(view.limits.workloadRamBytes)} GB: your instances and services may use up to here`} />
           </div>
-          <div className="relative h-0"><div className="absolute -top-3 w-0.5 h-3 bg-fg/60" style={{ left: `${Math.min(100, (view.limits.workloadRamBytes / view.wsl.memTotalBytes) * 100)}%` }} title="workload limit" /></div>
-          <Foot left={<><Swatch c="var(--purple)" />In use {gb(wslUsed)} GB · <Swatch c="var(--surface3)" />Free {gb(view.wsl.memAvailableBytes)} GB</>} right={`limit ${gb(view.limits.workloadRamBytes)} GB`} />
+          <Foot left={<><Swatch c="var(--purple)" />In use {gb(wslUsed)} GB · <Swatch c="var(--surface3)" />Free {gb(view.wsl.memAvailableBytes)} GB · <span className="inline-block w-[3px] h-2.5 rounded-full bg-amber mr-1 align-middle" />App limit {gb(view.limits.workloadRamBytes)} GB</>} />
         </Tile>
 
         <Tile title="GPU" value={s.gpu ? `${s.gpu.utilPct}%` : '—'} right={s.gpu?.tempC != null ? `${s.gpu.tempC} °C` : ''}>
