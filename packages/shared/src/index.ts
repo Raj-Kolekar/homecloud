@@ -93,7 +93,39 @@ export interface SessionInfo { username: string; totpEnrolled: boolean; expiresA
 export interface CleanupPreview { items: { label: string; bytes: number }[]; totalBytes: number }
 
 // Platform services the Console may restart (container names in stacks/console.yml).
-export const PLATFORM_SERVICES = ['hc-api', 'hc-console', 'hc-docker-proxy'] as const;
+export const PLATFORM_SERVICES = ['hc-api', 'hc-console', 'hc-docker-proxy', 'hc-netd'] as const;
 export type PlatformService = (typeof PLATFORM_SERVICES)[number];
 
 export const GiB = 1024 ** 3;
+
+// ---------------------------------------------------------------- Phase 2: IPAM (CIDR maths and VPC/subnet rules)
+export * from './ipam.ts';
+export * from './names.ts';
+
+// ---------------------------------------------------------------- Phase 2: network resources (API views)
+export const SubnetType = z.enum(['public', 'private', 'data']);
+export type SubnetType = z.infer<typeof SubnetType>;
+export type SubnetState = 'pending' | 'available' | 'drifted' | 'deleting' | 'failed';
+
+export interface VpcView {
+  id: string; name: string; cidr: string; tags: Record<string, string>; createdAt: number;
+  subnets: number; securityGroups: number;
+}
+export interface SubnetView {
+  id: string; vpcId: string; name: string; cidr: string; type: SubnetType; state: SubnetState; stateDetail: string | null;
+  gateway: string | null; usable: number; bridge: string; dockerNetwork: string; securityGroupIds: string[]; createdAt: number;
+}
+export const SgProtocol = z.enum(['tcp', 'udp', 'icmp', 'all']);
+export type SgProtocol = z.infer<typeof SgProtocol>;
+export interface SgRuleView { id: string; protocol: SgProtocol; portFrom: number | null; portTo: number | null; source: string; description: string }
+export interface SecurityGroupView {
+  id: string; vpcId: string; name: string; description: string; rules: SgRuleView[]; subnetIds: string[]; createdAt: number;
+}
+
+/** What hc-netd applies: iptables-restore text plus a hash, so it only re-applies on change. */
+export interface NetdRuleset { hash: string; filter: string; nat: string; chains: string[] }
+export interface NetdStatus { hash: string | null; ok: boolean; message: string; at: number }
+
+export interface ReachabilityResult {
+  ok: boolean; from: string; to: string; port: number | null; reachable: boolean; reason: string; durationMs: number; steps: string[];
+}
