@@ -7,7 +7,7 @@ import {
   type ReachabilityResult, type SecurityGroupView, type SgProtocol, type SubnetType, type SubnetView, type VpcView,
 } from '@homecloud/shared';
 import { api } from '../api.ts';
-import { Button, Card, IconTile, IdChip, PageHeader, RegionBadge, Segmented, Skeleton, StatusPill } from '../components/ui.tsx';
+import { Button, Card, IconTile, IdChip, PageHeader, RegionBadge, Segmented, Skeleton, StatusPill, Toggle } from '../components/ui.tsx';
 import { CidrInput, Field, FormFooter, SlideOver, fieldCls, firstProblem, inputCls } from '../components/forms.tsx';
 import { usePoll } from '../poll.ts';
 import { useWidth } from '../shell/Shell.tsx';
@@ -167,6 +167,15 @@ export function VpcDetail({ id, go }: { id: string; go: (k: string) => void }) {
       />
       {err && <Card className="!py-2.5 text-[12.5px] text-amber">Lost contact with HomeCloud ({err}). Showing the last data; retrying automatically.</Card>}
       <CidrMap vpc={vpc} subnets={subnets} />
+      <Card className="!py-3 flex items-center gap-3 flex-wrap">
+        <Toggle on={vpc.endpoints} label="VPC endpoints" onChange={(on) => void api(`/v1/vpcs/${vpc.id}/endpoints`, { method: 'PUT', body: { enabled: on } }).then(() => { toast(on ? 'Endpoints on: give it a few seconds' : 'Endpoints off'); load(); }).catch((e) => toast((e as Error).message, 'error'))} />
+        <div className="min-w-0 flex-1 text-[12.5px]">
+          <div className="font-medium">VPC endpoints {vpc.endpoints ? 'on' : 'off'} <span className="text-faint font-normal">· AWS: interface endpoints</span></div>
+          <div className="text-muted">{vpc.endpoints
+            ? <>Inside this VPC, apps reach <span className="font-mono">ssm. secretsmanager. sqs. sns. appconfig.</span><span className="font-mono">home.internal</span> without any keys (like an instance role: read parameters and secrets, use queues and topics).</>
+            : 'Turn on to let instances and services in this VPC read parameters, secrets and AppConfig, and use queues and topics, by name and without keys.'}</div>
+        </div>
+      </Card>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Segmented value={tab} onChange={setTab} options={[
           { value: 'subnets', label: `Subnets (${subnets.length})` },
@@ -664,7 +673,7 @@ export function AllSecurityGroups({ go }: { go: (k: string) => void }) {
 }
 
 // ================================================================== table helpers
-function Table({ head, children }: { head: string[]; children: React.ReactNode }) {
+export function Table({ head, children }: { head: string[]; children: React.ReactNode }) {
   return (
     <div className="overflow-x-auto">
       <table className="w-full min-w-[640px] border-collapse text-[12.5px]">
@@ -675,6 +684,6 @@ function Table({ head, children }: { head: string[]; children: React.ReactNode }
   );
 }
 
-function Td({ children, mono, right }: { children?: React.ReactNode; mono?: boolean; right?: boolean }) {
+export function Td({ children, mono, right }: { children?: React.ReactNode; mono?: boolean; right?: boolean }) {
   return <td className={`px-4 py-2.5 border-b border-line align-top ${mono ? 'font-mono text-[12px]' : ''} ${right ? 'text-right' : ''}`}>{children}</td>;
 }

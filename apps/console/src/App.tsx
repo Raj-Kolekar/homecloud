@@ -10,6 +10,12 @@ import { Overview } from './pages/Overview.tsx';
 import { Hardware } from './pages/Hardware.tsx';
 import { Audit, Placeholder } from './pages/Misc.tsx';
 import { AllSecurityGroups, AllSubnets, VpcDetail, VpcList } from './pages/Networks.tsx';
+import { SettingsPage } from './pages/Settings.tsx';
+import { BucketDetail, BucketList, VolumeList } from './pages/Storage.tsx';
+import { AlarmsPage, LogsPage, MetricsPage } from './pages/Monitoring.tsx';
+import { DnsPage, ImagesPage, InstanceDetail, InstanceList, ServiceDetail, ServiceList } from './pages/Compute.tsx';
+import { AppConfigPage, KmsPage, ParametersPage, QueuesPage, SecretsPage, TopicsPage } from './pages/AppServices.tsx';
+import { StackDetail, StackList } from './pages/Stacks.tsx';
 import { gb } from './format.ts';
 
 const viewFromHash = () => window.location.hash.replace(/^#\/?/, '') || 'overview';
@@ -61,7 +67,9 @@ function Main({ session, theme, setTheme, onSignOut }: { session: SessionInfo; t
     return () => window.removeEventListener('hashchange', on);
   }, []);
   const go = (k: string) => { window.location.hash = `#/${k}`; };
-  const [base = 'overview', param] = view.split('/');
+  const [base = 'overview', rawParam] = view.split('/');
+  // '/new' is a create form's own address (SlideOver); the page under it is the plain list.
+  const param = rawParam === 'new' ? undefined : rawParam;
 
   return (
     <Shell view={base} go={go} region={region} setRegion={setRegion} theme={theme} setTheme={setTheme} username={session.username} onSignOut={onSignOut} banners={<Banners go={go} />}>
@@ -71,6 +79,23 @@ function Main({ session, theme, setTheme, onSignOut }: { session: SessionInfo; t
         : base === 'vpcs' ? (param ? <VpcDetail key={param} id={param} go={go} /> : <VpcList go={go} />)
         : base === 'subnets' ? <AllSubnets go={go} />
         : base === 'sgs' ? <AllSecurityGroups go={go} />
+        : base === 'instances' ? (param ? <InstanceDetail key={param} id={param} go={go} /> : <InstanceList go={go} />)
+        : base === 'services' ? (param ? <ServiceDetail key={param} id={param} go={go} /> : <ServiceList go={go} />)
+        : base === 'images' ? <ImagesPage go={go} />
+        : base === 'dns' ? <DnsPage />
+        : base === 'settings' ? <SettingsPage theme={theme} setTheme={setTheme} go={go} />
+        : base === 'buckets' ? (param ? <BucketDetail key={param} name={decodeURIComponent(param)} go={go} /> : <BucketList go={go} />)
+        : base === 'volumes' ? <VolumeList go={go} />
+        : base === 'logs' ? <LogsPage />
+        : base === 'metrics' ? <MetricsPage />
+        : base === 'alarms' ? <AlarmsPage go={go} />
+        : base === 'parameters' ? <ParametersPage />
+        : base === 'secrets' ? <SecretsPage />
+        : base === 'kms' ? <KmsPage />
+        : base === 'queues' ? <QueuesPage />
+        : base === 'topics' ? <TopicsPage />
+        : base === 'appconfig' ? <AppConfigPage />
+        : base === 'templates' ? (param ? <StackDetail key={param} name={decodeURIComponent(param)} go={go} /> : <StackList go={go} />)
         : <Placeholder view={base} go={go} />}
     </Shell>
   );
