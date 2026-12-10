@@ -236,6 +236,8 @@ const MIGRATIONS: string[] = [
      type TEXT NOT NULL, status TEXT NOT NULL, reason TEXT NOT NULL DEFAULT ''
    );`,
 ];
+/** How many migrations this version has (CI labels images with it; the updater compares it with the live DB). */
+export const MIGRATION_COUNT = MIGRATIONS.length;
 
 export type Db = DatabaseSync;
 

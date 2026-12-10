@@ -9,6 +9,7 @@ COPY apps/hc-api/package.json apps/hc-api/
 COPY apps/hc-agent/package.json apps/hc-agent/
 COPY apps/hc-netd/package.json apps/hc-netd/
 COPY apps/hc-cli/package.json apps/hc-cli/
+COPY apps/hc-updater/package.json apps/hc-updater/
 COPY apps/console/package.json apps/console/
 RUN npm ci --workspace @homecloud/console --include-workspace-root --no-audit --no-fund
 COPY tsconfig.base.json ./
@@ -17,6 +18,10 @@ COPY apps/console ./apps/console
 RUN npm run build -w @homecloud/console
 
 FROM nginxinc/nginx-unprivileged:1.29-alpine
+# Phase 8.2: which commit this image is, and how many DB migrations it has (set by CI; the updater reads them)
+ARG HC_REVISION=dev
+ARG HC_MIGRATIONS=0
+LABEL org.opencontainers.image.revision=$HC_REVISION hc.migrations=$HC_MIGRATIONS org.opencontainers.image.source=https://github.com/Raj-Kolekar/homecloud
 COPY apps/console/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /app/apps/console/dist /usr/share/nginx/html
 EXPOSE 8080
