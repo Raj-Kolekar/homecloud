@@ -56,6 +56,9 @@ Each phase must end **demoable** (MVP first, grow later).
   throwaway stack, laptop + phone sizes, request-storm and overflow checks); CI runs it, allowed to fail. Don't add specs,
   run `npm run e2e` or take Playwright screenshots unless asked; unit tests + typecheck are still expected
 - Layouts: standard and aligned. Settings-style pages = one column of sections (title/description left, controls right)
+- Big boxes, charts and tiles use `Panel` (`components/panel.tsx`): collapse, maximize, and a corner grip to resize like AWS
+  Console Home widgets (width snaps to the grid's columns, height free, saved per box id; double-click = default).
+  Give each page's boxes a common id prefix and a `ResetLayout` button. Charts must use the `height` Panel passes in
 - hc-api logs any request slower than 300 ms as `slow request` with its route; check `docker logs hc-api | grep slow`
 
 ## Rules

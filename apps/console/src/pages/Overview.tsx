@@ -8,7 +8,7 @@ import { usePoll } from '../poll.ts';
 import { useLive } from '../data.tsx';
 import { ago, gb } from '../format.ts';
 import { AreaChart } from '../components/charts.tsx';
-import { Panel } from '../components/panel.tsx';
+import { Panel, ResetLayout } from '../components/panel.tsx';
 import { Bar, Button, Card, IconTile, IdChip, Learn, PageHeader, RegionBadge, Segmented, Skeleton, StatusPill } from '../components/ui.tsx';
 import type { Region } from '../shell/Shell.tsx';
 import { HealthStrip } from './HealthStrip.tsx';
@@ -67,6 +67,7 @@ export function Overview({ go, region }: { go: (k: string) => void; region: Regi
         title="Overview"
         sub="What's running on home-1 and in ap-south-1 right now."
         actions={<>
+          <ResetLayout prefix="overview:" />
           <Button onClick={() => go('hardware')}><Cpu size={14} />Hardware</Button>
           <Button variant="primary" onClick={() => { sessionStorage.setItem('hc-launch-image', 'nginx:1.27-alpine'); go('instances'); }}><Plus size={14} />Launch instance</Button>
         </>}
@@ -139,15 +140,15 @@ export function Overview({ go, region }: { go: (k: string) => void; region: Regi
             <Segmented mono value={range} onChange={setRange} options={[{ value: '15m', label: '15m' }, { value: '1h', label: '1h' }, { value: '24h', label: '24h' }]} />
           </div>
           <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))' }}>
-            <Panel id="overview:cpu" title="CPU" actions={<span><span className="font-mono text-[18px] font-semibold">{snapshot ? `${Math.round(snapshot.cpu.total)}%` : '—'}</span> <span className="text-faint text-[12px]">{snapshot ? `${snapshot.cpu.cores} threads` : ''}</span></span>}>
+            <Panel id="overview:cpu" height={96} title="CPU" actions={<span><span className="font-mono text-[18px] font-semibold">{snapshot ? `${Math.round(snapshot.cpu.total)}%` : '—'}</span> <span className="text-faint text-[12px]">{snapshot ? `${snapshot.cpu.cores} threads` : ''}</span></span>}>
               {({ maximized, height }) => (<>
-                {points ? <AreaChart data={points.map((p) => p.cpu)} max={100} color="var(--accent)" height={maximized ? height : 96} hover={hover} onHover={setHover} label={(i) => label(i, 'cpu')} /> : <Skeleton className="h-24" />}
+                {points ? <AreaChart data={points.map((p) => p.cpu)} max={100} color="var(--accent)" height={height} hover={hover} onHover={setHover} label={(i) => label(i, 'cpu')} /> : <Skeleton className="h-24" />}
                 <Axis range={range} />
               </>)}
             </Panel>
-            <Panel id="overview:ram" title="Windows RAM" actions={<span><span className="font-mono text-[18px] font-semibold">{snapshot ? gb(snapshot.memory.usedBytes) : '—'}</span> <span className="text-faint text-[12px]">{snapshot ? `of ${gb(snapshot.memory.totalBytes)} GB` : ''}</span></span>}>
+            <Panel id="overview:ram" height={96} title="Windows RAM" actions={<span><span className="font-mono text-[18px] font-semibold">{snapshot ? gb(snapshot.memory.usedBytes) : '—'}</span> <span className="text-faint text-[12px]">{snapshot ? `of ${gb(snapshot.memory.totalBytes)} GB` : ''}</span></span>}>
               {({ maximized, height }) => (<>
-                {points ? <AreaChart data={points.map((p) => p.ramUsed)} max={snapshot?.memory.totalBytes ?? 1} color="var(--purple)" height={maximized ? height : 96} hover={hover} onHover={setHover} label={(i) => label(i, 'ram')} /> : <Skeleton className="h-24" />}
+                {points ? <AreaChart data={points.map((p) => p.ramUsed)} max={snapshot?.memory.totalBytes ?? 1} color="var(--purple)" height={height} hover={hover} onHover={setHover} label={(i) => label(i, 'ram')} /> : <Skeleton className="h-24" />}
                 <Axis range={range} />
               </>)}
             </Panel>

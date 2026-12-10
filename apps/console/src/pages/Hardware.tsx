@@ -1,6 +1,6 @@
 // Hardware (design screen B), adapted for Windows 11 + WSL2 (docs/v2/02-phase-plans.md > Design changes).
-import { useEffect, useState } from 'react';
-import { Maximized, PanelButtons } from '../components/panel.tsx';
+import { useEffect, useRef, useState } from 'react';
+import { Maximized, PanelButtons, ResetLayout, ResizeHandle, usePanelSize } from '../components/panel.tsx';
 import { AlertTriangle, BatteryCharging, BatteryFull, BatteryWarning, CheckCircle2, Cpu, HardDrive, RefreshCw, Zap } from 'lucide-react';
 import { PLATFORM_SERVICES, type CleanupPreview, type Limits, type PowerProfile } from '@homecloud/shared';
 import { api } from '../api.ts';
@@ -126,7 +126,7 @@ export function Hardware() {
         title="Hardware"
         chip={<span className="font-mono text-[12px] font-normal bg-surface3 rounded px-1.5 py-0.5">{hostname}</span>}
         sub={`${s.host.os} + WSL2 · ${s.cpu.model.replace(/ with .*$/, '')} · ${gb(s.memory.totalBytes)} GB · up ${uptime(s.host.uptimeSec)}`}
-        actions={<span className="flex items-center gap-2 text-[12px] text-muted bg-surface border border-line rounded-full px-3 h-7 shadow-card"><span className="size-2 rounded-full bg-green hc-pulse" />Live · every 2 s</span>}
+        actions={<><span className="flex items-center gap-2 text-[12px] text-muted bg-surface border border-line rounded-full px-3 h-7 shadow-card"><span className="size-2 rounded-full bg-green hc-pulse" />Live · every 2 s</span><ResetLayout prefix="hardware:" /></>}
       />
 
       <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 340px), 1fr))' }}>
@@ -268,6 +268,13 @@ function Tile({ title, value, right, children, valueTone, warn }: { title: React
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem(`hc-panel:${id}`) === 'collapsed');
   const [max, setMax] = useState(false);
   const toggle = () => setCollapsed((c) => { const n = !c; if (n) localStorage.setItem(`hc-panel:${id}`, 'collapsed'); else localStorage.removeItem(`hc-panel:${id}`); return n; });
+  const size = usePanelSize(id);
+  const bodyRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const on = (e: Event) => { if (id.startsWith((e as CustomEvent<string>).detail)) setCollapsed(false); };
+    window.addEventListener('hc-panels-reset', on);
+    return () => window.removeEventListener('hc-panels-reset', on);
+  }, [id]);
   const body = (big: boolean) => (
     <>
       <div className={`font-mono font-semibold tracking-[-0.02em] ${big ? 'text-[40px]' : 'text-[22px]'}`} style={valueTone ? { color: `var(--${valueTone})` } : undefined}>{value}</div>
@@ -275,7 +282,7 @@ function Tile({ title, value, right, children, valueTone, warn }: { title: React
     </>
   );
   return (
-    <div className={`bg-surface border rounded-xl shadow-card px-4 py-3.5 flex flex-col gap-2.5 ${warn ? 'border-amber' : 'border-line'} ${collapsed ? 'self-start' : ''}`}>
+    <div ref={(el) => { size.ref.current = el; }} style={size.style} className={`relative bg-surface border rounded-xl shadow-card px-4 py-3.5 flex flex-col gap-2.5 ${warn ? 'border-amber' : 'border-line'} ${collapsed ? 'self-start' : ''}`}>
       <div className="flex items-center justify-between gap-2">
         <span className="text-[12.5px] font-medium text-muted">{title}</span>
         <span className="flex items-center gap-1 ml-auto">
@@ -284,7 +291,8 @@ function Tile({ title, value, right, children, valueTone, warn }: { title: React
           <PanelButtons collapsed={collapsed} onToggle={toggle} onMaximize={() => setMax(true)} title={typeof title === 'string' ? title : 'tile'} />
         </span>
       </div>
-      {!collapsed && body(false)}
+      {!collapsed && <div ref={bodyRef} className={`flex flex-col gap-2.5 min-h-0 pb-3 ${size.size.h ? 'flex-none overflow-auto' : 'flex-1'}`} style={size.size.h ? { height: size.size.h } : undefined}>{body(false)}</div>}
+      {!collapsed && <ResizeHandle title={typeof title === 'string' ? title : 'tile'} panel={size} bodyRef={bodyRef} defaultH={140} />}
       {max && <Maximized title={title} onClose={() => setMax(false)}>{() => <div className="max-w-[1100px] mx-auto grid gap-4">{body(true)}</div>}</Maximized>}
     </div>
   );

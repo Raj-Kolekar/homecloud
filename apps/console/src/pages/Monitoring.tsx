@@ -11,7 +11,7 @@ import { api } from '../api.ts';
 import { Button, Card, IconTile, PageHeader, Segmented, Skeleton, StatusPill } from '../components/ui.tsx';
 import { Field, FormFooter, SlideOver, fieldCls, firstProblem, inputCls } from '../components/forms.tsx';
 import { LineChart } from '../components/charts.tsx';
-import { Panel } from '../components/panel.tsx';
+import { Panel, ResetLayout } from '../components/panel.tsx';
 import { useApp } from '../components/overlays.tsx';
 import { usePoll } from '../poll.ts';
 import { useWidth } from '../shell/Shell.tsx';
@@ -73,7 +73,7 @@ export function LogsPage() {
   const maxBar = Math.max(1, ...(data?.histogram ?? []).map((h) => h.count));
   return (
     <>
-      <PageHeader title="Logs" sub="Everything your instances, service copies and HomeCloud itself print. Kept 7 days. AWS: CloudWatch Logs" />
+      <PageHeader title="Logs" sub="Everything your instances, service copies and HomeCloud itself print. Kept 7 days. AWS: CloudWatch Logs" actions={<ResetLayout prefix="logs:" />} />
       <StatusLine s={status} />
       <Card>
         <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); setApplied(q); refresh(); }}>
@@ -96,15 +96,15 @@ export function LogsPage() {
       {err && <Card className="!py-2.5 text-[12.5px] text-red">{err}</Card>}
       {!data ? <Skeleton className="h-48" /> : (
         <>
-          <Panel id="logs:histogram" title="Lines over time">{({ maximized, height }) => (<>
-            <div className="flex items-end gap-[2px]" style={{ height: maximized ? Math.min(height, 360) : 64 }}>
+          <Panel id="logs:histogram" height={64} title="Lines over time">{({ maximized, height }) => (<>
+            <div className="flex items-end gap-[2px]" style={{ height: maximized ? Math.min(height, 360) : height }}>
               {data.histogram.map((h) => <div key={h.ts} title={`${new Date(h.ts).toLocaleTimeString()}: ${h.count}`} className="flex-1 rounded-t-sm" style={{ height: `${Math.max(2, (h.count / maxBar) * 100)}%`, background: 'var(--accent)', opacity: 0.7 }} />)}
               {data.histogram.length === 0 && <div className="text-[12px] text-faint">No lines in this time range.</div>}
             </div>
             <div className="text-[11.5px] text-faint mt-1.5">{data.lines.length}{data.truncated ? '+' : ''} lines · query <span className="font-mono">{data.query}</span>{live && ' · live: refreshes every 3 s'}</div>
           </>)}</Panel>
-          <Panel id="logs:lines" title="Log lines" bodyClassName="!px-0 !pb-0">{({ maximized, height }) => (
-            <div className="overflow-auto font-mono text-[11.5px] border-t border-line" style={{ maxHeight: maximized ? height : 560 }}>
+          <Panel id="logs:lines" height={560} title="Log lines" bodyClassName="!px-0 !pb-0">{({ maximized, height }) => (
+            <div className="overflow-auto font-mono text-[11.5px] border-t border-line" style={{ maxHeight: height }}>
               {data.lines.map((l, i) => (
                 <div key={i} className={`px-3 py-1 border-b border-line flex gap-3 ${narrow ? 'flex-col gap-0.5' : ''}`}>
                   <span className="text-faint shrink-0">{new Date(l.ts).toLocaleTimeString()}</span>
@@ -148,7 +148,7 @@ export function MetricsPage() {
   return (
     <>
       <PageHeader title="Metrics & dashboards" sub="Numbers over time for the laptop, every container and service. Kept 30 days. AWS: CloudWatch Metrics"
-        actions={<Segmented value={range} onChange={setRange} options={(['15m', '1h', '6h', '24h', '7d'] as Range[]).map((r) => ({ value: r, label: r }))} />} />
+        actions={<><ResetLayout prefix="chart:" /><Segmented value={range} onChange={setRange} options={(['15m', '1h', '6h', '24h', '7d'] as Range[]).map((r) => ({ value: r, label: r }))} /></>} />
       <Segmented value={tab} onChange={setTab} options={[{ value: 'dash', label: 'Dashboard' }, { value: 'explore', label: 'Explorer' }]} />
       {tab === 'dash' ? (
         <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 460px), 1fr))' }}>
