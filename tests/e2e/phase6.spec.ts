@@ -193,7 +193,8 @@ test('stacks: sample template → preview → create → delete', async ({ page 
   const tpl = dlg.getByLabel('Template (YAML)');
   await tpl.fill((await tpl.inputValue()).replaceAll('10.60.', `10.${b}.`));
   await expect(dlg.getByRole('button', { name: 'Create stack' })).toBeDisabled();
-  await expect(dlg.getByText('Press “Check and preview”')).toBeVisible();
+  // The problem line next to the button (the Summary card also mentions the step, so match the status line).
+  await expect(dlg.getByRole('status').filter({ hasText: 'Press “Check and preview”' })).toBeVisible();
   await dlg.getByRole('button', { name: 'Check and preview' }).click();
   await expect(dlg.getByText('Change set: 4 changes')).toBeVisible();
   await dlg.getByRole('button', { name: 'Create stack' }).click();

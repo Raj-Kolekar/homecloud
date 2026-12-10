@@ -1,7 +1,9 @@
 // Every page: renders, no JavaScript errors, nothing sticks out of the screen, and no request loops.
 import { test, expect, open, overflow } from './helpers.ts';
 
-const PAGES = ['overview', 'hardware', 'vpcs', 'subnets', 'sgs', 'instances', 'services', 'images', 'dns', 'settings', 'audit'];
+const PAGES = ['overview', 'hardware', 'vpcs', 'subnets', 'sgs', 'instances', 'services', 'images', 'dns', 'settings', 'audit',
+  // Phase 5-8 pages (added 2026-12-10)
+  'volumes', 'logs', 'metrics', 'metrics/custom', 'metrics/explore', 'alarms', 'stacks', 'aws', 'backups', 'updates'];
 
 for (const view of PAGES) {
   test(`${view}: renders cleanly`, async ({ page, api }) => {
