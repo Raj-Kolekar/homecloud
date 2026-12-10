@@ -15,8 +15,9 @@ import { fakeAwsCloud } from './fake-aws.ts';
 
 const TEMPLATES = fileURLToPath(new URL('../../../aws/cfn', import.meta.url));
 
-async function stack(o: { expected?: string | null; account?: string; withAws?: boolean; clock?: () => Date } = {}) {
+async function stack(o: { expected?: string | null; account?: string; withAws?: boolean; clock?: () => Date; noPolicy?: boolean } = {}) {
   const cloud = fakeAwsCloud({ account: o.account ?? '123456789012', opMs: 30 });
+  if (o.noPolicy) cloud.api.stacks = async () => { throw new Error('User: arn:aws:iam::123456789012:user/homecloud is not authorized to perform: cloudformation:ListStacks because no identity-based policy allows it'); };
   const config: Config = {
     port: 0, host: '127.0.0.1', dataDir: ':memory:', agentToken: 'e'.repeat(40), dockerUrl: 'http://x', consoleHealthUrl: null,
     sessionIdleMin: 30, cookieSecure: false, defaultWorkloadRamGiB: 2.5, reservedCidrs: [], lbDir: null, lbApiUrl: null, lbContainer: null, garage: null,
@@ -161,4 +162,13 @@ test('costs: read once, then refresh at most once an hour; daily tick does not r
   await app.awsSide.tick();
   assert.equal(cloud.calls.costs, 1, 'fresh enough: no second read');
   assert.equal((await get('/v1/aws/summary')).json().monthToDate, c.monthToDate);
+});
+
+test('aws status: a key without the hc-guardrails policy is not "connected"; it says what is missing', async () => {
+  const { app, get } = await stack({ noPolicy: true });
+  const st = (await get('/v1/aws/status?refresh=1')).json();
+  assert.equal(st.state, 'error');
+  assert.match(st.message, /no HomeCloud permissions/);
+  assert.match(st.message, /hc-guardrails/);
+  await app.close();
 });

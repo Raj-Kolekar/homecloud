@@ -93,6 +93,20 @@ export function registerAwsRoutes(app: FastifyInstance, d: AwsDeps): { start: ()
     } catch (e) {
       s = { ...base, state: 'error', message: `AWS refused the key: ${(e as Error).message.slice(0, 160)}` };
     }
+    // The key works; can it do HomeCloud's job? A user made by hand (not by hc-guardrails) has no policy, and every
+    // page would just fail with 403. Say so here, once, instead of "connected".
+    if (s.state === 'ok') {
+      const who = s.arn?.split(':').pop() ?? 'this key';
+      try {
+        const all = await d.api.stacks();
+        if (!all.some((x) => x.name === 'hc-guardrails' && isUp(x.status))) s = { ...s, message: `${s.message} hc-guardrails isn't deployed in ${d.region} (stacks and budgets need it).` };
+      } catch (e) {
+        const m = (e as Error).message;
+        s = /not authorized|AccessDenied/i.test(m)
+          ? { ...s, state: 'error', message: `Signed in as ${who}, but it has no HomeCloud permissions: AWS refused cloudformation:ListStacks. The homecloud-control-plane policy from hc-guardrails is not attached to this user. Deploy hc-guardrails in ${d.region} (if you created the homecloud user by hand, delete it first so the stack can create it), then make a new access key.` }
+          : { ...s, message: `${s.message} Couldn't list stacks: ${m.slice(0, 120)}` };
+      }
+    }
     checked = { at: Date.now(), status: s };
     return s;
   };
