@@ -1,6 +1,6 @@
 import {
   Home, Cpu, Share2, LayoutGrid, Shield, Globe, Server, Layers, Box, HardDrive, Database, FileText, Gauge, Bell, List,
-  LayoutTemplate, Cloud, DollarSign, Settings, SlidersHorizontal, KeyRound, Lock, MessageSquare, Webhook, Rocket, Archive, type LucideIcon,
+  LayoutTemplate, Cloud, DollarSign, Settings, SlidersHorizontal, KeyRound, Lock, MessageSquare, Webhook, Rocket, Archive, ArrowDownCircle, type LucideIcon,
 } from 'lucide-react';
 
 export interface NavItem { key: string; label: string; icon: LucideIcon; aws?: string; phase?: number; explainer?: string }
@@ -49,6 +49,7 @@ export const NAV: NavGroup[] = [
     { key: 'costs', label: 'Costs & budgets', icon: DollarSign, aws: 'Cost Explorer · Budgets', explainer: 'What AWS costs right now, this month, and against your budget.' },
   ] },
   { items: [
+    { key: 'updates', label: 'Updates', icon: ArrowDownCircle, explainer: 'Install new HomeCloud versions from GitHub, with a health check and automatic rollback.' },
     { key: 'settings', label: 'Settings', icon: Settings, aws: 'IAM · account settings', explainer: 'Your profile, password, signed-in devices, limits and theme.' },
   ] },
 ];
