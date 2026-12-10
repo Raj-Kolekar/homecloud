@@ -296,7 +296,7 @@ function Tile({ title, value, right, children, valueTone, warn }: { title: React
       {!collapsed && <div ref={bodyRef} className="flex flex-col gap-2.5 pb-3" style={size.size.h ? { height: size.size.h, minHeight: 'min-content' } : undefined}>{body(false)}</div>}
       </div>
       {!collapsed && <ResizeHandle title={typeof title === 'string' ? title : 'tile'} panel={size} bodyRef={bodyRef} defaultH={140} minH={() => contentMinHeight(bodyRef.current)} />}
-      {max && <Maximized title={title} onClose={() => setMax(false)}>{() => <div className="max-w-[1100px] mx-auto grid gap-4">{body(true)}</div>}</Maximized>}
+      {max && <Maximized title={title} onClose={() => setMax(false)}>{() => <div className="flex-1 min-h-0 flex flex-col gap-4">{body(true)}</div>}</Maximized>}
     </div>
   );
 }

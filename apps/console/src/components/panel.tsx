@@ -294,25 +294,33 @@ export function PanelButtons({ collapsed, onToggle, onMaximize, title }: { colla
   );
 }
 
-/** The full-screen view of one panel. */
+/**
+ * The maximized view of one panel: a large centered window (up to 1200 × 820, at most 94 % of the screen) over a dimmed
+ * page, like an expanded widget on AWS Console Home. Esc, the Back button or a click outside closes it.
+ * `children` gets the height left for a chart; the area is a flex column, so a body with `flex-1` fills it.
+ */
 export function Maximized({ title, onClose, children }: { title: ReactNode; onClose: () => void; children: (height: number) => ReactNode }) {
-  const [h, setH] = useState(() => window.innerHeight);
+  const box = () => ({ h: Math.min(820, Math.round(window.innerHeight * 0.9)) });
+  const [{ h }, setBox] = useState(box);
   useEffect(() => {
     const k = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
-    const r = () => setH(window.innerHeight);
+    const r = () => setBox(box());
     window.addEventListener('keydown', k);
     window.addEventListener('resize', r);
     return () => { window.removeEventListener('keydown', k); window.removeEventListener('resize', r); };
   }, [onClose]);
   return createPortal(
-    <div className="fixed inset-0 z-50 bg-bg flex flex-col" role="dialog" aria-modal="true">
-      <div className="h-14 shrink-0 px-5 flex items-center gap-3 border-b border-line bg-surface">
-        <div className="font-semibold flex-1 min-w-0 truncate">{title}</div>
-        <button type="button" className="h-8 px-3 rounded-lg border border-line text-[12.5px] inline-flex items-center gap-1.5 hover:bg-surface2" onClick={onClose}>
-          <Minimize2 size={14} />Back <span className="text-faint">(Esc)</span>
-        </button>
+    <div className="hc-in fixed inset-0 z-50 grid place-items-center p-[3vw] bg-[rgba(8,12,20,.55)]" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div role="dialog" aria-modal="true" aria-label={typeof title === 'string' ? title : 'Maximized box'}
+        className="w-[min(1200px,94vw)] bg-surface border border-line rounded-xl shadow-[var(--shadow)] flex flex-col overflow-hidden" style={{ height: h }}>
+        <div className="h-14 shrink-0 px-5 flex items-center gap-3 border-b border-line">
+          <div className="font-semibold flex-1 min-w-0 truncate">{title}</div>
+          <button type="button" className="h-8 px-3 rounded-lg border border-line text-[12.5px] inline-flex items-center gap-1.5 hover:bg-surface2" onClick={onClose}>
+            <Minimize2 size={14} />Back <span className="text-faint">(Esc)</span>
+          </button>
+        </div>
+        <div className="flex-1 min-h-0 overflow-auto p-5 flex flex-col">{children(Math.max(200, h - 56 - 40 - 64))}</div>
       </div>
-      <div className="flex-1 min-h-0 overflow-auto p-5">{children(Math.max(240, h - 56 - 40 - 70))}</div>
     </div>,
     document.body,
   );
