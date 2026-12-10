@@ -93,7 +93,7 @@ export interface SessionInfo { username: string; totpEnrolled: boolean; expiresA
 export interface CleanupPreview { items: { label: string; bytes: number }[]; totalBytes: number }
 
 // Platform services the Console may restart (container names in stacks/console.yml).
-export const PLATFORM_SERVICES = ['hc-api', 'hc-console', 'hc-docker-proxy', 'hc-netd'] as const;
+export const PLATFORM_SERVICES = ['hc-api', 'hc-console', 'hc-docker-proxy', 'hc-netd', 'hc-lb', 'hc-garage', 'hc-metrics', 'hc-logs', 'hc-vector', 'hc-ntfy', 'hc-kms', 'hc-sqs'] as const;
 export type PlatformService = (typeof PLATFORM_SERVICES)[number];
 
 export const GiB = 1024 ** 3;
@@ -101,6 +101,11 @@ export const GiB = 1024 ** 3;
 // ---------------------------------------------------------------- Phase 2: IPAM (CIDR maths and VPC/subnet rules)
 export * from './ipam.ts';
 export * from './names.ts';
+export * from './compute.ts';
+export * from './storage.ts';
+export * from './monitoring.ts';
+export * from './appsvc.ts';
+export * from './stacks.ts';
 
 // ---------------------------------------------------------------- Phase 2: network resources (API views)
 export const SubnetType = z.enum(['public', 'private', 'data']);
@@ -110,6 +115,8 @@ export type SubnetState = 'pending' | 'available' | 'drifted' | 'deleting' | 'fa
 export interface VpcView {
   id: string; name: string; cidr: string; tags: Record<string, string>; createdAt: number;
   subnets: number; securityGroups: number;
+  /** Phase 6: VPC endpoints on (ssm./secretsmanager./sqs./sns./appconfig.home.internal answer inside it). */
+  endpoints: boolean;
 }
 export interface SubnetView {
   id: string; vpcId: string; name: string; cidr: string; type: SubnetType; state: SubnetState; stateDetail: string | null;

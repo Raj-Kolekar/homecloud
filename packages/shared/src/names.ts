@@ -29,3 +29,20 @@ export function checkName(name: string, taken: readonly string[] = []): NameChec
   if (taken.includes(name)) return { ok: false, error: `"${name}" is already used here.`, fix: null };
   return { ok: true, error: null, fix: null };
 }
+
+// ------------------------------------------------------------------ passwords (Settings → Change password)
+export const PASSWORD_MIN = 12;
+
+/** Plain-word problems with a new password, or ok. Same words in the Console and in hc-api. */
+export function checkPassword(next: string, ctx: { username?: string; current?: string } = {}): { ok: boolean; error: string | null } {
+  if (!next) return { ok: false, error: 'Enter a new password.' };
+  if (next.length < PASSWORD_MIN) return { ok: false, error: `Use at least ${PASSWORD_MIN} characters (now ${next.length}). A short sentence works well.` };
+  if (next.length > 256) return { ok: false, error: 'Keep it under 256 characters.' };
+  if (ctx.current && next === ctx.current) return { ok: false, error: 'Pick a password different from your current one.' };
+  if (ctx.username && next.toLowerCase().includes(ctx.username.toLowerCase())) return { ok: false, error: 'Don\'t put your username in your password.' };
+  if (/^(.)\1+$/.test(next)) return { ok: false, error: 'One character repeated is too easy to guess.' };
+  return { ok: true, error: null };
+}
+
+export interface AccountSession { id: string; current: boolean; createdAt: number; lastSeen: number }
+export interface AccountView { username: string; totpEnrolled: boolean; createdAt: number; idleMinutes: number; sessions: AccountSession[] }
