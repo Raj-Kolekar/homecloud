@@ -4,6 +4,20 @@ export interface ContainerSummary { id: string; name: string; image: string; sta
 export interface DiskUsage { images: number; containers: number; buildCache: number; volumes: number }
 export const GATEWAY_MODE = 'nat-unprotected';
 
+export interface Workload {
+  id: string; name: string; image: string; state: string; status: string; exitCode: number | null;
+  labels: Record<string, string>; createdAt: number; ip: string | null;
+}
+export interface WorkloadSpec {
+  name: string; hostname: string; image: string; cmd: string[] | null; network: string; aliases: string[];
+  labels: Record<string, string>; cpus: number; memBytes: number;
+  /** Docker named volumes to mount (Phase 4). */
+  mounts?: { volume: string; target: string }[];
+  /** Phase 6: KEY=value environment, and the NVIDIA GPU for g.* sizes. */
+  env?: string[];
+  gpu?: boolean;
+}
+
 export interface DockerNetwork { id: string; name: string; labels: Record<string, string>; subnet: string | null; gateway: string | null; internal: boolean; bridge: string | null; gatewayMode: string | null }
 
 export class DockerError extends Error {
@@ -110,6 +124,149 @@ export class Docker {
     const raw = await fetch(`${this.base}/containers/${id}/logs?stdout=1&stderr=1`, { signal: AbortSignal.timeout(10_000) });
     const buf = Buffer.from(await raw.arrayBuffer());
     return { exitCode: w.StatusCode, logs: demux(buf) };
+  }
+
+  // ------------------------------------------------------------ workloads (Phase 3)
+  /** Containers HomeCloud runs for you (instances and service copies), with state, IP and labels. */
+  async workloads(): Promise<Workload[]> {
+    const f = encodeURIComponent(JSON.stringify({ label: ['hc.kind'] }));
+    const list = await this.req<{
+      Id: string; Names: string[]; Image: string; State: string; Status: string; Created: number; Labels: Record<string, string>;
+      NetworkSettings?: { Networks?: Record<string, { IPAddress?: string }> };
+    }[]>('GET', `/containers/json?all=1&filters=${f}`);
+    return list
+      .filter((c) => c.Labels['hc.kind'] === 'instance' || c.Labels['hc.kind'] === 'task')
+      .map((c) => {
+        const exit = /Exited \((\d+)\)/.exec(c.Status);
+        return {
+          id: c.Id, name: (c.Names[0] ?? '').replace(/^\//, ''), image: c.Image, state: c.State, status: c.Status,
+          exitCode: exit ? Number(exit[1]) : null, labels: c.Labels, createdAt: c.Created * 1000,
+          ip: Object.values(c.NetworkSettings?.Networks ?? {}).map((n) => n.IPAddress).find((x) => !!x) ?? null,
+        };
+      });
+  }
+
+  /** Image references present on the host (repo:tag), to start pulls in the background. */
+  async imageTags(): Promise<Set<string>> {
+    const list = await this.req<{ RepoTags: string[] | null }[]>('GET', '/images/json');
+    return new Set(list.flatMap((i) => i.RepoTags ?? []));
+  }
+
+  async pullImage(ref: string): Promise<void> {
+    const i = ref.lastIndexOf(':');
+    const repo = i > 0 ? ref.slice(0, i) : ref;
+    const tag = i > 0 ? ref.slice(i + 1) : 'latest';
+    await this.req('POST', `/images/create?fromImage=${encodeURIComponent(repo)}&tag=${encodeURIComponent(tag)}`, 300_000);
+  }
+
+  /** Create + start one workload container. Limits and hardening are applied here, in one place. */
+  async runWorkload(spec: WorkloadSpec): Promise<string> {
+    const c = await this.req<{ Id: string }>('POST', `/containers/create?name=${encodeURIComponent(spec.name)}`, 30_000, {
+      Image: spec.image,
+      ...(spec.cmd ? { Cmd: spec.cmd } : {}),
+      ...(spec.env?.length ? { Env: spec.env } : {}),
+      Hostname: spec.hostname,
+      Labels: spec.labels,
+      HostConfig: {
+        NetworkMode: spec.network,
+        NanoCpus: Math.round(spec.cpus * 1e9),
+        Memory: spec.memBytes,
+        MemorySwap: spec.memBytes, // no swap: the size is the size
+        PidsLimit: 256,
+        Init: true, // a real PID 1, so `sleep infinity` stops at once
+        CapDrop: ['NET_RAW'], // no raw sockets / ARP tricks on the subnet bridge
+        SecurityOpt: ['no-new-privileges'],
+        LogConfig: { Type: 'json-file', Config: { 'max-size': '5m', 'max-file': '2' } },
+        ...(spec.mounts?.length ? { Mounts: spec.mounts.map((m) => ({ Type: 'volume', Source: m.volume, Target: m.target })) } : {}),
+        ...(spec.gpu ? { DeviceRequests: [{ Driver: 'nvidia', Count: -1, Capabilities: [['gpu']] }] } : {}),
+      },
+      NetworkingConfig: { EndpointsConfig: { [spec.network]: { Aliases: spec.aliases } } },
+    });
+    await this.req('POST', `/containers/${c.Id}/start`, 30_000);
+    return c.Id;
+  }
+
+  /** True when Docker has the NVIDIA runtime (NVIDIA Container Toolkit, ansible --tags gpu). */
+  async gpuRuntime(): Promise<boolean> {
+    try { const i = await this.req<{ Runtimes?: Record<string, unknown> }>('GET', '/info'); return !!i.Runtimes && 'nvidia' in i.Runtimes; } catch { return false; }
+  }
+
+  // ------------------------------------------------------------ stats (Phase 5)
+  /** One reading of a container's CPU time and memory (one-shot: no waiting for a second sample). */
+  async stats(id: string): Promise<{ cpuNs: number; readAt: number; memBytes: number; memLimit: number } | null> {
+    try {
+      const s = await this.req<{
+        read: string; cpu_stats: { cpu_usage: { total_usage: number } };
+        memory_stats: { usage?: number; limit?: number; stats?: Record<string, number> };
+      }>('GET', `/containers/${encodeURIComponent(id)}/stats?stream=false&one-shot=true`, 10_000);
+      const inactive = s.memory_stats.stats?.inactive_file ?? s.memory_stats.stats?.total_inactive_file ?? 0;
+      return { cpuNs: s.cpu_stats.cpu_usage.total_usage, readAt: Date.parse(s.read), memBytes: Math.max(0, (s.memory_stats.usage ?? 0) - inactive), memLimit: s.memory_stats.limit ?? 0 };
+    } catch { return null; }
+  }
+
+  /** Running containers with their labels (platform + workloads), for the stats collector. */
+  async running(): Promise<{ id: string; name: string; labels: Record<string, string> }[]> {
+    const list = await this.req<{ Id: string; Names: string[]; Labels: Record<string, string> }[]>('GET', '/containers/json');
+    return list.map((c) => ({ id: c.Id, name: (c.Names[0] ?? '').replace(/^\//, ''), labels: c.Labels ?? {} }));
+  }
+
+  // ------------------------------------------------------------ volumes (Phase 4)
+  async createVolume(name: string, labels: Record<string, string>): Promise<void> {
+    await this.req('POST', '/volumes/create', 20_000, { Name: name, Labels: labels });
+  }
+
+  async removeVolume(name: string): Promise<void> {
+    await this.req('DELETE', `/volumes/${encodeURIComponent(name)}`, 30_000);
+  }
+
+  /** Bytes used per volume name. /system/df computes sizes, so call it rarely (every 60 s). */
+  async volumeUsage(): Promise<Map<string, number>> {
+    const df = await this.req<{ Volumes: { Name: string; UsageData?: { Size: number } }[] | null }>('GET', '/system/df?type=volume', 60_000);
+    return new Map((df.Volumes ?? []).map((v) => [v.Name, Math.max(0, v.UsageData?.Size ?? 0)]));
+  }
+
+  async startContainer(id: string): Promise<void> {
+    await this.req('POST', `/containers/${encodeURIComponent(id)}/start`, 30_000);
+  }
+
+  async stopContainer(id: string, seconds = 10): Promise<void> {
+    await this.req('POST', `/containers/${encodeURIComponent(id)}/stop?t=${seconds}`, (seconds + 20) * 1000);
+  }
+
+  async logs(id: string, tail = 200): Promise<string> {
+    const raw = await fetch(`${this.base}/containers/${encodeURIComponent(id)}/logs?stdout=1&stderr=1&tail=${tail}`, { signal: AbortSignal.timeout(10_000) });
+    if (!raw.ok) throw new DockerError(raw.status, `docker logs: HTTP ${raw.status}`);
+    return demux(Buffer.from(await raw.arrayBuffer()));
+  }
+
+  /** Names of the networks a container is attached to (null if the container doesn't exist). */
+  async containerNetworks(name: string): Promise<string[] | null> {
+    try {
+      const info = await this.req<{ NetworkSettings: { Networks: Record<string, unknown> } }>('GET', `/containers/${encodeURIComponent(name)}/json`);
+      return Object.keys(info.NetworkSettings.Networks ?? {});
+    } catch (e) {
+      if (e instanceof DockerError && e.status === 404) return null;
+      throw e;
+    }
+  }
+
+  /** Networks a container is on, with the DNS aliases it has on each (Phase 6 VPC endpoints). */
+  async networkAliases(name: string): Promise<Record<string, string[]> | null> {
+    try {
+      const info = await this.req<{ NetworkSettings: { Networks: Record<string, { Aliases?: string[] | null }> } }>('GET', `/containers/${encodeURIComponent(name)}/json`);
+      return Object.fromEntries(Object.entries(info.NetworkSettings.Networks ?? {}).map(([n, v]) => [n, v.Aliases ?? []]));
+    } catch (e) {
+      if (e instanceof DockerError && e.status === 404) return null;
+      throw e;
+    }
+  }
+
+  async connectNetwork(network: string, container: string, aliases?: string[]): Promise<void> {
+    await this.req('POST', `/networks/${encodeURIComponent(network)}/connect`, 20_000, { Container: container, ...(aliases?.length ? { EndpointConfig: { Aliases: aliases } } : {}) });
+  }
+
+  async disconnectNetwork(network: string, container: string): Promise<void> {
+    await this.req('POST', `/networks/${encodeURIComponent(network)}/disconnect`, 20_000, { Container: container, Force: true });
   }
 
   async removeContainer(id: string): Promise<void> {
