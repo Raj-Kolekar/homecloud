@@ -1,6 +1,6 @@
 import {
   Home, Cpu, Share2, LayoutGrid, Shield, Globe, Server, Layers, Box, HardDrive, Database, FileText, Gauge, Bell, List,
-  LayoutTemplate, Cloud, DollarSign, Settings, SlidersHorizontal, KeyRound, Lock, MessageSquare, Webhook, Rocket, type LucideIcon,
+  LayoutTemplate, Cloud, DollarSign, Settings, SlidersHorizontal, KeyRound, Lock, MessageSquare, Webhook, Rocket, Archive, type LucideIcon,
 } from 'lucide-react';
 
 export interface NavItem { key: string; label: string; icon: LucideIcon; aws?: string; phase?: number; explainer?: string }
@@ -25,6 +25,7 @@ export const NAV: NavGroup[] = [
   ] },
   { label: 'Storage', items: [
     { key: 'buckets', label: 'Buckets', icon: Database, aws: 'S3', explainer: 'S3-compatible object storage on the laptop SSD.' },
+    { key: 'backups', label: 'Backups', icon: Archive, aws: 'AWS Backup', explainer: 'Nightly encrypted copies of HomeCloud to your hc-backup bucket in AWS, with restore drills.' },
   ] },
   { label: 'Observe', items: [
     { key: 'logs', label: 'Logs', icon: FileText, aws: 'CloudWatch Logs', explainer: 'Search and live-tail what every service prints.' },
