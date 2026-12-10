@@ -30,6 +30,7 @@ import { registerStorageRoutes } from './storage/routes.ts';
 import { StatsCollector, renderMetrics } from './monitoring/metrics.ts';
 import { Ntfy, Vl, Vm } from './monitoring/clients.ts';
 import { registerMonitoringRoutes } from './monitoring/routes.ts';
+import { registerDashboardRoutes } from './monitoring/dashboards.ts';
 import { Kms } from './appsvc/kms.ts';
 import { Sqs } from './appsvc/sqs.ts';
 import { registerAppSvcRoutes, type AppSvc } from './appsvc/routes.ts';
@@ -619,6 +620,9 @@ export function buildApp({ config, db, store, docker, aws, awsClock }: Deps): Fa
     },
   });
   app.decorate('backups', backups);
+
+  // ------------------------------------------------------------ custom dashboards (CloudWatch dashboards)
+  registerDashboardRoutes(app, { db, audit });
 
   // ------------------------------------------------------------ Phase 8.2: updates from the Console
   const updates = registerUpdateRoutes(app, {

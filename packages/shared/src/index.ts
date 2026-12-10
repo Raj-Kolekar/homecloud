@@ -104,6 +104,7 @@ export * from './names.ts';
 export * from './compute.ts';
 export * from './storage.ts';
 export * from './monitoring.ts';
+export * from './dashboards.ts';
 export * from './appsvc.ts';
 export * from './stacks.ts';
 export * from './aws.ts';
