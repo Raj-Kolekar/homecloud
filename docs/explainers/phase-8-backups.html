@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>HomeCloud: Backups Explained</title>
+<style>
+  @page { size: A4; margin: 17mm 16mm 16mm 16mm;
+    @top-left  { content: "HomeCloud · Phase 8.1"; font: 700 8.5pt 'Segoe UI', Arial, sans-serif; color: #1f2430; vertical-align: bottom; padding-bottom: 3mm; border-bottom: 0.4pt solid #c9ced8; }
+    @top-right { content: "Backups · built 2026-12-10"; font: 400 8pt 'Segoe UI', Arial, sans-serif; color: #7a8394; vertical-align: bottom; padding-bottom: 3mm; border-bottom: 0.4pt solid #c9ced8; }
+    @bottom-right { content: counter(page); font: 400 8pt 'Segoe UI', Arial, sans-serif; color: #7a8394; vertical-align: top; padding-top: 3mm; border-top: 0.4pt solid #c9ced8; }
+    @bottom-left { content: ""; border-top: 0.4pt solid #c9ced8; }
+  }
+  @page cover { margin: 0; @top-left { content: none; border: 0 } @top-right { content: none; border: 0 } @bottom-right { content: none; border: 0 } @bottom-left { content: none; border: 0 } }
+
+  * { box-sizing: border-box; }
+  html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body { margin: 0; font-family: 'Segoe UI', 'DejaVu Sans Condensed', Arial, sans-serif; font-size: 9.6pt; line-height: 1.42; color: #1f2430; }
+  code, .mono { font-family: Consolas, 'DejaVu Sans Mono', monospace; font-size: 0.95em; }
+
+  .cover { page: cover; height: 297mm; background: #1f2430; color: #fff; position: relative; break-after: page; }
+  .cover .stripe { position: absolute; top: 78mm; left: 0; right: 0; height: 3.2mm; background: #f39c12; }
+  .cover .inner { position: absolute; top: 92mm; left: 17mm; right: 17mm; }
+  .cover h1 { font-size: 30pt; margin: 0 0 3mm; letter-spacing: -0.3pt; }
+  .cover .sub { color: #f39c12; font-weight: 700; font-size: 13.5pt; margin-bottom: 3mm; }
+  .cover .tag { color: #aab2c0; font-size: 10pt; margin-bottom: 14mm; }
+  .cover ol { list-style: none; padding: 0; margin: 0; font-size: 9.6pt; color: #dfe3ea; }
+  .cover li { margin: 0 0 2.4mm; }
+  .cover li b { display: inline-block; width: 9mm; color: #f39c12; font-weight: 600; }
+  .cover .foot { position: absolute; bottom: 13mm; left: 17mm; color: #7d8696; font-style: italic; font-size: 8.4pt; }
+
+  h2 { font-size: 19pt; margin: 0 0 2.5mm; letter-spacing: -0.2pt; }
+  h3 { color: #c87a12; font-size: 12pt; margin: 5mm 0 1.5mm; break-after: avoid; }
+  p { margin: 0 0 2.4mm; }
+  .chapter { break-before: page; }
+  .lead { font-size: 10.2pt; }
+
+  table { width: 100%; border-collapse: collapse; margin: 1.5mm 0 3.5mm; font-size: 8.7pt; break-inside: avoid; }
+  th { background: #2b303b; color: #fff; text-align: left; font-weight: 600; padding: 1.4mm 2mm; }
+  td { padding: 1.3mm 2mm; border-bottom: 0.4pt solid #dde1e8; vertical-align: top; }
+  tr:nth-child(even) td { background: #f4f6f9; }
+  td:first-child { font-weight: 600; }
+
+  figure { margin: 2mm 0 4mm; break-inside: avoid; }
+  figure svg { width: 100%; height: auto; display: block; }
+  figure img { width: 100%; display: block; border: 0.5pt solid #c9ced8; border-radius: 2.5mm; }
+  figcaption { color: #7a8394; font-style: italic; font-size: 8.4pt; margin-top: 1.2mm; }
+
+  .box { border-left: 2.2mm solid #f39c12; background: #fff7ea; padding: 2.4mm 3.2mm; margin: 2mm 0 3.5mm; break-inside: avoid; }
+  .box.green { border-color: #3f9142; background: #eef8ee; }
+  .box.blue  { border-color: #3b6fd6; background: #eef3fc; }
+  .box b:first-child { margin-right: 1mm; }
+  .cols { display: flex; gap: 5mm; }
+  .cols > div { flex: 1; }
+  .ok { color: #2f7d32; font-weight: 700; }
+  .no { color: #c0392b; font-weight: 700; }
+  ol.steps { margin: 1mm 0 3mm; padding-left: 5mm; }
+  ol.steps li { margin-bottom: 1.4mm; }
+</style>
+</head>
+<body>
+<section class="cover">
+  <div class="stripe"></div>
+  <div class="inner">
+    <h1>HomeCloud: Backups Explained</h1>
+    <div class="sub">Phase 8.1: every night, encrypted, off-site, and proven restorable</div>
+    <div class="tag">AES-256-GCM · scrypt passphrase · S3 (hc-backup) · incremental buckets · restore drill · plain words, lots of pictures</div>
+    <ol>
+      <li><b>1</b>The big idea in one picture</li>
+      <li><b>2</b>What gets backed up, and why the KMS keys matter</li>
+      <li><b>3</b>How the encryption works</li>
+      <li><b>4</b>Every night: the schedule and what can go wrong</li>
+      <li><b>5</b>Restore drill: proof without risk</li>
+      <li><b>6</b>A real restore (even on a new laptop)</li>
+      <li><b>7</b>Your steps, how we proved it, what's next</li>
+    </ol>
+  </div>
+  <div class="foot">Phase 8.1 built and tested · ADR-0008 · checked in the Console on the test stack · your setup pending</div>
+</section>
+
+<section>
+  <h2>How to read this</h2>
+  <p class="lead">Your laptop runs everything. If its SSD dies or it gets stolen, HomeCloud's data goes with it. Backups copy what
+  matters to your <b>hc-backup</b> bucket in AWS (Phase 7) <b>every night</b>, encrypted <b>before</b> it leaves the laptop.</p>
+  <table>
+    <tr><th style="width:22%">Word</th><th style="width:52%">Plain meaning</th><th>Like in AWS…</th></tr>
+    <tr><td>Run</td><td>One night's backup: a folder in the bucket with everything from that moment</td><td>Recovery point</td></tr>
+    <tr><td>Passphrase</td><td>The phrase only you know; the encryption key is made from it</td><td>KMS key you own</td></tr>
+    <tr><td>Restore drill</td><td>Download and check a backup without changing anything</td><td>Restore testing</td></tr>
+    <tr><td>Incremental</td><td>Only new or changed files are uploaded; the rest are reused</td><td>Incremental backup</td></tr>
+  </table>
+  <div class="box"><b>One rule to remember:</b> write the passphrase down somewhere that is <b>not this laptop</b>. Without it,
+  nobody can restore your backups, including you. HomeCloud never stores it.</div>
+</section>
+
+<section class="chapter">
+  <h2>1. The big idea in one picture</h2>
+  <figure>
+    <svg viewBox="0 0 680 230" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial" font-size="11">
+      <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#455064"/></marker></defs>
+      <rect x="8" y="14" width="300" height="200" rx="12" fill="#eaf6e9" stroke="#3f9142" stroke-width="1.4"/><text x="158" y="36" text-anchor="middle" font-weight="700">Laptop</text>
+      <g font-size="10"><rect x="22" y="50" width="120" height="30" rx="6" fill="#fff" stroke="#8a94a6"/><text x="82" y="69" text-anchor="middle">hc-api database</text>
+      <rect x="22" y="88" width="120" height="30" rx="6" fill="#fdeeee" stroke="#c0392b"/><text x="82" y="107" text-anchor="middle" fill="#a8322a">KMS keys</text>
+      <rect x="22" y="126" width="120" height="30" rx="6" fill="#fff" stroke="#8a94a6"/><text x="82" y="145" text-anchor="middle">volumes you tick</text>
+      <rect x="22" y="164" width="120" height="30" rx="6" fill="#fff" stroke="#8a94a6"/><text x="82" y="183" text-anchor="middle">buckets you tick</text></g>
+      <rect x="170" y="80" width="124" height="70" rx="8" fill="#ede7f6" stroke="#6a4fd3" stroke-width="1.4"/><text x="232" y="104" text-anchor="middle" font-weight="700" fill="#4c35a8">encrypt</text><text x="232" y="121" text-anchor="middle" font-size="9.5" fill="#5c6779">key from your</text><text x="232" y="135" text-anchor="middle" font-size="9.5" fill="#5c6779">passphrase</text>
+      <line x1="142" y1="65" x2="168" y2="100" stroke="#455064" stroke-width="1.3" marker-end="url(#a)"/>
+      <line x1="142" y1="103" x2="168" y2="110" stroke="#455064" stroke-width="1.3" marker-end="url(#a)"/>
+      <line x1="142" y1="141" x2="168" y2="122" stroke="#455064" stroke-width="1.3" marker-end="url(#a)"/>
+      <line x1="142" y1="179" x2="168" y2="134" stroke="#455064" stroke-width="1.3" marker-end="url(#a)"/>
+      <rect x="400" y="40" width="272" height="150" rx="12" fill="#fff7ea" stroke="#e8820c" stroke-width="1.4"/><text x="536" y="62" text-anchor="middle" font-weight="700" fill="#b8650a">AWS: hc-backup bucket</text>
+      <text x="416" y="88" font-family="Consolas, monospace" font-size="9.5">homecloud/runs/2026-12-11T…/</text>
+      <text x="430" y="104" font-family="Consolas, monospace" font-size="9.5">run.json  manifest.enc  db.enc</text>
+      <text x="430" y="120" font-family="Consolas, monospace" font-size="9.5">kms.enc   volumes/vol-….enc</text>
+      <text x="416" y="142" font-family="Consolas, monospace" font-size="9.5">homecloud/objects/&lt;hmac&gt;.enc</text>
+      <text x="536" y="172" text-anchor="middle" font-size="9.5" fill="#5c6779">versioned · private · Glacier IR after 30 days</text>
+      <line x1="294" y1="115" x2="398" y2="115" stroke="#455064" stroke-width="2" marker-end="url(#a)"/><text x="346" y="108" text-anchor="middle" font-size="9.5" fill="#5c6779">only ciphertext</text>
+    </svg>
+    <figcaption>Figure 1.1: Everything is locked on the laptop; AWS only ever stores encrypted files.</figcaption>
+  </figure>
+</section>
+
+<section class="chapter">
+  <h2>2. What gets backed up, and why the KMS keys matter</h2>
+  <table>
+    <tr><th style="width:24%">Item</th><th style="width:44%">How it's copied</th><th>When</th></tr>
+    <tr><td>hc-api database</td><td>SQLite <code>VACUUM INTO</code>: a consistent copy even while hc-api runs</td><td>always</td></tr>
+    <tr><td>KMS keys</td><td>A tar of hc-kms's data through the Docker API</td><td>always</td></tr>
+    <tr><td>Volumes</td><td>A tar through a short-lived helper container that mounts the volume <b>read-only</b></td><td>the ones you tick</td></tr>
+    <tr><td>Buckets</td><td>Each new or changed object is uploaded once; unchanged ones are reused</td><td>the ones you tick</td></tr>
+  </table>
+  <div class="box"><b>Why the KMS keys are always included:</b> your parameters, secrets and API keys are stored encrypted with
+  KMS keys (Phase 6). A database without its keys would be a box of locked safes with no combination.</div>
+  <p>Not included: <code>secrets/*.env</code> (the keys to everything; you keep them, or recreate them with the setup scripts).</p>
+</section>
+
+<section class="chapter">
+  <h2>3. How the encryption works</h2>
+  <figure>
+    <svg viewBox="0 0 680 150" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial" font-size="11">
+      <defs><marker id="b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#455064"/></marker></defs>
+      <g text-anchor="middle">
+        <rect x="8" y="30" width="140" height="56" rx="8" fill="#fff7ea" stroke="#e8820c"/><text x="78" y="54" font-weight="700" fill="#b8650a">your passphrase</text><text x="78" y="71" font-size="9.5" fill="#5c6779">never stored</text>
+        <rect x="186" y="30" width="140" height="56" rx="8" fill="#ede7f6" stroke="#6a4fd3"/><text x="256" y="54" font-weight="700" fill="#4c35a8">scrypt + salt</text><text x="256" y="71" font-size="9.5" fill="#5c6779">slow on purpose</text>
+        <rect x="364" y="30" width="140" height="56" rx="8" fill="#eef3fc" stroke="#3b6fd6"/><text x="434" y="54" font-weight="700" fill="#3b6fd6">256-bit key</text><text x="434" y="71" font-size="9.5" fill="#5c6779">kept KMS-sealed for nights</text>
+        <rect x="542" y="30" width="130" height="56" rx="8" fill="#eaf6e9" stroke="#3f9142"/><text x="607" y="54" font-weight="700">AES-256-GCM</text><text x="607" y="71" font-size="9.5" fill="#5c6779">every file + manifest</text>
+      </g>
+      <line x1="148" y1="58" x2="184" y2="58" stroke="#455064" stroke-width="1.6" marker-end="url(#b)"/>
+      <line x1="326" y1="58" x2="362" y2="58" stroke="#455064" stroke-width="1.6" marker-end="url(#b)"/>
+      <line x1="504" y1="58" x2="540" y2="58" stroke="#455064" stroke-width="1.6" marker-end="url(#b)"/>
+      <text x="340" y="120" text-anchor="middle" font-size="10" fill="#5c6779">GCM also seals each file: one changed byte, or the wrong passphrase, and decryption refuses.</text>
+    </svg>
+    <figcaption>Figure 3.1: The key comes from your passphrase; nightly runs use a KMS-sealed copy, a new laptop needs only the passphrase.</figcaption>
+  </figure>
+  <ul>
+    <li>File names and the manifest are encrypted too; only <code>run.json</code> (time, sizes, salt) is readable.</li>
+    <li>Object names in the bucket are a keyed hash, so they reveal nothing about your files.</li>
+    <li>Changing the passphrase applies to new runs; older runs still need the old one.</li>
+  </ul>
+</section>
+
+<section class="chapter">
+  <h2>4. Every night: the schedule and what can go wrong</h2>
+  <table>
+    <tr><th style="width:32%">Situation</th><th>What HomeCloud does</th></tr>
+    <tr><td>02:00 India time</td><td>Runs a backup (time changeable on the Backups page)</td></tr>
+    <tr><td>Laptop was off at 02:00</td><td>Runs as soon as hc-api is back, if that's within 6 hours; otherwise the next night</td></tr>
+    <tr><td>The run fails</td><td>Tries once more an hour later; if that fails too: a push to your phone and an audit entry</td></tr>
+    <tr><td>Old runs</td><td>Keeps the last 30; older ones and unused objects are deleted (S3 versions keep them 90 days)</td></tr>
+    <tr><td>Watching it</td><td>Metric <code>hc_backup_last_success_timestamp</code>: an alarm such as "older than 30 hours" catches silent failures</td></tr>
+  </table>
+  <p>Buckets are incremental: on the second night, only new or changed objects travel, so a big photo bucket costs upload time once.</p>
+</section>
+
+<section class="chapter">
+  <h2>5. Restore drill: proof without risk</h2>
+  <p>A backup you've never restored is a hope, not a backup. The <b>Restore drill</b> button on each run:</p>
+  <ol class="steps">
+    <li>downloads the run and decrypts every file,</li>
+    <li>checks every file's hash against the encrypted manifest,</li>
+    <li>opens the database copy read-only and runs SQLite's <code>integrity_check</code> (and counts users),</li>
+    <li>checks the KMS and volume archives are complete tar files, and samples up to 25 bucket objects,</li>
+    <li>deletes everything it downloaded. Nothing live is touched.</li>
+  </ol>
+  <div class="box green"><b>Tested the hard way:</b> one byte changed in a stored object makes the drill report exactly that object.</div>
+</section>
+
+<section class="chapter">
+  <h2>6. A real restore (even on a new laptop)</h2>
+  <p>HomeCloud never overwrites live data by itself. A restore is two commands you run, then a swap you can read before you do it:</p>
+<pre style="background:#1f2430;color:#e8ebf0;padding:3mm;border-radius:2mm;font-size:8.4pt;line-height:1.5;white-space:pre-wrap">docker exec -it hc-api node src/cli.ts backup-list
+docker exec -it hc-api node src/cli.ts backup-restore --run &lt;id&gt;     # asks for the passphrase (hidden)</pre>
+  <ul>
+    <li>It checks the AWS key belongs to your account, finds the bucket, verifies the passphrase, then decrypts into
+    <code>/data/restore/&lt;id&gt;/</code>: <code>hc.db</code>, <code>kms-data.tar</code>, <code>volumes/</code>, <code>buckets/</code>.</li>
+    <li>It prints the exact swap commands: stop hc-api and hc-kms, copy the files in (the current ones are kept as
+    <code>*.before-restore</code>), start again.</li>
+    <li><b>New laptop:</b> install HomeCloud, run the secrets scripts and <code>aws-credentials.sh</code>, then the two commands above.</li>
+  </ul>
+</section>
+
+<section class="chapter">
+  <h2>7. Your steps, how we proved it, what's next</h2>
+  <h3>Your steps</h3>
+  <ol class="steps">
+    <li>AWS console → CloudFormation → <b>hc-guardrails</b> → Update → replace the template with the new
+    <code>aws/cfn/hc-guardrails.yaml</code> (it lets the homecloud user use <code>hc-backup-*/homecloud/*</code>).</li>
+    <li>Console → AWS stacks → deploy <b>hc-backup</b> (pick a suffix like your initials + a number).</li>
+    <li>Console → <b>Backups</b> → set the passphrase (and write it down off the laptop) → tick volumes/buckets → <b>Back up now</b>
+    → <b>Restore drill</b>.</li>
+    <li>Optional: an alarm with the query <code>time() - max(hc_backup_last_success_timestamp)</code> &gt; 108000 (30 hours).</li>
+  </ol>
+  <h3>How we proved it</h3>
+  <table>
+    <tr><th style="width:62%">Check</th><th>Result</th></tr>
+    <tr><td>Unit tests (whole repo)</td><td class="ok">73 / 73</td></tr>
+    <tr><td>Encryption: round trip; a changed byte and a wrong passphrase refused</td><td class="ok">pass</td></tr>
+    <tr><td>Run: database + KMS + volume + bucket; nothing readable in S3; temp copy deleted; helper removed</td><td class="ok">pass</td></tr>
+    <tr><td>Second run uploads only the new object; prune keeps used objects</td><td class="ok">pass</td></tr>
+    <tr><td>Drill passes; a tampered object is named; restore: wrong passphrase refused, "../" names can't escape</td><td class="ok">pass</td></tr>
+    <tr><td>Routes: passphrase never stored, one run at a time, nightly once at 02:00 India time, metric</td><td class="ok">pass</td></tr>
+    <tr><td>Console on the test stack: set passphrase → back up → runs list → drill passed</td><td class="ok">checked in the browser</td></tr>
+  </table>
+  <div class="box blue"><b>Next extra:</b> pick another from the menu: local AI on the GPU, functions, "what would this cost on
+  AWS", K3s, a public app via Cloudflare Tunnel, SSO, or SnapVault from a template.</div>
+</section>
+</body>
+</html>

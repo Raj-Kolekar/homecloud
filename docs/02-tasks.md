@@ -1,6 +1,6 @@
 # 02 · Tasks & status (v2)
 
-**Current phase: 7 (Hybrid AWS)** · Phase 6 built 2026-12-10 · Phases 3–5 accepted 2026-12-10 · Phase 0 ✅ 2026-12-08 · Phase 1 ✅ 2026-12-09 · Phase 2 built 2026-12-09 (👤 demo open) · Last updated: 2026-12-10
+**Current phase: 8.1 (Backups)** · Phase 7 built 2026-12-10 · Phases 3–5 accepted 2026-12-10 · Phase 0 ✅ 2026-12-08 · Phase 1 ✅ 2026-12-09 · Phase 2 built 2026-12-09 (👤 demo open) · Last updated: 2026-12-10
 
 Legend: `[x]` done · `[ ]` todo · `[~]` in progress · 👤 = manual step (you) · 🤖 = repo/automation (Claude)
 How each phase is built: [v2/02-phase-plans.md](v2/02-phase-plans.md). Why: [v2/00-v2-plan.md](v2/00-v2-plan.md).
@@ -237,8 +237,16 @@ Explainer: [HomeCloud-Phase7-Explained.pdf](explainers/HomeCloud-Phase7-Explaine
 - [ ] 👤 Personal account: root MFA; deploy `hc-guardrails` in the console; create the `homecloud` access key; `scripts/aws-credentials.sh`
 - [ ] 👤 Demo: network → Tailscale key → burst → Start → ping → Stop → Costs
 
-## Phase 8
-Broken down when it starts (outline in [v2/02-phase-plans.md](v2/02-phase-plans.md)).
+## Phase 8: Extras, one at a time
+Menu: [v2/02-phase-plans.md › Phase 8](v2/02-phase-plans.md). Picked first (2026-12-10): **8.1 Backups to hc-backup**.
+
+### 8.1 Backups (built 2026-12-10, 👤 setup open) · [ADR-0008](adr/0008-backups-encrypted-to-s3.md) · [explainer](explainers/HomeCloud-Phase8-Backups-Explained.pdf)
+- [x] Encryption (passphrase → scrypt → AES-256-GCM streams, keyed object names), KMS-sealed key for unattended runs
+- [x] Backup engine: database, KMS keys, chosen volumes, chosen buckets (incremental), manifest, prune to 30 runs
+- [x] Nightly 02:00 (6 h catch-up) + one retry, push + audit on failure, metric; restore drill; `backup-list` / `backup-restore` CLI
+- [x] Guardrails: S3 access to `hc-backup-*/homecloud/*` only for the homecloud user (cfn-lint clean)
+- [x] Console Backups page (checked in the browser on the test stack); 3 new tests (73/73); ADR-0008; explainer PDF
+- [ ] 👤 Update `hc-guardrails` in the AWS console, deploy `hc-backup`, set the passphrase, run a backup + drill
 
 ---
 

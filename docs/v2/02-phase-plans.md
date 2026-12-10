@@ -303,3 +303,24 @@ ping it from a home instance → **Stop** → the cost shows on the Costs page n
 ## Phase 8: Extras (pick one at a time)
 Functions (Lambda-lite) · Queues (NATS / Valkey streams) · K3s (EKS-lite) · Local AI on the GTX 1650 Ti (Ollama, small models, `g.small`) ·
 Public app via Cloudflare Tunnel · "What would this cost on AWS" · Backups to `hc-backup` · Keycloak SSO · **SnapVault** deployed with a template.
+
+### 8.1 Backups to `hc-backup` (owner's first pick, 2026-12-10)
+| What | How |
+|---|---|
+| hc-api database | `VACUUM INTO` a consistent copy, every night |
+| KMS keys (`hc-kms`) | tar of its `/data` through the Docker API (without them, encrypted values can never be read again) |
+| Volumes you tick | tar through a short-lived, read-only helper container |
+| Buckets you tick | incremental: each object stored once, by a keyed hash of its content |
+
+- **Encrypted before it leaves the laptop**: AES-256-GCM with a key from **your backup passphrase** (scrypt). The passphrase
+  is never stored; hc-api keeps the derived key KMS-sealed so the nightly run needs no one. A new laptop restores with the
+  passphrase alone. Object names and the manifest are encrypted too; only `run.json` (time, sizes, KDF salt) is plain.
+- Layout in the bucket: `homecloud/runs/<run>/{run.json, manifest.enc, db.enc, kms.enc, volumes/<id>.enc}` and
+  `homecloud/objects/<hmac>.enc`. Keep the last 30 runs (older ones pruned; S3 versioning keeps deletes 90 days).
+- **Every night at 02:00** (India time), one retry an hour later, phone push and audit entry if it fails,
+  `hc_backup_last_success_timestamp` for alarms.
+- **Restore drill** (Console button): downloads a run, decrypts everything, checks every hash, opens the database read-only
+  (`integrity_check`), and deletes the copy. Proves the backup works without touching live data.
+- **Real restore** is a CLI command the owner runs (`node src/cli.ts backup-restore --run <id>`): it writes the decrypted
+  files to `/data/restore/<run>/` and prints the exact swap steps. HomeCloud never overwrites live data by itself.
+- Needs Phase 7: `hc-backup` deployed, and `hc-guardrails` updated (the homecloud user gets S3 access to `hc-backup-*` only).
