@@ -5,6 +5,7 @@ import { BellRing, Copy, KeyRound, LogOut, Monitor, Palette, ShieldCheck, Slider
 import { API_SCOPES, checkPassword, formatMem, type AccountView, type ApiKeyView, type HostView, type QuotaView } from '@homecloud/shared';
 import { api } from '../api.ts';
 import { Button, Card, IconTile, PageHeader, Segmented, Skeleton, StatusPill } from '../components/ui.tsx';
+import { CopyButton } from '../components/copy.tsx';
 import { Field, fieldCls, firstProblem } from '../components/forms.tsx';
 import { useApp } from '../components/overlays.tsx';
 import { usePoll } from '../poll.ts';
@@ -245,7 +246,6 @@ function ApiKeys() {
   const labelErr = !label.trim() ? 'Give it a name, e.g. laptop cli.' : label.length > 40 ? 'Up to 40 characters.' : null;
   const problem = firstProblem([['Name', labelErr], ['Scopes', scopes.length === 0 ? 'Pick at least one.' : null]]);
   const endpoint = window.location.hostname === '127.0.0.1' || window.location.hostname === 'localhost' ? 'http://127.0.0.1:3001' : `${window.location.origin}/api`;
-  const copy = (t: string) => void navigator.clipboard?.writeText(t).then(() => toast('Copied'), () => toast('Select the text and copy it'));
   return (
     <Section icon={<Terminal size={15} />} title="API keys" sub="For the hc command line and the aws CLI. The secret is shown once; HomeCloud keeps it encrypted with KMS. AWS: IAM access keys">
       <div className="grid gap-4">
@@ -258,7 +258,7 @@ function ApiKeys() {
             </div>
             <div className="text-muted">Then, in a terminal:</div>
             <pre className="font-mono text-[12px] bg-surface2 border border-line rounded-md p-2 whitespace-pre-wrap break-all m-0">{`hc configure --endpoint ${endpoint} --key-id ${made.id} --secret ${made.secret}`}</pre>
-            <div className="flex gap-2"><Button small onClick={() => copy(`hc configure --endpoint ${endpoint} --key-id ${made.id} --secret ${made.secret}`)}><Copy size={13} />Copy command</Button><Button small variant="ghost" onClick={() => setMade(null)}>I saved it</Button></div>
+            <div className="flex gap-2"><CopyButton small text={`hc configure --endpoint ${endpoint} --key-id ${made.id} --secret ${made.secret}`} label="Copy command" what="command" /><Button small variant="ghost" onClick={() => setMade(null)}>I saved it</Button></div>
           </div>
         )}
         {!rows ? <Skeleton className="h-16" /> : rows.length === 0 ? <div className="text-faint text-[12.5px]">No keys yet.</div> : (

@@ -8,6 +8,7 @@ import { Button, Card, IconTile, PageHeader, RegionBadge, Skeleton, StatusPill }
 import { Field, FormFooter, SlideOver, fieldCls, firstProblem, inputCls } from '../components/forms.tsx';
 import { useApp } from '../components/overlays.tsx';
 import { Panel, PanelGrid, ResetLayout } from '../components/panel.tsx';
+import { BusyIcon, useBusy } from '../components/copy.tsx';
 import { usePoll } from '../poll.ts';
 import { ago } from '../format.ts';
 
@@ -22,11 +23,25 @@ function useAwsStatus(ms = 60_000) {
   return { s, setS, reload };
 }
 
-function Connect({ s, onCheck }: { s: AwsStatus; onCheck: () => void }) {
+function Connect({ s, onCheck }: { s: AwsStatus; onCheck: () => Promise<AwsStatus> }) {
+  const { toast } = useApp();
+  const { busy, run } = useBusy();
+  const [checkedAt, setCheckedAt] = useState<number | null>(null);
+  const check = () => run(async () => {
+    try {
+      const x = await onCheck();
+      setCheckedAt(Date.now());
+      if (x.state === 'ok') toast(`Connected · ${x.message}`);
+      else toast(`Still not connected: ${x.message}`, 'error');
+    } catch (e) { toast(`Check failed: ${(e as Error).message}`, 'error'); }
+  });
   const tone = s.state === 'ok' ? 'green' : s.state === 'off' ? 'muted' : 'red';
   return (
     <Panel id="aws:connection" label="Connection" title={<span className="flex items-center gap-2"><ShieldCheck size={15} />Connection <StatusPill tone={tone}>{s.state === 'ok' ? 'connected' : s.state === 'off' ? 'not connected' : s.state === 'wrong-account' ? 'wrong account' : 'error'}</StatusPill></span>}
-      actions={<Button small onClick={onCheck}><RefreshCw size={13} />Check again</Button>}>
+      actions={<span className="flex items-center gap-2">
+        {checkedAt && !busy && <span className="text-[11.5px] text-faint" aria-live="polite">checked {new Date(checkedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</span>}
+        <Button small disabled={busy} onClick={check}><BusyIcon busy={busy} size={13} />{busy ? 'Checking…' : 'Check again'}</Button>
+      </span>}>
       <div className="grid gap-3 text-[12.5px]">
         <div>{s.message}</div>
         {s.state === 'ok' && <div className="text-faint">Region {s.region} · only hc-* stacks · only instances tagged project=homecloud.</div>}
@@ -64,14 +79,14 @@ export function AwsPage({ go }: { go: Go }) {
       <PageHeader title="AWS stacks" chip={<RegionBadge region="ap-south-1" />}
         sub="Real AWS in your personal account, built from aws/cfn templates. Always-on stacks cost about nothing; burst runs only when you start it, and stops at 23:00. AWS: CloudFormation"
         actions={<><ResetLayout prefix="aws:" /><Button onClick={() => go('costs')}><DollarSign size={14} />Costs</Button></>} />
-      {!s ? <Skeleton className="h-28" /> : <Connect s={s} onCheck={() => void api<AwsStatus>('/v1/aws/status?refresh=1').then((x) => { setS(x); reload(); })} />}
+      {!s ? <Skeleton className="h-28" /> : <Connect s={s} onCheck={async () => { const x = await api<AwsStatus>('/v1/aws/status?refresh=1'); setS(x); reload(); return x; }} />}
 
       {connected && burst?.exists && (
         <Panel id="aws:burst" label="Burst compute" title={<span className="flex items-center gap-2"><Rocket size={15} />Burst compute · {burst.tailnetName}</span>}
           actions={burst.state === 'running' || burst.state === 'pending'
-            ? <Button small onClick={() => void api('/v1/aws/burst/stop', { method: 'POST' }).then(() => { toast('Stopping burst…'); reload(); }).catch((e) => toast((e as Error).message, 'error'))}><Square size={13} />Stop</Button>
+            ? <Button small onClick={() => api('/v1/aws/burst/stop', { method: 'POST' }).then(() => { toast('Stopping burst…'); reload(); }).catch((e) => toast((e as Error).message, 'error'))}><Square size={13} />Stop</Button>
             : <Button small variant="primary" disabled={!burst.tailscaleKeySet} title={!burst.tailscaleKeySet ? 'Set the Tailscale key first' : undefined}
-                onClick={() => void api('/v1/aws/burst/start', { method: 'POST' }).then(() => { toast('Starting burst…'); reload(); }).catch((e) => toast((e as Error).message, 'error'))}><Play size={13} />Start</Button>}>
+                onClick={() => api('/v1/aws/burst/start', { method: 'POST' }).then(() => { toast('Starting burst…'); reload(); }).catch((e) => toast((e as Error).message, 'error'))}><Play size={13} />Start</Button>}>
           <div className="grid gap-x-6 gap-y-2 text-[12.5px]" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 200px), 1fr))' }}>
             {([
               ['State', <StatusPill key="s" tone={burst.state === 'running' ? 'green' : burst.state === 'stopped' ? 'muted' : 'blue'}>{burst.state}</StatusPill>],

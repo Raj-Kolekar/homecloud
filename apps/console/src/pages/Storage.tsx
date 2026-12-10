@@ -13,15 +13,13 @@ import { useApp } from '../components/overlays.tsx';
 import { usePoll } from '../poll.ts';
 import { useWidth } from '../shell/Shell.tsx';
 import { Table, Td } from './Networks.tsx';
+import { CopyButton } from '../components/copy.tsx';
 import { ago } from '../format.ts';
 
 type Go = (k: string) => void;
 const mem = (b: number | null) => (b === null ? '—' : formatMem(b));
 const pct = (a: number, b: number | null) => (b ? Math.min(100, (a / b) * 100) : 0);
 
-function copy(text: string, toast: (m: string) => void) {
-  void navigator.clipboard?.writeText(text).then(() => toast('Copied'), () => toast('Select the text and copy it'));
-}
 
 function UsageBar({ used, limit }: { used: number; limit: number | null }) {
   if (!limit) return <span className="text-faint text-[12px]">{mem(used)} · no limit</span>;
@@ -258,7 +256,7 @@ function ShareDialog({ bucket, objectKey, onClose }: { bucket: string; objectKey
       {link && (
         <div className="grid gap-2">
           <input readOnly value={link} className={`${inputCls} font-mono text-[12px]`} onFocus={(e) => e.target.select()} />
-          <Button variant="primary" onClick={() => copy(link, toast)}><Copy size={14} />Copy link</Button>
+          <CopyButton variant="primary" text={link} label="Copy link" copiedLabel="Link copied" what="link" />
         </div>
       )}
     </SlideOver>
@@ -316,7 +314,7 @@ function Keys({ b, onChange }: { b: BucketView; onChange: () => void }) {
         )}
         {made && <div className="text-[12.5px] text-amber mb-2">Copy these now: the secret is shown only once and HomeCloud doesn't keep it.</div>}
         <pre className="mt-3 text-[11.5px] font-mono bg-surface2 border border-line rounded-lg p-3 overflow-x-auto whitespace-pre">{cli}</pre>
-        <div className="flex justify-end mt-2"><Button small onClick={() => copy(cli, toast)}><Copy size={13} />Copy</Button></div>
+        <div className="flex justify-end mt-2"><CopyButton small text={cli} what="command" /></div>
       </Card>
       {b.keys.length > 0 && (
         <Card className="!p-0 overflow-hidden">

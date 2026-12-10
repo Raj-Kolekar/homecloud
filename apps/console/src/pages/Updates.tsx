@@ -165,7 +165,7 @@ function TokenForm({ set, setAt, onDone }: { set: boolean; setAt: number | null;
         }}>
           <div className="flex-1 min-w-[260px]"><Field label="Token" error={err}><input type="password" autoComplete="off" value={t} onChange={(e) => setT(e.target.value.trim())} placeholder="ghp_…" className={fieldCls(err, 'font-mono')} /></Field></div>
           <Button type="submit" variant="primary" disabled={busy || !t || !!err}>{set ? 'Replace' : 'Save token'}</Button>
-          {set && <Button type="button" variant="ghost" onClick={() => void api('/v1/updates/token', { method: 'DELETE' }).then(() => { toast('Token removed'); onDone(); }).catch((e) => toast((e as Error).message, 'error'))}>Remove</Button>}
+          {set && <Button type="button" variant="ghost" onClick={() => api('/v1/updates/token', { method: 'DELETE' }).then(() => { toast('Token removed'); onDone(); }).catch((e) => toast((e as Error).message, 'error'))}>Remove</Button>}
         </form>
       </div>
     </Panel>

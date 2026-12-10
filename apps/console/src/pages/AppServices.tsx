@@ -428,7 +428,7 @@ function QueueConsole({ q, onClose }: { q: QueueView; onClose: () => void }) {
             <Card key={m.receiptHandle} className="!p-3">
               <div className="flex justify-between gap-2 text-[12px] text-faint"><span className="font-mono">{m.id.slice(0, 8)}</span><span>received {m.receives}×{m.sentAt ? ` · sent ${ago(m.sentAt)}` : ''}</span></div>
               <pre className="font-mono text-[12.5px] whitespace-pre-wrap break-all mt-1.5">{m.body}</pre>
-              <div className="mt-2"><Button small onClick={() => void api(`${base}/delete-message`, { method: 'POST', body: { receiptHandle: m.receiptHandle } }).then(() => { setMsgs((x) => (x ?? []).filter((y) => y.receiptHandle !== m.receiptHandle)); toast('Deleted'); }).catch(err(toast))}>Delete (done)</Button></div>
+              <div className="mt-2"><Button small onClick={() => api(`${base}/delete-message`, { method: 'POST', body: { receiptHandle: m.receiptHandle } }).then(() => { setMsgs((x) => (x ?? []).filter((y) => y.receiptHandle !== m.receiptHandle)); toast('Deleted'); }).catch(err(toast))}>Delete (done)</Button></div>
             </Card>
           ))}
         </div>
@@ -455,7 +455,7 @@ export function TopicsPage() {
       <PageHeader title="Topics" sub="Publish once, deliver to many: your phone, a queue, or a web address. Alarms can publish here too. AWS: SNS" />
       <Card className="!py-3 flex gap-2 items-start flex-wrap">
         <div className="flex-1 min-w-[220px]"><Field label="New topic" error={nameErr}><input value={name} onChange={(e) => setName(e.target.value.trim())} placeholder="e.g. alerts" className={fieldCls(nameErr, 'font-mono')} /></Field></div>
-        <Button variant="primary" className="mt-[21px]" disabled={!name || !!nameErr} onClick={() => void api('/v1/topics', { method: 'POST', body: { name } }).then(() => { toast(`Created ${name}`); setName(''); reload(); }).catch(err(toast))}><Plus size={14} />Create topic</Button>
+        <Button variant="primary" className="mt-[21px]" disabled={!name || !!nameErr} onClick={() => api('/v1/topics', { method: 'POST', body: { name } }).then(() => { toast(`Created ${name}`); setName(''); reload(); }).catch(err(toast))}><Plus size={14} />Create topic</Button>
       </Card>
       {!rows ? <Skeleton className="h-32" /> : rows.length === 0 ? (
         <Empty icon={<Webhook size={20} />} title="Create your first topic">Try <b>alerts</b>, subscribe your phone, and publish a test. Then pick the topic on an alarm.</Empty>
@@ -473,7 +473,7 @@ export function TopicsPage() {
             <div className="flex flex-wrap gap-1.5">{t.subscriptions.map((s) => (
               <span key={s.id} className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-md border border-line bg-surface2 text-[12px]">
                 <b>{s.protocol}</b><span className="font-mono">{s.endpoint}</span>
-                <button aria-label="Remove subscription" className="text-faint hover:text-red" onClick={() => void api(`/v1/subscriptions/${s.id}`, { method: 'DELETE' }).then(reload).catch(err(toast))}><Trash2 size={12} /></button>
+                <button aria-label="Remove subscription" className="text-faint hover:text-red" onClick={() => api(`/v1/subscriptions/${s.id}`, { method: 'DELETE' }).then(reload).catch(err(toast))}><Trash2 size={12} /></button>
               </span>
             ))}</div>
           )}
@@ -578,7 +578,7 @@ export function AppConfigPage() {
                         <Button small onClick={() => void deploy(e.id, p.id, p.latest, 'linear-25')}>Deploy v{p.latest} · 25 % steps</Button>
                         <Button small onClick={() => void deploy(e.id, p.id, p.latest, 'all-at-once')}>All at once</Button>
                       </>}
-                      {d && d.state !== 'rolled-back' && d.previous !== null && <Button small onClick={() => void api(`/v1/appconfig/environments/${e.id}/rollback`, { method: 'POST' }).then(() => { toast(`Rolled back to v${d.previous}`); reload(); }).catch(err(toast))}><Undo2 size={13} />Roll back</Button>}
+                      {d && d.state !== 'rolled-back' && d.previous !== null && <Button small onClick={() => api(`/v1/appconfig/environments/${e.id}/rollback`, { method: 'POST' }).then(() => { toast(`Rolled back to v${d.previous}`); reload(); }).catch(err(toast))}><Undo2 size={13} />Roll back</Button>}
                     </div>
                   </div>
                 );

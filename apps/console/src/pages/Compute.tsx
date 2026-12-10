@@ -13,6 +13,7 @@ import { Field, FormFooter, SlideOver, fieldCls, firstProblem, inputCls } from '
 import { useApp } from '../components/overlays.tsx';
 import { usePoll } from '../poll.ts';
 import { useWidth } from '../shell/Shell.tsx';
+import { BusyIcon, useBusy } from '../components/copy.tsx';
 import { Table, Td } from './Networks.tsx';
 import { ago } from '../format.ts';
 
@@ -208,12 +209,14 @@ function Events({ path }: { path: string }) {
 function Logs({ path }: { path: string }) {
   const [d, setD] = useState<{ lines: string; note: string | null } | null>(null);
   const [live, setLive] = useState(true);
-  const refresh = usePoll(async (alive) => { if (!live && d) return; const x = await api<{ lines: string; note: string | null }>(path); if (alive()) setD(x); }, 5000, [path, live]);
+  usePoll(async (alive) => { if (!live && d) return; const x = await api<{ lines: string; note: string | null }>(path); if (alive()) setD(x); }, 5000, [path, live]);
+  const { busy, run } = useBusy();
+  const refresh = () => run(async () => { const x = await api<{ lines: string; note: string | null }>(path); setD(x); });
   return (
     <Card>
       <div className="flex items-center justify-between mb-2">
         <span className="label">Last 200 lines{live ? ' · refreshes every 5 s' : ''}</span>
-        <span className="flex gap-2"><Button small onClick={() => setLive((x) => !x)}>{live ? 'Pause' : 'Resume'}</Button><Button small onClick={refresh}><RefreshCw size={13} />Refresh</Button></span>
+        <span className="flex gap-2"><Button small onClick={() => setLive((x) => !x)}>{live ? 'Pause' : 'Resume'}</Button><Button small disabled={busy} onClick={() => void refresh()}><BusyIcon busy={busy} size={13} />{busy ? 'Refreshing…' : 'Refresh'}</Button></span>
       </div>
       {!d ? <Skeleton className="h-24" /> : d.note && !d.lines ? <div className="text-muted text-[12.5px]">{d.note}</div> : (
         <pre className="text-[11.5px] font-mono bg-surface2 border border-line rounded-lg p-3 overflow-auto max-h-[420px] whitespace-pre-wrap break-all">{d.lines || '(no output yet)'}</pre>

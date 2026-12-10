@@ -41,7 +41,7 @@ export function BackupsPage({ go }: { go: Go }) {
         actions={<>
           <ResetLayout prefix="backups:" />
           <Button variant="primary" disabled={!st?.ready || busy} title={!st?.ready ? st?.reason ?? undefined : busy ? 'A backup is running' : undefined}
-            onClick={() => void api('/v1/backups/run', { method: 'POST' }).then(() => { toast('Backup started'); reload(); }).catch((e) => toast((e as Error).message, 'error'))}>
+            onClick={() => api('/v1/backups/run', { method: 'POST' }).then(() => { toast('Backup started'); reload(); }).catch((e) => toast((e as Error).message, 'error'))}>
             <Play size={14} />{busy ? 'Running…' : 'Back up now'}</Button>
         </>} />
       {!st ? <Skeleton className="h-40" /> : (

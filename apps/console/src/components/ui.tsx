@@ -1,8 +1,9 @@
 // Primitives from the Batch 1 design (design/console-batch1/README.md > Global components).
 import { useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
-import { Copy, Info, AlertTriangle, AlertCircle } from 'lucide-react';
+import { Check, Copy, Info, AlertTriangle, AlertCircle, Loader2 } from 'lucide-react';
 import { meterTone } from '../format.ts';
 import { useApp } from './overlays.tsx';
+import { useCopied } from './copy.tsx';
 
 type Variant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'icon';
 const VARIANT: Record<Variant, string> = {
@@ -13,12 +14,38 @@ const VARIANT: Record<Variant, string> = {
   icon: 'bg-surface border border-line w-8 justify-center px-0 shadow-card hover:bg-surface2 hover:border-line2',
 };
 
-export function Button({ variant = 'secondary', small, className = '', ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; small?: boolean }) {
+type ButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'onClick'> & {
+  variant?: Variant; small?: boolean;
+  /** Return a promise (e.g. an api call) and the button shows a spinner and ignores clicks until it settles. */
+  onClick?: (e: React.MouseEvent<HTMLButtonElement>) => unknown;
+};
+
+/**
+ * The standard button. Async-aware: while a promise returned by onClick is pending it is busy (spinner instead of its
+ * first icon, aria-busy, no double submits), so every action gives feedback even before its toast arrives.
+ */
+export function Button({ variant = 'secondary', small, className = '', onClick, disabled, children, ...rest }: ButtonProps) {
+  const [busy, setBusy] = useState(false);
+  const live = useRef(true);
+  useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
   return (
     <button
       {...rest}
-      className={`inline-flex items-center gap-1.5 whitespace-nowrap ${small ? 'h-7 px-2.5 rounded-md text-[12px]' : 'h-8 px-3 rounded-[7px]'} ${VARIANT[variant]} disabled:opacity-50 disabled:cursor-not-allowed transition-[background-color,border-color,box-shadow] ${className}`}
-    />
+      disabled={disabled}
+      aria-busy={busy || undefined}
+      onClick={(e) => {
+        if (busy) { e.preventDefault(); return; }
+        const r = onClick?.(e);
+        if (r && typeof (r as Promise<unknown>).then === 'function') {
+          setBusy(true);
+          (r as Promise<unknown>).catch(() => {}).finally(() => { if (live.current) setBusy(false); });
+        }
+      }}
+      className={`inline-flex items-center gap-1.5 whitespace-nowrap ${small ? 'h-7 px-2.5 rounded-md text-[12px]' : 'h-8 px-3 rounded-[7px]'} ${VARIANT[variant]} disabled:opacity-50 disabled:cursor-not-allowed transition-[background-color,border-color,box-shadow] ${busy ? 'cursor-progress opacity-80 [&>svg:nth-of-type(2)]:hidden' : ''} ${className}`}
+    >
+      {busy && <Loader2 size={small ? 13 : 14} className="hc-spin animate-spin shrink-0" aria-hidden="true" />}
+      {children}
+    </button>
   );
 }
 
@@ -45,14 +72,16 @@ export function RegionBadge({ region }: { region: 'home-1' | 'ap-south-1' }) {
 
 export function IdChip({ id }: { id: string }) {
   const { toast } = useApp();
+  const { state, copy } = useCopied(1500);
   return (
     <button
-      onClick={() => { void navigator.clipboard?.writeText(id); toast(`Copied ${id}`); }}
-      className="inline-flex items-center gap-1 font-mono text-[11.5px] bg-bg border border-line rounded-[5px] px-1.5 py-px hover:border-line2"
-      title="Copy"
+      type="button"
+      onClick={async () => { if (await copy(id)) toast(`Copied ${id}`); else toast("Couldn't copy here: select the id and press Ctrl+C", 'error'); }}
+      className={`inline-flex items-center gap-1 font-mono text-[11.5px] bg-bg border rounded-[5px] px-1.5 py-px hover:border-line2 ${state === 'copied' ? 'border-green' : 'border-line'}`}
+      title={state === 'copied' ? 'Copied' : 'Copy'} aria-label={`${state === 'copied' ? 'Copied' : 'Copy'} ${id}`}
     >
       {id}
-      <Copy size={12} className="text-faint" />
+      {state === 'copied' ? <Check size={12} className="text-green" /> : <Copy size={12} className="text-faint" />}
     </button>
   );
 }

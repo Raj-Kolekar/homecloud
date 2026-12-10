@@ -18,6 +18,7 @@ import { useWidth } from '../shell/Shell.tsx';
 import { Table, Td } from './Networks.tsx';
 import { ago } from '../format.ts';
 import { AddToDashboard, CustomDashboards } from './Dashboards.tsx';
+import { CopyButton } from '../components/copy.tsx';
 
 type Go = (k: string) => void;
 export const RANGES = { '15m': 15 * 60_000, '1h': 3600_000, '6h': 6 * 3600_000, '24h': 86_400_000, '7d': 7 * 86_400_000 } as const;
@@ -158,7 +159,7 @@ function LogLines({ lines, height, narrow }: { lines: LogLine[]; height: number;
                     <span>source <span className="font-mono text-fg">{l.container}</span></span>
                     <span>stream <span className={`font-mono ${l.stream === 'stderr' ? 'text-amber' : 'text-fg'}`}>{l.stream}</span></span>
                     {p.json && <span className="text-faint">JSON</span>}
-                    <button type="button" className="ml-auto text-accent hover:underline" onClick={() => void navigator.clipboard?.writeText(l.message)}>Copy</button>
+                    <span className="ml-auto"><CopyButton small variant="ghost" text={l.message} what="log line" /></span>
                   </div>
                   <pre className="m-0 p-2.5 rounded-md bg-surface border border-line font-mono text-[11.5px] whitespace-pre-wrap break-all max-h-[420px] overflow-auto">{p.text}</pre>
                 </div>
