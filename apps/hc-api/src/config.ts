@@ -1,3 +1,5 @@
+import { fileURLToPath } from 'node:url';
+
 // All runtime settings come from environment variables (stacks/console.yml + secrets/hc.env).
 export interface Config {
   port: number;
@@ -27,6 +29,8 @@ export interface Config {
   sqsUrl: string | null;
   /** Shared secret hc-lb adds to VPC-endpoint requests (/vpce/*), so only hc-lb can claim "this came from VPC x". */
   vpceToken: string | null;
+  /** Phase 7 (ADR-0006): the owner's personal account. Without an expected account id, the key is never used. */
+  aws: { enabled: boolean; region: string; accountId: string | null; templateDir: string; stopAt: string; timeZone: string };
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
@@ -56,5 +60,14 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     kmsUrl: env.KMS_URL || null,
     sqsUrl: env.SQS_URL || null,
     vpceToken: env.HC_VPCE_TOKEN && env.HC_VPCE_TOKEN.length >= 32 ? env.HC_VPCE_TOKEN : null,
+    aws: {
+      enabled: !!(env.AWS_ACCESS_KEY_ID && env.AWS_SECRET_ACCESS_KEY),
+      region: env.AWS_REGION || 'ap-south-1',
+      accountId: /^\d{12}$/.test(env.HC_AWS_ACCOUNT_ID ?? '') ? env.HC_AWS_ACCOUNT_ID! : null,
+      // repo/aws/cfn from source; /app/aws/cfn in the image (same relative path)
+      templateDir: env.AWS_TEMPLATE_DIR || fileURLToPath(new URL('../../../aws/cfn', import.meta.url)),
+      stopAt: /^\d{2}:\d{2}$/.test(env.HC_AWS_STOP_AT ?? '') ? env.HC_AWS_STOP_AT! : '23:00',
+      timeZone: env.HC_TZ || 'Asia/Kolkata',
+    },
   };
 }

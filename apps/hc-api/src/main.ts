@@ -16,6 +16,7 @@ for (const sig of ['SIGINT', 'SIGTERM'] as const) {
     app.storage.stop();
     app.monitoring.stop();
     app.appsvc.stop();
+    app.awsSide.stop();
     void app.close().then(() => { db.close(); process.exit(0); });
   });
 }
@@ -26,3 +27,4 @@ app.computeReconciler.start(3000);
 app.storage.start();
 app.monitoring.start();
 app.appsvc.start();
+app.awsSide.start();

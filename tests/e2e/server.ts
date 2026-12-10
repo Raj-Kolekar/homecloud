@@ -15,7 +15,8 @@ import { HostStore } from '../../apps/hc-api/src/hoststore.ts';
 import { hashPassword } from '../../apps/hc-api/src/auth/crypto.ts';
 import type { Config } from '../../apps/hc-api/src/config.ts';
 import { asDocker, fakeDocker } from '../../apps/hc-api/test/fake-docker.ts';
-import { fakeKms, fakeSqs } from '../../apps/hc-api/test/fake-aws.ts';
+import { fakeAwsCloud, fakeKms, fakeSqs } from '../../apps/hc-api/test/fake-aws.ts';
+import { fileURLToPath } from 'node:url';
 
 export const API_PORT = Number(process.env.E2E_API_PORT ?? 3102);
 export const TOKEN_FILE = process.env.E2E_TOKEN_FILE ?? join(tmpdir(), 'homecloud-e2e-session.txt');
@@ -28,6 +29,8 @@ const agentToken = randomBytes(24).toString('hex'); // random per run, only live
 const config: Config = {
   port: API_PORT, host: '127.0.0.1', dataDir: dir, agentToken, dockerUrl: 'http://fake', consoleHealthUrl: null,
   sessionIdleMin: 240, cookieSecure: false, defaultWorkloadRamGiB: 2.5, reservedCidrs: ['192.168.1.0/24'], lbDir: null, lbApiUrl: null, lbContainer: null, garage: null, s3PublicEndpoint: 'http://127.0.0.1:3900', vmUrl: null, vlUrl: null, ntfyUrl: null, kmsUrl: kms.url, sqsUrl: sqs.url, vpceToken: randomBytes(32).toString('hex'),
+  // Phase 7: a fake AWS account (in memory; no real AWS calls)
+  aws: { enabled: true, region: 'ap-south-1', accountId: '123456789012', templateDir: fileURLToPath(new URL('../../aws/cfn', import.meta.url)), stopAt: '23:00', timeZone: 'Asia/Kolkata' },
 };
 
 // ---------------------------------------------------------------- fake Docker (in memory, shared with the unit tests)
@@ -41,7 +44,7 @@ const fakeDockerApi = Object.assign(fake, {
 // ---------------------------------------------------------------- app + seed
 const db = openDb(dir);
 const store = new HostStore();
-const app = buildApp({ config, db, store, docker: asDocker(fakeDockerApi) });
+const app = buildApp({ config, db, store, docker: asDocker(fakeDockerApi), aws: fakeAwsCloud({ opMs: 1500 }).api });
 
 // Test-only user and session (throwaway DB, deleted on exit).
 db.prepare('INSERT INTO users (username, pass_hash, created_at) VALUES (?, ?, ?)').run('e2e', hashPassword(randomBytes(12).toString('hex')), Date.now());

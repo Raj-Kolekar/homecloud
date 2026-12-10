@@ -42,7 +42,10 @@ services:
     build: { context: .., dockerfile: apps/hc-api/Dockerfile }
     image: homecloud/hc-api:${HC_VERSION:-dev}
     container_name: hc-api
-    env_file: ../secrets/hc.env       # HC_AGENT_TOKEN (gitignored; scripts/phase1-secrets.sh)
+    env_file:
+      - ../secrets/hc.env             # HC_AGENT_TOKEN (gitignored; scripts/phase1-secrets.sh)
+      - path: ../secrets/aws.env      # Phase 7: the homecloud IAM user's key + HC_AWS_ACCOUNT_ID (scripts/aws-credentials.sh)
+        required: false
     environment:
       DOCKER_URL: http://hc-docker-proxy:2375
       CONSOLE_HEALTH_URL: http://hc-console:8080/healthz
@@ -58,6 +61,8 @@ services:
       NTFY_URL: http://hc-ntfy:8080
       KMS_URL: http://hc-kms:8080              # Phase 6 (HC_VPCE_TOKEN comes from hc.env)
       SQS_URL: http://hc-sqs:9324
+      AWS_REGION: ap-south-1                   # Phase 7 (ADR-0006)
+      HC_TZ: Asia/Kolkata                      # the 23:00 burst stop is in this time zone
     user: node
     volumes:
       - hc-api-data:/data

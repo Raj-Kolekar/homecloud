@@ -37,20 +37,22 @@ import { StackEngine } from './stacks/engine.ts';
 import { registerStackRoutes } from './stacks/routes.ts';
 import { parseAuth, verify } from './storage/sigv4.ts';
 import { Readable } from 'node:stream';
+import { SdkAws, type AwsApi } from './aws/client.ts';
+import { registerAwsRoutes } from './aws/routes.ts';
 
-export interface Deps { config: Config; db: Db; store: HostStore; docker: Docker }
+export interface Deps { config: Config; db: Db; store: HostStore; docker: Docker; /** Phase 7: tests pass a fake AWS and a clock. */ aws?: AwsApi; awsClock?: () => Date }
 
 interface UserRow { id: number; username: string; pass_hash: string; totp_secret: string | null; totp_enrolled: number }
 interface SessionRow { id_hash: string; user_id: number; totp_ok: number; created_at: number; last_seen: number }
 
 declare module 'fastify' {
   interface FastifyRequest { user?: UserRow; session?: SessionRow; sigv4?: boolean; rawBody?: string; apiKey?: string }
-  interface FastifyInstance { netReconciler: NetReconciler; computeReconciler: ComputeReconciler; storage: { start: () => void; stop: () => void }; monitoring: { start: () => void; stop: () => void }; appsvc: AppSvc; stacks: StackEngine }
+  interface FastifyInstance { netReconciler: NetReconciler; computeReconciler: ComputeReconciler; storage: { start: () => void; stop: () => void }; monitoring: { start: () => void; stop: () => void }; appsvc: AppSvc; stacks: StackEngine; awsSide: { start: () => void; stop: () => void; tick: () => Promise<void> } }
 }
 
 const COOKIE = 'hc_session';
 
-export function buildApp({ config, db, store, docker }: Deps): FastifyInstance {
+export function buildApp({ config, db, store, docker, aws, awsClock }: Deps): FastifyInstance {
   const app = Fastify({ logger: { level: process.env.LOG_LEVEL ?? 'info' }, trustProxy: true, bodyLimit: 256 * 1024 });
   // hc-agent posts every 2 s and the stream stays open: keep those out of the request log.
   const quiet = { logLevel: 'warn' as const };
@@ -586,6 +588,15 @@ export function buildApp({ config, db, store, docker }: Deps): FastifyInstance {
     },
   });
   app.decorate('monitoring', { start: () => { stats.start(); monitoring.start(); }, stop: () => { stats.stop(); monitoring.stop(); } });
+
+  // ------------------------------------------------------------ Phase 7: hybrid AWS
+  const awsSide = registerAwsRoutes(app, {
+    db, audit, log: app.log, api: aws ?? (config.aws.enabled ? new SdkAws(config.aws.region) : null),
+    expectedAccount: config.aws.accountId, region: config.aws.region, templateDir: config.aws.templateDir,
+    stopAt: config.aws.stopAt, timeZone: config.aws.timeZone, now: awsClock,
+  });
+  app.get('/v1/aws/summary', () => awsSide.summary());
+  app.decorate('awsSide', { start: awsSide.start, stop: awsSide.stop, tick: awsSide.tick });
 
   // ------------------------------------------------------------ Phase 6 Part B: stacks
   const stacks = new StackEngine(db, (user) => async (method, url, body) => {

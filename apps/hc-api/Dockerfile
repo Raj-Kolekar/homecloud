@@ -20,6 +20,8 @@ COPY package.json ./
 COPY packages/shared ./packages/shared
 COPY apps/hc-api/package.json ./apps/hc-api/
 COPY apps/hc-api/src ./apps/hc-api/src
+# Phase 7: the AWS CloudFormation templates hc-api deploys (read at start; src/aws/routes.ts)
+COPY aws/cfn ./aws/cfn
 # /lb: the load balancer config hc-api writes for hc-lb (shared volume; owned by node so hc-api can write it)
 RUN mkdir -p /data /lb && chown node:node /data /lb
 USER node
