@@ -15,7 +15,7 @@ export class HttpError extends Error {
   }
 }
 
-export interface VpcRow { id: string; name: string; cidr: string; tags: string; created_at: number }
+export interface VpcRow { id: string; name: string; cidr: string; tags: string; created_at: number; endpoints: number }
 export interface SubnetRow {
   id: string; vpc_id: string; name: string; cidr: string; type: SubnetType; state: SubnetState; state_detail: string | null;
   docker_network_id: string | null; tags: string; created_at: number;
@@ -57,7 +57,7 @@ export class NetStore {
 
   vpcView(row: VpcRow): VpcView {
     const count = (table: string) => (this.db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE vpc_id = ?`).get(row.id) as { n: number }).n;
-    return { id: row.id, name: row.name, cidr: row.cidr, tags: JSON.parse(row.tags), createdAt: row.created_at, subnets: count('subnets'), securityGroups: count('security_groups') };
+    return { id: row.id, name: row.name, cidr: row.cidr, tags: JSON.parse(row.tags), createdAt: row.created_at, subnets: count('subnets'), securityGroups: count('security_groups'), endpoints: !!row.endpoints };
   }
 
   createVpc(name: string, cidrText: string, tags: Record<string, string> = {}): VpcRow {
@@ -66,7 +66,7 @@ export class NetStore {
     const existing = this.vpcRows().map((v) => ({ name: v.name, cidr: v.cidr }));
     const check = checkVpc(cidrText, existing, reservedRanges(this.reserved));
     if (!check.ok || !check.cidr) throw new HttpError(400, check.problems.join(' '));
-    const row: VpcRow = { id: newId('vpc'), name, cidr: check.cidr.text, tags: JSON.stringify(tags), created_at: Date.now() };
+    const row: VpcRow = { id: newId('vpc'), name, cidr: check.cidr.text, tags: JSON.stringify(tags), created_at: Date.now(), endpoints: 0 };
     this.db.prepare('INSERT INTO vpcs (id, name, cidr, tags, created_at) VALUES (?, ?, ?, ?, ?)').run(row.id, row.name, row.cidr, row.tags, row.created_at);
     return row;
   }
@@ -86,6 +86,10 @@ export class NetStore {
     return (vpcId
       ? this.db.prepare('SELECT * FROM subnets WHERE vpc_id = ? ORDER BY cidr').all(vpcId)
       : this.db.prepare('SELECT * FROM subnets ORDER BY vpc_id, cidr').all()) as unknown as SubnetRow[];
+  }
+
+  subnetOrNull(id: string): SubnetRow | null {
+    return (this.db.prepare('SELECT * FROM subnets WHERE id = ?').get(id) as SubnetRow | undefined) ?? null;
   }
 
   subnetRow(id: string): SubnetRow {
@@ -131,6 +135,8 @@ export class NetStore {
   }
 
   removeSubnetRow(id: string): void {
+    // Terminated instances are only kept as history (1 h); they must not pin a subnet that is being deleted.
+    this.db.prepare("DELETE FROM instances WHERE subnet_id = ? AND desired = 'terminated'").run(id);
     this.db.prepare('DELETE FROM subnets WHERE id = ?').run(id);
   }
 

@@ -12,9 +12,17 @@ for (const sig of ['SIGINT', 'SIGTERM'] as const) {
   process.on(sig, () => {
     app.log.info({ sig }, 'shutting down');
     app.netReconciler.stop();
+    app.computeReconciler.stop();
+    app.storage.stop();
+    app.monitoring.stop();
+    app.appsvc.stop();
     void app.close().then(() => { db.close(); process.exit(0); });
   });
 }
 
 await app.listen({ port: config.port, host: config.host });
 app.netReconciler.start(5000);
+app.computeReconciler.start(3000);
+app.storage.start();
+app.monitoring.start();
+app.appsvc.start();

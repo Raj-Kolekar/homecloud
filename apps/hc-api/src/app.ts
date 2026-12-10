@@ -7,17 +7,36 @@ import { z, ZodError } from 'zod';
 import {
   CommandResult, GiB, HostSnapshot, Limits, PLATFORM_SERVICES, PowerProfile,
   type AuditEntry, type CleanupPreview, type HostView, type PlatformHealthItem, type SessionInfo,
+  checkPassword, type AccountView, ENDPOINT_HOSTS,
 } from '@homecloud/shared';
 import { cached } from './cache.ts';
 import type { Config } from './config.ts';
 import { getSetting, setSetting, type Db } from './db.ts';
 import type { Docker } from './docker.ts';
 import type { HostStore } from './hoststore.ts';
-import { newToken, newTotpSecret, otpauthUri, safeEqual, sha256, verifyPassword, verifyTotp } from './auth/crypto.ts';
+import { hashPassword, newToken, newTotpSecret, otpauthUri, safeEqual, sha256, verifyPassword, verifyTotp } from './auth/crypto.ts';
 import { kernel, readMeminfo } from './wsl.ts';
-import { NetStore } from './net/store.ts';
+import { HttpError, NetStore } from './net/store.ts';
 import { NetReconciler } from './net/reconciler.ts';
 import { registerNetRoutes } from './net/routes.ts';
+import { cpus as osCpus } from 'node:os';
+import { ComputeStore } from './compute/store.ts';
+import { ComputeReconciler } from './compute/reconciler.ts';
+import { LbWriter } from './compute/lb.ts';
+import { registerComputeRoutes } from './compute/routes.ts';
+import { Garage } from './storage/garage.ts';
+import { StorageStore } from './storage/store.ts';
+import { registerStorageRoutes } from './storage/routes.ts';
+import { StatsCollector, renderMetrics } from './monitoring/metrics.ts';
+import { Ntfy, Vl, Vm } from './monitoring/clients.ts';
+import { registerMonitoringRoutes } from './monitoring/routes.ts';
+import { Kms } from './appsvc/kms.ts';
+import { Sqs } from './appsvc/sqs.ts';
+import { registerAppSvcRoutes, type AppSvc } from './appsvc/routes.ts';
+import { StackEngine } from './stacks/engine.ts';
+import { registerStackRoutes } from './stacks/routes.ts';
+import { parseAuth, verify } from './storage/sigv4.ts';
+import { Readable } from 'node:stream';
 
 export interface Deps { config: Config; db: Db; store: HostStore; docker: Docker }
 
@@ -25,8 +44,8 @@ interface UserRow { id: number; username: string; pass_hash: string; totp_secret
 interface SessionRow { id_hash: string; user_id: number; totp_ok: number; created_at: number; last_seen: number }
 
 declare module 'fastify' {
-  interface FastifyRequest { user?: UserRow; session?: SessionRow }
-  interface FastifyInstance { netReconciler: NetReconciler }
+  interface FastifyRequest { user?: UserRow; session?: SessionRow; sigv4?: boolean; rawBody?: string; apiKey?: string }
+  interface FastifyInstance { netReconciler: NetReconciler; computeReconciler: ComputeReconciler; storage: { start: () => void; stop: () => void }; monitoring: { start: () => void; stop: () => void }; appsvc: AppSvc; stacks: StackEngine }
 }
 
 const COOKIE = 'hc_session';
@@ -104,9 +123,28 @@ export function buildApp({ config, db, store, docker }: Deps): FastifyInstance {
   }
 
   // ------------------------------------------------------------ guards
+  // In-process calls from the stack engine (app.inject) carry a per-process token and the user they act for.
+  const internalToken = newToken();
+  // API keys (hc CLI) may use: everything under /v1/stacks ("stacks" scope) and read-only lists ("read" or "stacks").
+  const KEY_READ = ['/v1/stacks', '/v1/instances', '/v1/services', '/v1/vpcs', '/v1/subnets', '/v1/security-groups', '/v1/buckets', '/v1/volumes', '/v1/queues', '/v1/topics', '/v1/alarms', '/v1/appconfig'];
   app.addHook('onRequest', async (req, reply) => {
     const url = req.url.split('?')[0]!;
     if (url === '/healthz' || !url.startsWith('/v1/')) return;
+
+    const internal = req.headers['x-hc-internal'];
+    if (typeof internal === 'string') {
+      if (!safeEqual(internal, internalToken)) return reply.code(401).send({ error: 'bad internal token' });
+      const u = db.prepare('SELECT * FROM users WHERE username = ?').get(String(req.headers['x-hc-user'] ?? '')) as UserRow | undefined;
+      if (!u) return reply.code(401).send({ error: 'unknown user' });
+      req.user = u;
+      return;
+    }
+    if (String(req.headers.authorization ?? '').startsWith('AWS4-HMAC-SHA256 ')) {
+      const ok = url === '/v1/stacks' || url.startsWith('/v1/stacks/') || (req.method === 'GET' && KEY_READ.some((p) => url === p || url.startsWith(`${p}/`)));
+      if (!ok) return reply.code(403).send({ error: 'API keys can use /v1/stacks and read-only lists; everything else needs the Console.' });
+      req.sigv4 = true; // checked in preHandler, once the raw body is in
+      return;
+    }
 
     // hc-agent (Windows) and hc-netd (WSL) share the local agent token.
     if (url.startsWith('/v1/agent/') || url.startsWith('/v1/netd/')) {
@@ -125,6 +163,37 @@ export function buildApp({ config, db, store, docker }: Deps): FastifyInstance {
     req.session = s.session;
     if (url.startsWith('/v1/auth/')) return; // TOTP setup/verify/logout work before the second factor
     if (!s.session.totp_ok) return reply.code(401).send({ error: 'second factor required' });
+  });
+
+  // Signed requests: keep the exact body bytes (the signature covers them), then check the signature.
+  app.addHook('preParsing', async (req, _reply, payload) => {
+    if (!req.sigv4) return payload;
+    const chunks: Buffer[] = [];
+    let n = 0;
+    for await (const c of payload) { n += (c as Buffer).length; if (n > 256 * 1024) throw new HttpError(413, 'Body too large.'); chunks.push(c as Buffer); }
+    const buf = Buffer.concat(chunks);
+    req.rawBody = buf.toString('utf8');
+    return Object.assign(Readable.from([buf]), { receivedEncodedLength: buf.length });
+  });
+  app.addHook('preHandler', async (req, reply) => {
+    if (!req.sigv4) return;
+    const parts = parseAuth(req.headers.authorization);
+    if (!parts) return reply.code(401).send({ error: 'Malformed AWS4-HMAC-SHA256 Authorization header.' });
+    const k = await appsvc!.keys.lookup(parts.keyId).catch(() => null);
+    if (!k) return reply.code(401).send({ error: `Unknown access key ${parts.keyId}.` });
+    const path = `${String(req.headers['x-forwarded-prefix'] ?? '')}${req.url.split('?')[0]}`;
+    const why = verify({ method: req.method, path, query: req.query as Record<string, string>, headers: req.headers, body: req.rawBody ?? '' }, parts, k.secret);
+    if (why) return reply.code(401).send({ error: `Signature check failed: ${why}.` });
+    const url = req.url.split('?')[0]!;
+    const isStacks = url === '/v1/stacks' || url.startsWith('/v1/stacks/');
+    if (isStacks ? !k.scopes.includes('stacks') : !(k.scopes.includes('read') || k.scopes.includes('stacks'))) {
+      return reply.code(403).send({ error: `This key (${k.scopes.join(', ')}) may not do that. Create a key with the ${isStacks ? 'stacks' : 'read'} scope.` });
+    }
+    const u = db.prepare('SELECT * FROM users WHERE username = ?').get(k.owner) as UserRow | undefined;
+    if (!u) return reply.code(401).send({ error: 'The owner of this key no longer exists.' });
+    req.user = u;
+    req.apiKey = parts.keyId;
+    appsvc!.keys.touch(parts.keyId);
   });
 
   app.setErrorHandler((err, req, reply) => {
@@ -199,6 +268,57 @@ export function buildApp({ config, db, store, docker }: Deps): FastifyInstance {
     db.prepare('DELETE FROM sessions WHERE id_hash = ?').run(req.session!.id_hash);
     audit(req, req.user!.username, 'SignOut', null, 'OK');
     setCookie(reply, null);
+    return { ok: true };
+  });
+
+  // ------------------------------------------------------------ account (Settings page)
+  // Sessions are shown by a short prefix of their hash; the token itself is never stored or shown.
+  const pubId = (h: string) => h.slice(0, 12);
+  app.get('/v1/account', async (req): Promise<AccountView> => {
+    const u = req.user!;
+    const created = (db.prepare('SELECT created_at FROM users WHERE id = ?').get(u.id) as { created_at: number }).created_at;
+    const rows = db.prepare('SELECT * FROM sessions WHERE user_id = ? AND totp_ok = 1 ORDER BY last_seen DESC').all(u.id) as unknown as SessionRow[];
+    return {
+      username: u.username, totpEnrolled: !!u.totp_enrolled, createdAt: created, idleMinutes: config.sessionIdleMin,
+      sessions: rows.map((s) => ({ id: pubId(s.id_hash), current: s.id_hash === req.session!.id_hash, createdAt: s.created_at, lastSeen: s.last_seen })),
+    };
+  });
+
+  app.post('/v1/account/password', async (req, reply) => {
+    const b = z.object({ current: z.string().min(1).max(256), next: z.string().max(256) }).parse(req.body);
+    const u = req.user!;
+    const key = `password:${u.id}`;
+    if (limited(key)) return reply.code(429).send({ error: 'Too many attempts. Wait 15 minutes.' });
+    if (!verifyPassword(b.current, u.pass_hash)) {
+      fail(key);
+      audit(req, u.username, 'ChangePassword', null, 'FAILED', 'current password wrong');
+      return reply.code(400).send({ error: 'Current password: that is not your current password.' });
+    }
+    const c = checkPassword(b.next, { username: u.username, current: b.current });
+    if (!c.ok) return reply.code(400).send({ error: `New password: ${c.error}` });
+    db.prepare('UPDATE users SET pass_hash = ? WHERE id = ?').run(hashPassword(b.next), u.id);
+    // A new password signs out every other device (someone else may have known the old one).
+    const out = db.prepare('DELETE FROM sessions WHERE user_id = ? AND id_hash != ?').run(u.id, req.session!.id_hash).changes;
+    audit(req, u.username, 'ChangePassword', null, 'OK', `other sessions signed out: ${out}`);
+    return { ok: true, signedOut: Number(out) };
+  });
+
+  app.post('/v1/account/sessions/sign-out-others', async (req) => {
+    const u = req.user!;
+    const out = db.prepare('DELETE FROM sessions WHERE user_id = ? AND id_hash != ?').run(u.id, req.session!.id_hash).changes;
+    audit(req, u.username, 'SignOutOthers', null, 'OK', `${out} session(s)`);
+    return { ok: true, signedOut: Number(out) };
+  });
+
+  app.delete('/v1/account/sessions/:id', async (req, reply) => {
+    const { id } = z.object({ id: z.string().regex(/^[0-9a-f]{12}$/) }).parse(req.params);
+    const u = req.user!;
+    if (pubId(req.session!.id_hash) === id) return reply.code(400).send({ error: 'That is this session: use Sign out instead.' });
+    const rows = db.prepare('SELECT id_hash FROM sessions WHERE user_id = ?').all(u.id) as { id_hash: string }[];
+    const hit = rows.find((r) => pubId(r.id_hash) === id);
+    if (!hit) return reply.code(404).send({ error: 'That session has already ended.' });
+    db.prepare('DELETE FROM sessions WHERE id_hash = ?').run(hit.id_hash);
+    audit(req, u.username, 'SignOutSession', id, 'OK');
     return { ok: true };
   });
 
@@ -296,6 +416,15 @@ export function buildApp({ config, db, store, docker }: Deps): FastifyInstance {
       latencyMs: null,
       detail: !nd ? 'never reported (firewall rules not applied)' : `${nd.message} · ${ndAge} s ago`,
     });
+    if (config.lbApiUrl) {
+      const t = performance.now();
+      try {
+        const r = await fetch(`${config.lbApiUrl}/ping`, { signal: AbortSignal.timeout(2000) });
+        items.push({ name: 'hc-lb', state: r.ok ? 'ok' : 'degraded', latencyMs: Math.round(performance.now() - t) });
+      } catch {
+        items.push({ name: 'hc-lb', state: 'down', latencyMs: null, detail: 'load balancer not answering' });
+      }
+    }
     const c = await consoleCheck;
     if (c) items.push(c);
     return items;
@@ -348,11 +477,23 @@ export function buildApp({ config, db, store, docker }: Deps): FastifyInstance {
   });
 
   app.get('/v1/audit', async (req) => {
-    const q = z.object({ limit: z.coerce.number().int().min(1).max(200).default(50), before: z.coerce.number().int().optional() }).parse(req.query);
-    const rows = q.before
-      ? db.prepare('SELECT * FROM audit_log WHERE id < ? ORDER BY id DESC LIMIT ?').all(q.before, q.limit)
-      : db.prepare('SELECT * FROM audit_log ORDER BY id DESC LIMIT ?').all(q.limit);
-    return rows as unknown as AuditEntry[];
+    const q = z.object({
+      limit: z.coerce.number().int().min(1).max(200).default(50), before: z.coerce.number().int().optional(),
+      q: z.string().max(100).optional(), result: z.enum(['OK', 'FAILED']).optional(),
+    }).parse(req.query);
+    // Filters (Phase 5 audit page): text matches who / action / resource / detail; optional result.
+    const where: string[] = [];
+    const args: (string | number)[] = [];
+    if (q.before) { where.push('id < ?'); args.push(q.before); }
+    if (q.result) { where.push('result = ?'); args.push(q.result); }
+    if (q.q?.trim()) {
+      // '!' as the LIKE escape character, so % and _ typed by the user match literally.
+      const like = `%${q.q.trim().replace(/[%_!]/g, (c) => `!${c}`)}%`;
+      where.push("(actor LIKE ? ESCAPE '!' OR action LIKE ? ESCAPE '!' OR resource LIKE ? ESCAPE '!' OR detail LIKE ? ESCAPE '!')");
+      args.push(like, like, like, like);
+    }
+    const sql = `SELECT * FROM audit_log ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY id DESC LIMIT ?`;
+    return db.prepare(sql).all(...args, q.limit) as unknown as AuditEntry[];
   });
 
   // ------------------------------------------------------------ hc-agent
@@ -376,7 +517,89 @@ export function buildApp({ config, db, store, docker }: Deps): FastifyInstance {
   const netStore = new NetStore(db, config.reservedCidrs);
   const netReconciler = new NetReconciler(netStore, docker, (actor, action, resource, result, detail) => audit(null, actor, action, resource, result, detail), app.log);
   app.decorate('netReconciler', netReconciler);
-  const net = registerNetRoutes(app, { store: netStore, reconciler: netReconciler, docker, audit });
+  // ------------------------------------------------------------ Phase 3: compute
+  const storageStore = new StorageStore(db);
+  // The WSL VM's threads (what workloads share). Not availableParallelism(): inside this container it reports
+  // hc-api's own 1-CPU limit, which made the workload CPU limit look like 1 CPU.
+  const threads = osCpus().length || 1;
+  const computeStore = new ComputeStore(db, { subnet: (id) => netStore.subnetOrNull(id) }, {
+    threads: () => threads,
+    limit: () => { const l = limits(); return { memBytes: l.workloadRamBytes, cpus: +((threads * l.workloadCpuPct) / 100).toFixed(2) }; },
+  });
+  let appsvc: AppSvc | null = null; // Phase 6, created below (it needs the reconciler too)
+  const computeReconciler = new ComputeReconciler({
+    store: computeStore, net: netStore, docker, log: app.log,
+    audit: (actor, action, resource, result, detail) => audit(null, actor, action, resource, result, detail),
+    lb: new LbWriter(config.lbDir), lbApiUrl: config.lbApiUrl, lbContainer: config.lbContainer,
+    mounts: (id) => storageStore.mountsOf(id), releaseVolumes: (id) => { storageStore.releaseFrom(id); },
+    resolveEnv: (env) => appsvc!.resolveEnv(env),
+    endpoints: { networks: () => appsvc?.endpointNetworks() ?? new Set(), hosts: ENDPOINT_HOSTS, token: config.vpceToken },
+  });
+  app.decorate('computeReconciler', computeReconciler);
+  registerComputeRoutes(app, {
+    db, store: computeStore, net: netStore, reconciler: computeReconciler, docker, audit,
+    volumes: { check: (v, p) => { storageStore.checkAttachAtLaunch(v, p); }, attach: (v, i, p) => storageStore.attachRaw(v, i, p) },
+    envRefs: (env) => appsvc?.checkRefs(env),
+  });
+
+  // ------------------------------------------------------------ Phase 4: storage
+  const storage = registerStorageRoutes(app, {
+    store: storageStore, garage: config.garage ? new Garage(config.garage) : null, docker, compute: computeStore, computeReconciler,
+    audit, log: app.log, s3Endpoint: config.s3PublicEndpoint,
+  });
+  app.decorate('storage', storage);
+
+  // ------------------------------------------------------------ Phase 6: app services
+  const ntfy = config.ntfyUrl ? new Ntfy(config.ntfyUrl) : null;
+  appsvc = registerAppSvcRoutes(app, {
+    db, audit, log: app.log, docker, kms: config.kmsUrl ? new Kms(config.kmsUrl) : null, sqs: config.sqsUrl ? new Sqs(config.sqsUrl) : null,
+    ntfy, vpceToken: config.vpceToken, net: netStore, compute: computeStore, computeReconciler,
+  });
+  app.decorate('appsvc', appsvc);
+  const svc6 = appsvc;
+
+  // ------------------------------------------------------------ Phase 5: monitoring
+  const stats = new StatsCollector(docker, app.log, () => !!store.latest?.battery.onBattery);
+  const monitoring = registerMonitoringRoutes(app, {
+    db, audit, log: app.log,
+    vm: config.vmUrl ? new Vm(config.vmUrl) : null, vl: config.vlUrl ? new Vl(config.vlUrl) : null, ntfy,
+    publish: (id, subject, message) => svc6.publish(id, subject, message),
+    topicExists: (id) => { try { svc6.topics.get(id); return true; } catch { return false; } },
+    metricsText: async () => {
+      const mem = readMeminfo();
+      const buckets = await storage.buckets().catch(() => []);
+      return renderMetrics({
+        snapshot: store.latest, snapshotAgeSec: store.ageSec(), wsl: { totalBytes: mem.totalBytes, availableBytes: mem.availableBytes },
+        containers: stats.samples,
+        instances: computeStore.instanceRows().filter((i) => i.desired === 'running').map((i) => ({ id: i.id, name: i.name, running: i.state === 'running' })),
+        services: computeStore.serviceRows().filter((s) => !s.deleting).map((s) => ({ id: s.id, name: s.name, desired: s.desired_count, healthy: (computeStore.tasks.get(s.id) ?? []).filter((t) => t.state === 'healthy').length })),
+        volumes: storageStore.volumeRows().map((v) => ({ id: v.id, name: v.name, usedBytes: v.used_bytes, quotaBytes: v.quota_bytes })),
+        buckets: buckets.map((b) => ({ name: b.name, bytes: b.bytes, objects: b.objects, quotaBytes: b.quotaBytes })),
+      });
+    },
+    resolve: (t) => {
+      if (!t) return { name: null, page: null };
+      if (t.startsWith('i-')) { try { return { name: computeStore.instanceRow(t).name, page: `instances/${t}` }; } catch { return { name: t, page: null }; } }
+      if (t.startsWith('svc-')) { try { return { name: computeStore.serviceRow(t).name, page: `services/${t}` }; } catch { return { name: t, page: null }; } }
+      if (t.startsWith('vol-')) { try { return { name: storageStore.volumeRow(t).name, page: 'volumes' }; } catch { return { name: t, page: null }; } }
+      return { name: t, page: 'buckets' };
+    },
+  });
+  app.decorate('monitoring', { start: () => { stats.start(); monitoring.start(); }, stop: () => { stats.stop(); monitoring.stop(); } });
+
+  // ------------------------------------------------------------ Phase 6 Part B: stacks
+  const stacks = new StackEngine(db, (user) => async (method, url, body) => {
+    const r = await app.inject({ method, url, payload: body === undefined ? undefined : (body as object), headers: { 'x-hc-internal': internalToken, 'x-hc-user': user } });
+    let j: { error?: string } | null = null;
+    try { j = r.body ? JSON.parse(r.body) : null; } catch { /* not JSON */ }
+    if (r.statusCode >= 400) throw new HttpError(r.statusCode, j?.error ?? (r.body.slice(0, 200) || `HTTP ${r.statusCode}`));
+    return j as never;
+  }, (actor, action, resource, result, detail) => audit(null, actor, action, resource, result, detail), app.log);
+  stacks.recover();
+  registerStackRoutes(app, stacks);
+  app.decorate('stacks', stacks);
+
+  const net = registerNetRoutes(app, { store: netStore, reconciler: netReconciler, docker, audit, subnetInUse: (id) => computeStore.subnetInUse(id) });
   netdStatus = net.netdStatus;
 
   return app;

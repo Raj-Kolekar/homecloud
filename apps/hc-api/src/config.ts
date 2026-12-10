@@ -11,6 +11,22 @@ export interface Config {
   defaultWorkloadRamGiB: number;
   /** Extra blocks VPCs may not overlap, e.g. the home Wi-Fi (Phase 2). */
   reservedCidrs: string[];
+  /** Phase 3 load balancer: shared config folder, Traefik's internal API, and its container name (null = no LB). */
+  lbDir: string | null;
+  lbApiUrl: string | null;
+  lbContainer: string | null;
+  /** Phase 4 storage (Garage). Null admin URL = no buckets on this host. */
+  garage: { adminUrl: string; s3Url: string; adminToken: string; keyId: string; secret: string } | null;
+  s3PublicEndpoint: string;
+  /** Phase 5 monitoring endpoints (null = not on this host). */
+  vmUrl: string | null;
+  vlUrl: string | null;
+  ntfyUrl: string | null;
+  /** Phase 6 app services (null = not on this host). */
+  kmsUrl: string | null;
+  sqsUrl: string | null;
+  /** Shared secret hc-lb adds to VPC-endpoint requests (/vpce/*), so only hc-lb can claim "this came from VPC x". */
+  vpceToken: string | null;
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
@@ -27,5 +43,18 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     cookieSecure: (env.COOKIE_SECURE ?? 'true') !== 'false',
     defaultWorkloadRamGiB: Number(env.WORKLOAD_RAM_GIB ?? 2.5),
     reservedCidrs: (env.HC_RESERVED_CIDRS ?? '192.168.1.0/24').split(',').map((s) => s.trim()).filter(Boolean),
+    lbDir: env.LB_DIR || null,
+    lbApiUrl: (env.LB_API_URL || '').replace(/\/$/, '') || null,
+    lbContainer: env.LB_CONTAINER || null,
+    garage: env.GARAGE_ADMIN_URL && env.GARAGE_ADMIN_TOKEN && env.HC_S3_KEY_ID && env.HC_S3_SECRET
+      ? { adminUrl: env.GARAGE_ADMIN_URL, s3Url: env.GARAGE_S3_URL ?? 'http://hc-garage:3900', adminToken: env.GARAGE_ADMIN_TOKEN, keyId: env.HC_S3_KEY_ID, secret: env.HC_S3_SECRET }
+      : null,
+    s3PublicEndpoint: env.S3_PUBLIC_ENDPOINT ?? 'http://127.0.0.1:3900',
+    vmUrl: env.VM_URL || null,
+    vlUrl: env.VL_URL || null,
+    ntfyUrl: env.NTFY_URL || null,
+    kmsUrl: env.KMS_URL || null,
+    sqsUrl: env.SQS_URL || null,
+    vpceToken: env.HC_VPCE_TOKEN && env.HC_VPCE_TOKEN.length >= 32 ? env.HC_VPCE_TOKEN : null,
   };
 }

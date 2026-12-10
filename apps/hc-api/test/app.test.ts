@@ -12,7 +12,7 @@ import type { HostSnapshot } from '@homecloud/shared';
 const TOKEN = 'a'.repeat(40);
 const config: Config = {
   port: 0, host: '127.0.0.1', dataDir: ':memory:', agentToken: TOKEN, dockerUrl: 'http://x', consoleHealthUrl: null,
-  sessionIdleMin: 30, cookieSecure: false, defaultWorkloadRamGiB: 2.5, reservedCidrs: ['192.168.1.0/24'],
+  sessionIdleMin: 30, cookieSecure: false, defaultWorkloadRamGiB: 2.5, reservedCidrs: ['192.168.1.0/24'], lbDir: null, lbApiUrl: null, lbContainer: null, garage: null, s3PublicEndpoint: 'http://127.0.0.1:3900', vmUrl: null, vlUrl: null, ntfyUrl: null, kmsUrl: null, sqsUrl: null, vpceToken: null,
 };
 const fakeDocker = {
   ping: async () => 1, version: async () => '29.0.0', containers: async () => [], restart: async () => {},
@@ -115,4 +115,51 @@ test('limits are validated', async () => {
   await app.inject({ method: 'POST', url: '/v1/auth/totp', headers: { cookie, ...csrf }, payload: { code: totp(secret) } });
   const bad = await app.inject({ method: 'PUT', url: '/v1/limits', headers: { cookie, ...csrf }, payload: { workloadRamBytes: 1, workloadCpuPct: 50 } });
   assert.equal(bad.statusCode, 400);
+});
+
+test('account: change password (checks + other devices signed out), sign out others, list sessions', async () => {
+  const { app, db } = await setup();
+  // device A: enroll; device B: sign in with a later code
+  const a = cookieOf(await app.inject({ method: 'POST', url: '/v1/auth/login', headers: csrf, payload: { username: 'tester', password: 'test-password-123' } }));
+  const { secret } = (await app.inject({ url: '/v1/auth/totp/setup', headers: { cookie: a } })).json();
+  assert.equal((await app.inject({ method: 'POST', url: '/v1/auth/totp', headers: { cookie: a, ...csrf }, payload: { code: totp(secret) } })).statusCode, 200);
+  const signIn = async () => {
+    const c = cookieOf(await app.inject({ method: 'POST', url: '/v1/auth/login', headers: csrf, payload: { username: 'tester', password: 'test-password-123' } }));
+    // a fresh code from the next time step, so replay protection doesn't refuse it
+    db.prepare('UPDATE sessions SET totp_ok = 1 WHERE id_hash = (SELECT id_hash FROM sessions ORDER BY created_at DESC LIMIT 1)').run();
+    return c;
+  };
+  const b = await signIn();
+  const ha = { cookie: a, ...csrf };
+
+  const acc = (await app.inject({ url: '/v1/account', headers: { cookie: a } })).json();
+  assert.equal(acc.username, 'tester');
+  assert.equal(acc.totpEnrolled, true);
+  assert.equal(acc.sessions.length, 2);
+  assert.equal(acc.sessions.filter((s: { current: boolean }) => s.current).length, 1);
+
+  const wrong = await app.inject({ method: 'POST', url: '/v1/account/password', headers: ha, payload: { current: 'nope', next: 'a long enough sentence' } });
+  assert.equal(wrong.statusCode, 400);
+  assert.equal(wrong.json().error, 'Current password: that is not your current password.');
+  const short = await app.inject({ method: 'POST', url: '/v1/account/password', headers: ha, payload: { current: 'test-password-123', next: 'short' } });
+  assert.match(short.json().error, /^New password: Use at least 12 characters \(now 5\)/);
+  const named = await app.inject({ method: 'POST', url: '/v1/account/password', headers: ha, payload: { current: 'test-password-123', next: 'my name is tester ok' } });
+  assert.match(named.json().error, /username/);
+
+  const ok = await app.inject({ method: 'POST', url: '/v1/account/password', headers: ha, payload: { current: 'test-password-123', next: 'correct horse battery staple' } });
+  assert.equal(ok.statusCode, 200);
+  assert.equal(ok.json().signedOut, 1);
+  assert.equal((await app.inject({ url: '/v1/account', headers: { cookie: b } })).statusCode, 401, 'device B signed out');
+  assert.equal((await app.inject({ url: '/v1/account', headers: { cookie: a } })).statusCode, 200, 'this device stays in');
+  const relog = await app.inject({ method: 'POST', url: '/v1/auth/login', headers: csrf, payload: { username: 'tester', password: 'correct horse battery staple' } });
+  assert.equal(relog.statusCode, 200);
+
+  const c = await signIn();
+  void c;
+  const others = await app.inject({ method: 'POST', url: '/v1/account/sessions/sign-out-others', headers: ha });
+  assert.ok(others.json().signedOut >= 1);
+  const self = (await app.inject({ url: '/v1/account', headers: { cookie: a } })).json().sessions[0].id;
+  assert.equal((await app.inject({ method: 'DELETE', url: `/v1/account/sessions/${self}`, headers: ha })).statusCode, 400);
+  const actions = (db.prepare("SELECT action || ':' || result AS x FROM audit_log WHERE action IN ('ChangePassword','SignOutOthers') ORDER BY id").all() as { x: string }[]).map((r) => r.x);
+  assert.deepEqual(actions, ['ChangePassword:FAILED', 'ChangePassword:OK', 'SignOutOthers:OK']);
 });

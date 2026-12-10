@@ -11,7 +11,11 @@ import { checkReachability } from './reachability.ts';
 
 type Audit = (req: FastifyRequest | null, actor: string, action: string, resource: string | null, result: 'OK' | 'FAILED' | 'DENIED', detail?: string) => void;
 
-export interface NetDeps { store: NetStore; reconciler: NetReconciler; docker: Docker; audit: Audit }
+export interface NetDeps {
+  store: NetStore; reconciler: NetReconciler; docker: Docker; audit: Audit;
+  /** Plain-word reason a subnet still holds instances/services (Phase 3), or null. */
+  subnetInUse?: (subnetId: string) => string | null;
+}
 
 const Name = z.string().min(1).max(40);
 const Id = (p: string) => z.string().regex(new RegExp(`^${p}-[0-9a-f]{8}$`), `expected a ${p}- id`);
@@ -20,7 +24,7 @@ export function netRuleset(store: NetStore) {
   return renderRuleset({ vpcs: store.vpcRows(), subnets: store.subnetRows(), rules: store.ruleRows(), attachments: store.attachments() });
 }
 
-export function registerNetRoutes(app: FastifyInstance, { store, reconciler, docker, audit }: NetDeps): { netdStatus: () => NetdStatus | null } {
+export function registerNetRoutes(app: FastifyInstance, { store, reconciler, docker, audit, subnetInUse }: NetDeps): { netdStatus: () => NetdStatus | null } {
   let netd: NetdStatus | null = null;
   const who = (req: FastifyRequest) => req.user!.username;
 
@@ -82,6 +86,8 @@ export function registerNetRoutes(app: FastifyInstance, { store, reconciler, doc
   app.delete('/v1/subnets/:id', async (req) => {
     const { id } = z.object({ id: Id('subnet') }).parse(req.params);
     const row = store.subnetRow(id);
+    const busy = subnetInUse?.(id);
+    if (busy) throw new HttpError(409, `Can't delete subnet ${row.name} yet. ${busy}`);
     store.setSubnetState(id, 'deleting', 'Removing its Docker network…');
     audit(req, who(req), 'DeleteSubnet', id, 'OK', row.name);
     reconciler.kick();

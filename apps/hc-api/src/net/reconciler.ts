@@ -19,6 +19,7 @@ export class NetReconciler {
   private again = false;
   lastRunAt = 0;
   lastError: string | null = null;
+  private lastLoggedAt = 0;
 
   constructor(store: NetStore, docker: Docker, audit: AuditFn, log: Log) {
     this.store = store;
@@ -41,7 +42,13 @@ export class NetReconciler {
     if (this.running) { this.again = true; return; }
     this.running = true;
     void this.reconcile()
-      .catch((e) => { this.lastError = String(e); this.log.error({ err: e }, 'network reconcile failed'); })
+      .then(() => { if (this.lastError) this.log.info({}, 'network reconcile recovered'); this.lastError = null; })
+      .catch((e) => {
+        // Same error again? Log it once a minute, not every pass (no endless log spam).
+        const msg = String(e);
+        if (msg !== this.lastError || Date.now() - this.lastLoggedAt > 60_000) { this.log.error({ err: e }, 'network reconcile failed'); this.lastLoggedAt = Date.now(); }
+        this.lastError = msg;
+      })
       .finally(() => {
         this.running = false;
         this.lastRunAt = Date.now();
