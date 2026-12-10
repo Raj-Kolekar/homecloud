@@ -19,6 +19,16 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+  cfn-lint:
+    # Phase 7: the AWS templates (aws/cfn) must lint clean for ap-south-1 before anything is deployed.
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install cfn-lint==1.62.0
+      - run: cfn-lint --regions ap-south-1 -- aws/cfn/*.yaml
   e2e:
     # Console regression suite (Playwright, tests/e2e). Allowed to fail for now (owner's call, 2026-12-09);
     # it never blocks a merge. Same suite runs on the laptop with `npm run e2e` (uses the installed Edge).

@@ -1,0 +1,59 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  HomeCloud lab (ADR-0006, hc-labs-*): one small Lambda function to try, then delete. Free tier covers it. Invoke it
+  from the AWS console's Test tab; there is no public URL. Delete the stack when you're done.
+
+Parameters:
+  Greeting:
+    Type: String
+    Default: Hello from AWS Lambda, deployed by HomeCloud
+    MaxLength: 200
+
+Resources:
+  FnRole:
+    Type: AWS::IAM::Role
+    Properties:
+      Path: /homecloud/
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - { Effect: Allow, Principal: { Service: lambda.amazonaws.com }, Action: sts:AssumeRole }
+      ManagedPolicyArns:
+        - !Sub arn:${AWS::Partition}:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+      Tags:
+        - { Key: project, Value: homecloud }
+        - { Key: stack, Value: hc-labs-lambda }
+
+  FnLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: /aws/lambda/hc-labs-hello
+      RetentionInDays: 3
+      Tags:
+        - { Key: project, Value: homecloud }
+        - { Key: stack, Value: hc-labs-lambda }
+
+  Fn:
+    Type: AWS::Lambda::Function
+    DependsOn: FnLogs
+    Properties:
+      FunctionName: hc-labs-hello
+      Runtime: python3.13
+      Handler: index.handler
+      Role: !GetAtt FnRole.Arn
+      MemorySize: 128
+      Timeout: 5
+      Environment:
+        Variables: { GREETING: !Ref Greeting }
+      Code:
+        ZipFile: |
+          import json, os
+          def handler(event, context):
+              return {"message": os.environ["GREETING"], "you_sent": event}
+      Tags:
+        - { Key: project, Value: homecloud }
+        - { Key: stack, Value: hc-labs-lambda }
+
+Outputs:
+  FunctionName:
+    Value: !Ref Fn

@@ -1,0 +1,65 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  HomeCloud off-site backup bucket (ADR-0006): private, versioned, encrypted, HTTPS only. Objects move to Glacier
+  Instant Retrieval after 30 days; replaced/deleted versions are removed after 90 days. Deleting the stack KEEPS the
+  bucket and its data (DeletionPolicy: Retain), so a click can't erase your backups.
+
+Parameters:
+  BucketSuffix:
+    Type: String
+    AllowedPattern: '^[a-z0-9][a-z0-9-]{2,30}$'
+    ConstraintDescription: 3-31 lowercase letters, digits and dashes.
+    Description: Bucket names are global; the bucket is hc-backup-<suffix>, e.g. your initials and a number.
+
+Resources:
+  BackupBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketName: !Sub hc-backup-${BucketSuffix}
+      VersioningConfiguration: { Status: Enabled }
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: { SSEAlgorithm: AES256 }
+            BucketKeyEnabled: true
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules: [{ ObjectOwnership: BucketOwnerEnforced }]
+      LifecycleConfiguration:
+        Rules:
+          - Id: to-glacier-ir
+            Status: Enabled
+            Transitions: [{ StorageClass: GLACIER_IR, TransitionInDays: 30 }]
+            NoncurrentVersionExpiration: { NoncurrentDays: 90 }
+            AbortIncompleteMultipartUpload: { DaysAfterInitiation: 7 }
+      Tags:
+        - { Key: project, Value: homecloud }
+        - { Key: stack, Value: hc-backup }
+
+  TlsOnly:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref BackupBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: HttpsOnly
+            Effect: Deny
+            Principal: "*"
+            Action: s3:*
+            Resource:
+              - !GetAtt BackupBucket.Arn
+              - !Sub ${BackupBucket.Arn}/*
+            Condition:
+              Bool: { "aws:SecureTransport": "false" }
+
+Outputs:
+  BucketName:
+    Value: !Ref BackupBucket
+  BucketArn:
+    Value: !GetAtt BackupBucket.Arn
