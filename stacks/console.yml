@@ -25,7 +25,9 @@ services:
       INFO: 1
       SYSTEM: 1       # /system/df for the Clean up preview
       BUILD: 1        # prune build cache
-      POST: 1         # needed for restart/prune; EXEC, VOLUMES, SECRETS stay off
+      VOLUMES: 1      # Phase 4: volumes for instances
+      EVENTS: 1       # Phase 5: Vector follows container starts/stops for logs
+      POST: 1         # needed for restart/prune/create; EXEC and SECRETS stay off
       LOG_LEVEL: warning
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
@@ -45,9 +47,21 @@ services:
       DOCKER_URL: http://hc-docker-proxy:2375
       CONSOLE_HEALTH_URL: http://hc-console:8080/healthz
       WORKLOAD_RAM_GIB: "2.5"
+      LB_DIR: /lb                     # Phase 3: Traefik config for hc-lb, written by hc-api
+      LB_API_URL: http://hc-lb:8081   # Traefik's internal API (health of service copies)
+      LB_CONTAINER: hc-lb
+      GARAGE_ADMIN_URL: http://hc-garage:3903   # Phase 4 (GARAGE_ADMIN_TOKEN, HC_S3_KEY_ID/SECRET come from hc.env)
+      GARAGE_S3_URL: http://hc-garage:3900
+      S3_PUBLIC_ENDPOINT: http://127.0.0.1:3900
+      VM_URL: http://hc-metrics:8428           # Phase 5
+      VL_URL: http://hc-logs:9428
+      NTFY_URL: http://hc-ntfy:8080
+      KMS_URL: http://hc-kms:8080              # Phase 6 (HC_VPCE_TOKEN comes from hc.env)
+      SQS_URL: http://hc-sqs:9324
     user: node
     volumes:
       - hc-api-data:/data
+      - hc-lb-config:/lb
     tmpfs: [/tmp]
     ports:
       - "127.0.0.1:3001:3001"         # for hc-agent on Windows only (mirrored localhost); never 0.0.0.0
@@ -75,6 +89,207 @@ services:
     depends_on: [hc-api]
     labels: { hc.platform: netd }
 
+  # Phase 3: load balancer for services in public subnets. Its config is a file hc-api writes into a shared
+  # volume, so Traefik needs no Docker socket. hc-api attaches it to the public subnets it serves.
+  hc-lb:
+    <<: *hardening
+    image: traefik:v3.6.25
+    container_name: hc-lb
+    user: "65534:65534"
+    command:
+      - --entrypoints.web.address=:8000
+      - --entrypoints.internal.address=:8081      # ping + API; the API router only admits HomeCloud's Docker pool
+      - --entrypoints.vpce.address=:80            # Phase 6 VPC endpoints: ssm./sqs./... .home.internal inside a VPC
+      - --api=true
+      - --api.dashboard=false
+      - --ping=true
+      - --ping.entrypoint=internal
+      - --providers.file.directory=/lb
+      - --providers.file.watch=true
+      - --log.level=WARN
+      - --global.checknewversion=false
+      - --global.sendanonymoususage=false
+    volumes:
+      - hc-lb-config:/lb:ro
+    tmpfs: [/tmp]
+    ports:
+      - "127.0.0.1:8088:8000"         # services: http://127.0.0.1:8088/svc/<name>/ (phone: tailscale serve --https=8443)
+    networks: [hc-platform]
+    sysctls:
+      net.ipv4.ip_unprivileged_port_start: "80"   # port 80 without root or extra capabilities
+    mem_limit: 96m
+    cpus: 0.5
+    healthcheck:
+      test: ["CMD", "traefik", "healthcheck", "--ping", "--ping.entrypoint=internal", "--entrypoints.internal.address=:8081"]
+      interval: 15s
+      timeout: 3s
+      retries: 3
+    depends_on: [hc-api]
+    labels: { hc.platform: lb }
+
+  # Phase 4: S3-compatible bucket storage (Garage, single node). Admin API only inside hc-platform; S3 API on
+  # 127.0.0.1:3900 for the aws CLI on Windows. Secrets from hc.env (GARAGE_RPC_SECRET, GARAGE_ADMIN_TOKEN).
+  hc-garage:
+    <<: *hardening
+    image: dxflrs/garage:v2.1.0
+    container_name: hc-garage
+    env_file: ../secrets/hc.env
+    volumes:
+      - ./garage/garage.toml:/etc/garage.toml:ro
+      - hc-garage-meta:/var/lib/garage/meta
+      - hc-garage-data:/var/lib/garage/data
+    ports:
+      - "127.0.0.1:3900:3900"         # S3 API: aws s3 ls --endpoint-url http://127.0.0.1:3900
+    tmpfs: [/tmp]
+    networks: [hc-platform]
+    mem_limit: 128m
+    cpus: 0.5
+    healthcheck:
+      test: ["CMD", "/garage", "status"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    labels: { hc.platform: garage }
+
+  # ---------------------------------------------------------------- Phase 5: monitoring (our CloudWatch)
+  # Metrics store. Scrapes hc-api's /v1/agent/metrics every 15 s (token from hc.env via %{HC_AGENT_TOKEN}). 30 days.
+  hc-metrics:
+    <<: *hardening
+    image: victoriametrics/victoria-metrics:v1.130.0
+    container_name: hc-metrics
+    env_file: ../secrets/hc.env
+    command:
+      - -storageDataPath=/vm
+      - -retentionPeriod=30d
+      - -promscrape.config=/etc/vm/scrape.yml
+      - -httpListenAddr=:8428
+      - -memory.allowedPercent=40
+      - -search.latencyOffset=5s
+    volumes:
+      - ./monitoring/scrape.yml:/etc/vm/scrape.yml:ro
+      - hc-metrics-data:/vm
+    tmpfs: [/tmp]
+    networks: [hc-platform]
+    mem_limit: 192m
+    cpus: 0.5
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8428/health"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+    labels: { hc.platform: metrics }
+
+  # Log store (LogsQL). 7 days.
+  hc-logs:
+    <<: *hardening
+    image: victoriametrics/victoria-logs:v1.40.0
+    container_name: hc-logs
+    command:
+      - -storageDataPath=/vl
+      - -retentionPeriod=7d
+      - -httpListenAddr=:9428
+    volumes:
+      - hc-logs-data:/vl
+    tmpfs: [/tmp]
+    networks: [hc-platform]
+    mem_limit: 160m
+    cpus: 0.5
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:9428/health"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+    labels: { hc.platform: logs }
+
+  # Log shipper: reads container logs through the Docker guard, no host mounts.
+  hc-vector:
+    <<: *hardening
+    image: timberio/vector:0.51.0-alpine
+    container_name: hc-vector
+    command: ["--config", "/etc/vector/vector.yaml"]
+    volumes:
+      - ./monitoring/vector.yaml:/etc/vector/vector.yaml:ro
+      - hc-vector-data:/var/lib/vector
+    tmpfs: [/tmp]
+    networks: [hc-platform, hc-control]
+    mem_limit: 128m
+    cpus: 0.5
+    depends_on: [hc-logs, hc-docker-proxy]
+    labels: { hc.platform: vector }
+
+  # Phone push for alarms. Phone app subscribes over Tailscale (tailscale serve --https=10443 -> 127.0.0.1:2586).
+  hc-ntfy:
+    <<: *hardening
+    image: binwiederhier/ntfy:v2.15.0
+    container_name: hc-ntfy
+    command: ["serve"]
+    environment:
+      NTFY_LISTEN_HTTP: ":8080"
+      NTFY_BEHIND_PROXY: "true"
+      NTFY_CACHE_FILE: /var/cache/ntfy/cache.db
+      NTFY_CACHE_DURATION: 24h
+    volumes:
+      - hc-ntfy-cache:/var/cache/ntfy
+    ports:
+      - "127.0.0.1:2586:8080"
+    tmpfs: [/tmp]
+    networks: [hc-platform]
+    mem_limit: 64m
+    cpus: 0.25
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/v1/health"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+    labels: { hc.platform: ntfy }
+
+  # Phase 6: KMS (local-kms speaks the real KMS API). Only hc-api talks to it; keys persist in its volume.
+  # Runs as root with every capability dropped (its data volume is root-owned); no published port.
+  hc-kms:
+    <<: *hardening
+    image: nsmithuk/local-kms:3.12.0
+    container_name: hc-kms
+    environment:
+      KMS_REGION: home-1
+      KMS_ACCOUNT_ID: "000000000000"
+      KMS_DATA_PATH: /data
+      PORT: "8080"
+    volumes:
+      - hc-kms-data:/data
+    tmpfs: [/tmp]
+    networks: [hc-platform]
+    mem_limit: 48m
+    cpus: 0.25
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- --header='X-Amz-Target: TrentService.ListKeys' --header='Content-Type: application/x-amz-json-1.1' --post-data='{}' http://127.0.0.1:8080/ >/dev/null"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+    labels: { hc.platform: kms }
+
+  # Phase 6: SQS (ElasticMQ native). aws CLI on Windows: --endpoint-url http://127.0.0.1:9324; workloads in a VPC
+  # with endpoints: http://sqs.home.internal (through hc-lb → hc-api, which checks the VPC first).
+  hc-sqs:
+    <<: *hardening
+    image: softwaremill/elasticmq-native:1.6.15
+    container_name: hc-sqs
+    user: "0:0"                       # the queue-definitions volume is root-owned; every capability is dropped
+    volumes:
+      - ./appsvc/elasticmq.conf:/opt/elasticmq.conf:ro
+      - hc-sqs-data:/data
+    tmpfs: [/tmp]
+    ports:
+      - "127.0.0.1:9324:9324"
+    networks: [hc-platform]
+    mem_limit: 128m
+    cpus: 0.5
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- 'http://127.0.0.1:9324/?Action=ListQueues' >/dev/null"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+    labels: { hc.platform: sqs }
+
   hc-console:
     <<: *hardening
     build: { context: .., dockerfile: apps/console/Dockerfile }
@@ -99,3 +314,21 @@ networks:
 volumes:
   hc-api-data:
     name: hc-api-data
+  hc-lb-config:
+    name: hc-lb-config
+  hc-garage-meta:
+    name: hc-garage-meta
+  hc-garage-data:
+    name: hc-garage-data
+  hc-metrics-data:
+    name: hc-metrics-data
+  hc-logs-data:
+    name: hc-logs-data
+  hc-vector-data:
+    name: hc-vector-data
+  hc-ntfy-cache:
+    name: hc-ntfy-cache
+  hc-kms-data:
+    name: hc-kms-data
+  hc-sqs-data:
+    name: hc-sqs-data

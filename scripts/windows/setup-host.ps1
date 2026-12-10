@@ -257,6 +257,27 @@ if ($SkipWinget) {
 }
 $script:nextSteps.Add('Tailscale tray icon > log in > Preferences > "Run unattended"  (keeps the tailnet up when nobody is signed in)')
 
+# Publish the Console (:443), the load balancer for services (:8443, Phase 3) and alarm push (:10443, Phase 5) to the tailnet only.
+# Both stay on 127.0.0.1 locally; `tailscale serve` is the only way in from other devices.
+$tsExe = Join-Path $env:ProgramFiles 'Tailscale\tailscale.exe'
+if (-not (Test-Path $tsExe)) {
+  Write-Step WARN 'Tailscale not installed yet; run this script again after logging in to publish the Console'
+} else {
+  $serve = (Invoke-Quiet $tsExe @('serve', 'status')).Out -join "`n"
+  foreach ($pub in @(@{ Port = 443; Target = 'http://127.0.0.1:3000'; Name = 'Console' }, @{ Port = 8443; Target = 'http://127.0.0.1:8088'; Name = 'services (load balancer)' }, @{ Port = 10443; Target = 'http://127.0.0.1:2586'; Name = 'alarm push (ntfy)' })) {
+    $suffix = if ($pub.Port -eq 443) { '' } else { ":$($pub.Port)" }
+    if ($serve -match [regex]::Escape($pub.Target) -and ($pub.Port -eq 443 -or $serve -match ":$($pub.Port)")) {
+      Write-Step OK "$($pub.Name) is published to the tailnet (https$suffix -> $($pub.Target))"
+    } else {
+      $port = $pub.Port; $target = $pub.Target
+      Invoke-Change "Publish $($pub.Name) to the tailnet: tailscale serve --bg --https=$port $target" {
+        $r = Invoke-Quiet $tsExe @('serve', '--bg', "--https=$port", $target)
+        if ($r.Code -ne 0) { throw "tailscale serve --https=$port failed: $($r.Out -join ' ')" }
+      }
+    }
+  }
+}
+
 # ---------------------------------------------------------------- 7. folders
 $dataDir = Join-Path $env:ProgramData 'HomeCloud\logs'
 if (Test-Path $dataDir) { Write-Step OK "$dataDir exists" }

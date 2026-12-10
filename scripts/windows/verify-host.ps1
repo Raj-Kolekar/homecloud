@@ -131,6 +131,16 @@ if ($SkipSmoke) {
   Check 'Console published to the tailnet (tailscale serve -> 127.0.0.1:3000)' {
     ((Invoke-Quiet $tsExe @('serve', 'status')).Out -join "`n") -match '127\.0\.0\.1:3000'
   }
+  Check 'Load balancer answers on http://127.0.0.1:8088 (Phase 3; 404 for an unknown service is fine)' {
+    try { (Invoke-WebRequest -Uri 'http://127.0.0.1:8088/svc/' -UseBasicParsing -TimeoutSec 5).StatusCode -gt 0 }
+    catch { [int]$_.Exception.Response.StatusCode -eq 404 }
+  }
+  Check 'Alarm push published to the tailnet (tailscale serve :10443 -> 127.0.0.1:2586)' {
+    ((Invoke-Quiet $tsExe @('serve', 'status')).Out -join "`n") -match '127\.0\.0\.1:2586'
+  }
+  Check 'Services published to the tailnet (tailscale serve :8443 -> 127.0.0.1:8088)' {
+    ((Invoke-Quiet $tsExe @('serve', 'status')).Out -join "`n") -match '127\.0\.0\.1:8088'
+  }
 }
 
 # --- info only

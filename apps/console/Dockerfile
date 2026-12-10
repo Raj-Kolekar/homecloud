@@ -8,6 +8,7 @@ COPY packages/shared/package.json packages/shared/
 COPY apps/hc-api/package.json apps/hc-api/
 COPY apps/hc-agent/package.json apps/hc-agent/
 COPY apps/hc-netd/package.json apps/hc-netd/
+COPY apps/hc-cli/package.json apps/hc-cli/
 COPY apps/console/package.json apps/console/
 RUN npm ci --workspace @homecloud/console --include-workspace-root --no-audit --no-fund
 COPY tsconfig.base.json ./
