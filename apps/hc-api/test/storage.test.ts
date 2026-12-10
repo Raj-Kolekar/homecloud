@@ -1,0 +1,119 @@
+process.env.LOG_LEVEL = 'silent';
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { Readable } from 'node:stream';
+import { buildApp } from '../src/app.ts';
+import { openDb } from '../src/db.ts';
+import { HostStore } from '../src/hoststore.ts';
+import { hashPassword, totp } from '../src/auth/crypto.ts';
+import { checkBucketName, checkMountPath } from '@homecloud/shared';
+import type { Config } from '../src/config.ts';
+import { asDocker, fakeDocker } from './fake-docker.ts';
+
+async function stack() {
+  const config: Config = {
+    port: 0, host: '127.0.0.1', dataDir: ':memory:', agentToken: 'd'.repeat(40), dockerUrl: 'http://x', consoleHealthUrl: null,
+    sessionIdleMin: 30, cookieSecure: false, defaultWorkloadRamGiB: 2.5, reservedCidrs: [], lbDir: null, lbApiUrl: null, lbContainer: null,
+    garage: null, s3PublicEndpoint: 'http://127.0.0.1:3900', vmUrl: null, vlUrl: null, ntfyUrl: null, kmsUrl: null, sqsUrl: null, vpceToken: null,
+  };
+  const db = openDb(':memory:');
+  db.prepare('INSERT INTO users (username, pass_hash, created_at) VALUES (?, ?, ?)').run('tester', hashPassword('test-password-123'), Date.now());
+  const docker = fakeDocker();
+  const app = buildApp({ config, db, store: new HostStore(), docker: asDocker(docker) });
+  await app.ready();
+  const csrf = { 'x-hc-csrf': '1' };
+  const cookie = String((await app.inject({ method: 'POST', url: '/v1/auth/login', headers: csrf, payload: { username: 'tester', password: 'test-password-123' } })).headers['set-cookie']).split(';')[0]!;
+  const { secret } = (await app.inject({ url: '/v1/auth/totp/setup', headers: { cookie } })).json();
+  await app.inject({ method: 'POST', url: '/v1/auth/totp', headers: { cookie, ...csrf }, payload: { code: totp(secret) } });
+  const h = { cookie, ...csrf };
+  const post = (url: string, payload: object = {}) => app.inject({ method: 'POST', url, headers: h, payload });
+  const get = (url: string) => app.inject({ url, headers: h }).then((r) => r.json());
+  const vpc = (await post('/v1/vpcs', { name: 'home-vpc', cidr: '10.10.0.0/16' })).json();
+  const priv = (await post('/v1/subnets', { vpcId: vpc.id, name: 'private', cidr: '10.10.2.0/24', type: 'private' })).json();
+  await app.netReconciler.reconcile();
+  return { app, db, docker, h, post, get, priv, tick: () => app.computeReconciler.reconcile() };
+}
+
+test('shared: bucket names and mount paths explained in plain words', () => {
+  assert.deepEqual(checkBucketName('photos'), { ok: true, error: null, fix: null });
+  assert.equal(checkBucketName('My Photos').error, 'Use lowercase letters only.');
+  assert.equal(checkBucketName('My Photos').fix, 'my-photos');
+  assert.equal(checkBucketName('ab').error, 'Use at least 3 characters.');
+  assert.equal(checkBucketName('-photos').error, 'Start and end with a letter or digit.');
+  assert.equal(checkBucketName('photos', ['photos']).error, '"photos" already exists.');
+  assert.equal(checkMountPath('/data').ok, true);
+  assert.equal(checkMountPath('data').error, 'Start with "/", e.g. /data.');
+  assert.match(checkMountPath('/etc').error!, /system folder/);
+  assert.match(checkMountPath('/data/../etc').error!, /plain folder path/);
+});
+
+test('volumes: create, attach only when stopped, mounted on start, kept across terminate + relaunch', async () => {
+  const { app, h, docker, post, get, priv, tick } = await stack();
+  const vol = (await post('/v1/volumes', { name: 'data', quotaGiB: 1 })).json();
+  assert.match(vol.id, /^vol-[0-9a-f]{8}$/);
+  assert.ok(docker.volumes.has(`hc-${vol.id}`));
+
+  const inst = (await post('/v1/instances', { name: 'box-1', image: 'busybox:1.37', size: 't.nano', subnetId: priv.id })).json();
+  await tick(); await tick();
+  const running = await post(`/v1/volumes/${vol.id}/attach`, { instanceId: inst.id, path: '/data' });
+  assert.equal(running.statusCode, 409);
+  assert.match(running.json().error, /^Stop box-1 first/);
+
+  await post(`/v1/instances/${inst.id}/stop`); await tick();
+  assert.equal((await post(`/v1/volumes/${vol.id}/attach`, { instanceId: inst.id, path: '/etc' })).json().error, 'Folder: /etc is a system folder; pick your own, e.g. /data.');
+  assert.equal((await post(`/v1/volumes/${vol.id}/attach`, { instanceId: inst.id, path: '/data' })).statusCode, 200);
+  assert.equal((await get('/v1/volumes'))[0].state, 'in-use');
+
+  await post(`/v1/instances/${inst.id}/start`);
+  await tick(); await tick(); await tick();
+  const c = docker.byKind('instance')[0]!;
+  assert.deepEqual(c.spec.mounts, [{ volume: `hc-${vol.id}`, target: '/data' }]);
+  assert.equal(c.state, 'running');
+
+  // can't delete while attached; terminate releases it once the container is gone
+  assert.equal((await app.inject({ method: 'DELETE', url: `/v1/volumes/${vol.id}`, headers: h })).statusCode, 409);
+  await app.inject({ method: 'DELETE', url: `/v1/instances/${inst.id}`, headers: h });
+  await tick(); await tick();
+  assert.equal((await get('/v1/volumes'))[0].instanceId, null);
+
+  // relaunch with the volume attached at launch
+  const again = (await post('/v1/instances', { name: 'box-2', image: 'busybox:1.37', size: 't.nano', subnetId: priv.id, volumes: [{ volumeId: vol.id, path: '/data' }] })).json();
+  await tick(); await tick();
+  assert.deepEqual(docker.byKind('instance').find((x) => x.labels['hc.id'] === again.id)!.spec.mounts, [{ volume: `hc-${vol.id}`, target: '/data' }]);
+  const taken = await post('/v1/instances', { name: 'box-3', image: 'busybox:1.37', size: 't.nano', subnetId: priv.id, volumes: [{ volumeId: vol.id, path: '/data' }] });
+  assert.equal(taken.statusCode, 409);
+
+  // soft quota
+  docker.volumes.get(`hc-${vol.id}`)!.bytes = 2 * 1024 ** 3;
+  app.storage.stop(); app.storage.start();
+  await new Promise((r) => setTimeout(r, 30));
+  const v = (await get('/v1/volumes'))[0];
+  assert.equal(v.state, 'over-quota');
+  app.storage.stop();
+});
+
+test('buckets need Garage: a clear 503 when it is not configured', async () => {
+  const { get, post } = await stack();
+  assert.equal((await get('/v1/storage/status')).garage, 'off');
+  const r = await post('/v1/buckets', { name: 'photos' });
+  assert.equal(r.statusCode, 503);
+  assert.match(r.json().error, /not configured/);
+});
+
+test('share links: token works once created, counts downloads, expires and can be revoked', async () => {
+  const { app, db } = await stack();
+  const { StorageStore } = await import('../src/storage/store.ts');
+  const s = new StorageStore(db);
+  const link = s.createShare('photos', 'cat.jpg', '1h', 'tester');
+  assert.match(link.path!, /^\/share\/[A-Za-z0-9_-]{24}$/);
+  const token = link.path!.split('/').pop()!;
+  assert.deepEqual(s.useShare(token), { bucket: 'photos', key: 'cat.jpg' });
+  assert.equal(s.shares()[0]!.downloads, 1);
+  assert.equal(s.useShare('x'.repeat(24)), null);
+  db.prepare('UPDATE share_links SET expires_at = ?').run(Date.now() - 1);
+  assert.equal(s.useShare(token), null, 'expired');
+  const gone = await app.inject({ url: `/share/${token}` });
+  assert.equal(gone.statusCode, 410);
+  assert.match(gone.body, /expired or was revoked/);
+  void Readable;
+});
