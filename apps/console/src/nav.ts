@@ -44,8 +44,8 @@ export const NAV: NavGroup[] = [
     { key: 'templates', label: 'Templates (Stacks)', icon: LayoutTemplate, aws: 'CloudFormation', explainer: 'One YAML file that creates (and deletes) a whole setup.' },
   ] },
   { label: 'Hybrid AWS', items: [
-    { key: 'aws', label: 'AWS stacks', icon: Cloud, aws: 'CloudFormation', phase: 7, explainer: 'Real AWS stacks in ap-south-1 you switch on and off.' },
-    { key: 'costs', label: 'Costs & budgets', icon: DollarSign, aws: 'Cost Explorer · Budgets', phase: 7, explainer: 'What AWS costs right now, this month, and against your budget.' },
+    { key: 'aws', label: 'AWS stacks', icon: Cloud, aws: 'CloudFormation', explainer: 'Real AWS stacks in ap-south-1 you switch on and off.' },
+    { key: 'costs', label: 'Costs & budgets', icon: DollarSign, aws: 'Cost Explorer · Budgets', explainer: 'What AWS costs right now, this month, and against your budget.' },
   ] },
   { items: [
     { key: 'settings', label: 'Settings', icon: Settings, aws: 'IAM · account settings', explainer: 'Your profile, password, signed-in devices, limits and theme.' },

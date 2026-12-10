@@ -5,7 +5,7 @@ import { Box, ExternalLink, Layers, Play, Plus, RefreshCw, RotateCcw, Server, Sq
 import {
   catalogImage, checkEnv, checkImageRef, checkMountPath, checkName, checkQuota, formatMem, IMAGE_CATALOG, parseEnvValue, SIZE_NAMES, SIZES,
   type AuditEntry, type CatalogImage, type DnsRecord, type InstanceView, type QuotaView, type ServiceView, type SizeName, type SubnetView,
-  type TaskState, type VolumeView, type VpcView,
+  type TaskState, type VolumeView, type VpcView, type BurstView,
 } from '@homecloud/shared';
 import { api } from '../api.ts';
 import { Button, Card, IconTile, IdChip, PageHeader, RegionBadge, Segmented, Skeleton, StatusPill } from '../components/ui.tsx';
@@ -272,9 +272,27 @@ export function InstanceList({ go }: { go: Go }) {
           </Table>
         </Card>
       )}
+      <BurstRow go={go} />
       {launching && <LaunchInstance taken={(rows ?? []).filter((r) => r.desired !== 'terminated').map((r) => r.name)} onClose={() => { sessionStorage.removeItem('hc-launch-image'); setLaunching(false); }}
         onDone={(id) => { sessionStorage.removeItem('hc-launch-image'); setLaunching(false); reload(); go(`instances/${id}`); }} />}
     </>
+  );
+}
+
+/** Phase 7: the burst EC2 in ap-south-1, listed with your home instances (managed on the AWS page). */
+function BurstRow({ go }: { go: Go }) {
+  const [b, setB] = useState<BurstView | null>(null);
+  usePoll(async (alive) => { const x = await api<BurstView>('/v1/aws/burst').catch(() => null); if (alive()) setB(x); }, 30_000, []);
+  if (!b?.exists) return null;
+  return (
+    <Card className="!py-3 flex items-center gap-3 flex-wrap text-[12.5px]">
+      <RegionBadge region="ap-south-1" />
+      <span className="font-medium">{b.tailnetName}</span>
+      <StatusPill tone={b.state === 'running' ? 'green' : b.state === 'stopped' ? 'muted' : 'blue'}>{b.state}</StatusPill>
+      <span className="font-mono text-faint">{b.type} · {b.market} · {b.privateIp ?? '—'}</span>
+      {b.state === 'running' && b.usdPerHour !== null && <span className="text-faint">≈ ${b.usdPerHour.toFixed(4)}/h · stops at {b.autoStopAt}</span>}
+      <Button small className="ml-auto" onClick={() => go('aws')}>Manage on the AWS page</Button>
+    </Card>
   );
 }
 

@@ -167,8 +167,8 @@ export function Maximized({ title, onClose, children }: { title: ReactNode; onCl
   );
 }
 
-export function Panel({ id, title, actions, children, className = '', bodyClassName = '', height = 160, resizable = true }: {
-  id: string; title: ReactNode; actions?: ReactNode; children: Body; className?: string; bodyClassName?: string; height?: number; resizable?: boolean;
+export function Panel({ id, title, label: labelProp, actions, children, className = '', bodyClassName = '', height = 160, resizable = true }: {
+  id: string; title: ReactNode; /** Spoken name when the title isn't plain text. */ label?: string; actions?: ReactNode; children: Body; className?: string; bodyClassName?: string; height?: number; resizable?: boolean;
 }) {
   const { collapsed, toggle } = usePanelState(id);
   const [max, setMax] = useState(false);
@@ -177,7 +177,7 @@ export function Panel({ id, title, actions, children, className = '', bodyClassN
   const fn = typeof children === 'function';
   // Charts get the chosen height; lists and tables scroll inside it.
   const render = (maximized: boolean, h: number) => (fn ? (children as (o: { maximized: boolean; height: number }) => ReactNode)({ maximized, height: h }) : children);
-  const label = typeof title === 'string' ? title : id;
+  const label = labelProp ?? (typeof title === 'string' ? title : id);
   const h = size.size.h;
   return (
     <section ref={size.ref} style={size.style} className={`relative bg-surface border border-line rounded-xl shadow-card min-w-0 ${collapsed ? 'self-start' : ''} ${className}`}>

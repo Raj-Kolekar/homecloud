@@ -14,6 +14,7 @@ import type { Region } from '../shell/Shell.tsx';
 import { HealthStrip } from './HealthStrip.tsx';
 
 type Range = '15m' | '1h' | '24h';
+interface AwsSummary { connected: boolean; running: number; monthToDate: number | null; currency: string }
 
 export function Overview({ go, region }: { go: (k: string) => void; region: Region }) {
   const { view, snapshot } = useLive();
@@ -25,6 +26,8 @@ export function Overview({ go, region }: { go: (k: string) => void; region: Regi
   const [compute, setCompute] = useState<{ instances: InstanceView[]; services: ServiceView[] } | null>(null);
   const [buckets, setBuckets] = useState<BucketView[] | null>(null);
   const [alarms, setAlarms] = useState<AlarmView[] | null>(null);
+  const [aws, setAws] = useState<AwsSummary | null>(null);
+  usePoll(async (alive) => { const x = await api<AwsSummary>('/v1/aws/summary').catch(() => null); if (alive()) setAws(x); }, 120_000, []);
 
   usePoll(async (alive) => {
     const r = await api<{ points: HistoryPoint[] }>(`/v1/host/history?range=${range}`);
@@ -115,8 +118,11 @@ export function Overview({ go, region }: { go: (k: string) => void; region: Regi
                 sub={firing.length ? firing.map((a) => a.name).join(' · ') : alarms?.length ? 'Watching; pushes go to your phone' : 'Create an alarm that pushes to your phone'} onClick={() => go('alarms')} />
             );
           })()}
-          {showAws && <StatCard icon={DollarSign} tone="orange" title="AWS spend" region="ap-south-1" value="—" unit="not connected" sub="Budget and spend appear in Phase 7" />}
-          {showAws && <StatCard icon={Cloud} tone="orange" title="AWS stacks" region="ap-south-1" value="0" unit="running" sub="On/off CloudFormation stacks (Phase 7)" />}
+          {showAws && <StatCard icon={DollarSign} tone="orange" title="AWS spend" region="ap-south-1"
+            value={aws?.connected && aws.monthToDate !== null ? `$${aws.monthToDate.toFixed(2)}` : '—'} unit={aws?.connected ? 'this month' : 'not connected'}
+            sub={aws?.connected ? 'From Cost Explorer, read once a day' : 'Connect your account on the AWS page'} onClick={() => go('costs')} />}
+          {showAws && <StatCard icon={Cloud} tone="orange" title="AWS stacks" region="ap-south-1" value={aws?.connected ? String(aws.running) : '0'} unit="deployed"
+            sub={aws?.connected ? 'Guardrails, network, backup, burst, labs' : 'On/off CloudFormation stacks'} onClick={() => go('aws')} />}
           {showLocal && snapshot && (
             <StatCard
               icon={Cpu}
