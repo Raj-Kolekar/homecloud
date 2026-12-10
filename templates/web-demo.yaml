@@ -1,0 +1,73 @@
+# Phase 6 demo B: one template builds a small app, and one command removes all of it.
+#   hc stack deploy web-demo -f templates/web-demo.yaml
+#   hc stack delete web-demo
+# HomeCloud works out the order from the !Ref / !GetAtt / !Sub references (VPC → subnet → secret → service ...).
+Description: A web service in its own VPC, with a bucket, a job queue, a database password and a feature flag.
+
+Parameters:
+  Copies:
+    Type: Number
+    Default: 2
+    Description: How many copies of the web service
+  BucketName:
+    Type: String
+    Default: web-demo-files
+
+Resources:
+  Vpc:
+    Type: HC::EC2::VPC
+    Properties:
+      Name: !Sub "${HC::StackName}-vpc"
+      CidrBlock: 10.50.0.0/16
+      EnableEndpoints: true          # ssm./secretsmanager./sqs./sns./appconfig.home.internal answer inside it
+
+  Public:
+    Type: HC::EC2::Subnet
+    Properties: { VpcId: !Ref Vpc, Name: public, CidrBlock: 10.50.1.0/24, Type: public }
+
+  DbPassword:
+    Type: HC::SecretsManager::Secret
+    Properties:
+      Name: !Sub "${HC::StackName}/db-password"
+      GenerateSecretString: { PasswordLength: 24 }
+
+  SiteTitle:
+    Type: HC::SSM::Parameter
+    Properties: { Name: !Sub "/${HC::StackName}/site-title", Value: Hello from a HomeCloud stack }
+
+  Jobs:
+    Type: HC::SQS::Queue
+    Properties: { QueueName: !Sub "${HC::StackName}-jobs", VisibilityTimeout: 30 }
+
+  Files:
+    Type: HC::S3::Bucket
+    Properties: { BucketName: !Ref BucketName, QuotaGiB: 1 }
+
+  Web:
+    Type: HC::ECS::Service
+    Properties:
+      Name: !Sub "${HC::StackName}-web"
+      Image: traefik/whoami:v1.10.3
+      Size: t.nano
+      SubnetId: !Ref Public
+      DesiredCount: !Ref Copies
+      Port: 80
+      Environment:
+        SITE_TITLE: !Sub "ssm:${SiteTitle}"        # resolved when each copy starts
+        DB_PASSWORD: !Sub "secret:${DbPassword}"
+        JOBS_QUEUE: !GetAtt Jobs.QueueUrl
+
+  Flags:
+    Type: HC::AppConfig::Application
+    Properties:
+      Name: !Sub "${HC::StackName}"
+      Environments: [production]
+      Profiles:
+        - Name: flags
+          Type: flags
+          Content: { new-checkout: { enabled: false } }
+          Deploy: true
+
+Outputs:
+  Url: { Value: !GetAtt Web.Url, Description: Open on the laptop at http://127.0.0.1:8088<Url> }
+  Queue: { Value: !GetAtt Jobs.QueueUrl }
