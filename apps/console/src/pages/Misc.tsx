@@ -1,30 +1,45 @@
 import { useEffect, useState } from 'react';
+import { Search } from 'lucide-react';
 import { Construction } from 'lucide-react';
 import type { AuditEntry } from '@homecloud/shared';
 import { api } from '../api.ts';
 import { findItem } from '../nav.ts';
-import { Button, Card, PageHeader } from '../components/ui.tsx';
+import { Button, Card, PageHeader, Segmented } from '../components/ui.tsx';
+import { inputCls } from '../components/forms.tsx';
 import { ActivityTable } from './Overview.tsx';
 
 export function Audit() {
   const [rows, setRows] = useState<AuditEntry[] | null>(null);
   const [more, setMore] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [text, setText] = useState('');
+  const [q, setQ] = useState('');
+  const [result, setResult] = useState<'all' | 'OK' | 'FAILED'>('all');
+  const params = (extra = '') => `/v1/audit?limit=50${q ? `&q=${encodeURIComponent(q)}` : ''}${result !== 'all' ? `&result=${result}` : ''}${extra}`;
   const load = () => {
     setError(null);
-    api<AuditEntry[]>('/v1/audit?limit=50').then((r) => { setRows(r); setMore(r.length === 50); }).catch((e) => setError((e as Error).message));
+    api<AuditEntry[]>(params()).then((r) => { setRows(r); setMore(r.length === 50); }).catch((e) => setError((e as Error).message));
   };
-  useEffect(load, []);
+  // Re-query when the filters change (they are user choices, not fetched data).
+  useEffect(load, [q, result]); // eslint-disable-line react-hooks/exhaustive-deps
   async function loadMore() {
     const last = rows?.[rows.length - 1];
     if (!last) return;
-    const r = await api<AuditEntry[]>(`/v1/audit?limit=50&before=${last.id}`);
+    const r = await api<AuditEntry[]>(params(`&before=${last.id}`));
     setRows([...(rows ?? []), ...r]);
     setMore(r.length === 50);
   }
   return (
     <>
       <PageHeader title="Audit log" sub="Every sign-in and every change, with who did it and from which device. AWS: CloudTrail" />
+      <Card className="!py-3">
+        <form className="flex flex-wrap items-center gap-2" onSubmit={(e) => { e.preventDefault(); setQ(text.trim()); }}>
+          <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Search who, action, resource or detail (e.g. web-1, DeleteSubnet, raj)" className={`${inputCls} !h-8 flex-1 min-w-[240px]`} />
+          <Button type="submit"><Search size={14} />Search</Button>
+          <Segmented value={result} onChange={setResult} options={[{ value: 'all', label: 'All' }, { value: 'OK', label: 'OK' }, { value: 'FAILED', label: 'Failed' }]} />
+          {(q || result !== 'all') && <Button variant="ghost" onClick={() => { setText(''); setQ(''); setResult('all'); }}>Clear</Button>}
+        </form>
+      </Card>
       <Card className="!p-0 overflow-hidden">
         {error ? (
           <div className="px-4 py-6 flex items-center justify-between gap-3"><span className="text-red">Couldn’t load the audit log: {error}</span><Button small onClick={load}>Retry</Button></div>

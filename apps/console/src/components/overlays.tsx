@@ -79,7 +79,8 @@ function ConfirmDialog({ spec, onClose, toast }: { spec: ConfirmSpec; onClose: (
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center pt-[14vh] px-4" style={{ background: 'var(--scrim)' }} onMouseDown={() => !busy && onClose()}>
+    // No close on an outside click (owner feedback): only Cancel or Esc.
+    <div data-hc-confirm className="fixed inset-0 z-[60] flex items-start justify-center pt-[14vh] px-4" style={{ background: 'var(--scrim)' }}>
       <div role="dialog" aria-modal="true" aria-label={spec.title} className="hc-in w-full max-w-[440px] bg-surface border border-line2 rounded-2xl shadow-[var(--shadow)] p-6" onMouseDown={(e) => e.stopPropagation()}>
         <h2 className="m-0 text-[16px] font-semibold flex items-center gap-2">
           {spec.danger && <AlertTriangle size={17} className="text-red" />}

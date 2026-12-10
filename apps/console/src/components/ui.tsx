@@ -61,8 +61,8 @@ export function Card({ children, className = '' }: { children: ReactNode; classN
   return <div className={`bg-surface border border-line rounded-xl shadow-card px-4 py-3.5 ${className}`}>{children}</div>;
 }
 
-export function Skeleton({ className = '' }: { className?: string }) {
-  return <div className={`hc-skel ${className}`} />;
+export function Skeleton({ className = '', style }: { className?: string; style?: React.CSSProperties }) {
+  return <div className={`hc-skel ${className}`} style={style} />;
 }
 
 export function Toggle({ on, onChange, label, disabled }: { on: boolean; onChange: (v: boolean) => void; label: string; disabled?: boolean }) {

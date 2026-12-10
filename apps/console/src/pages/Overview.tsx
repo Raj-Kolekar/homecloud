@@ -2,12 +2,13 @@
 // show their empty state until the phase that brings them.
 import { useEffect, useState } from 'react';
 import { Bell, Cloud, Cpu, Database, DollarSign, Layers, Plus, Server, Share2, type LucideIcon } from 'lucide-react';
-import type { AuditEntry, HistoryPoint, SubnetView, VpcView } from '@homecloud/shared';
+import { formatMem, type AlarmView, type AuditEntry, type BucketView, type HistoryPoint, type InstanceView, type ServiceView, type SubnetView, type VpcView } from '@homecloud/shared';
 import { api } from '../api.ts';
 import { usePoll } from '../poll.ts';
 import { useLive } from '../data.tsx';
 import { ago, gb } from '../format.ts';
 import { AreaChart } from '../components/charts.tsx';
+import { Panel } from '../components/panel.tsx';
 import { Bar, Button, Card, IconTile, IdChip, Learn, PageHeader, RegionBadge, Segmented, Skeleton, StatusPill } from '../components/ui.tsx';
 import type { Region } from '../shell/Shell.tsx';
 import { HealthStrip } from './HealthStrip.tsx';
@@ -21,21 +22,34 @@ export function Overview({ go, region }: { go: (k: string) => void; region: Regi
   const [hover, setHover] = useState<number | null>(null);
   const [activity, setActivity] = useState<AuditEntry[] | null>(null);
   const [net, setNet] = useState<{ vpcs: VpcView[]; subnets: SubnetView[] } | null>(null);
+  const [compute, setCompute] = useState<{ instances: InstanceView[]; services: ServiceView[] } | null>(null);
+  const [buckets, setBuckets] = useState<BucketView[] | null>(null);
+  const [alarms, setAlarms] = useState<AlarmView[] | null>(null);
 
   usePoll(async (alive) => {
     const r = await api<{ points: HistoryPoint[] }>(`/v1/host/history?range=${range}`);
     if (alive()) setPoints(r.points);
   }, 10_000, [range]);
   usePoll(async (alive) => {
-    const [a, vpcs, subnets] = await Promise.all([
+    const [a, vpcs, subnets, instances, services] = await Promise.all([
       api<AuditEntry[]>('/v1/audit?limit=6').catch(() => null),
       api<VpcView[]>('/v1/vpcs').catch(() => null),
       api<SubnetView[]>('/v1/subnets').catch(() => null),
+      api<InstanceView[]>('/v1/instances').catch(() => null),
+      api<ServiceView[]>('/v1/services').catch(() => null),
     ]);
+    const [bk, al] = await Promise.all([api<BucketView[]>('/v1/buckets').catch(() => null), api<AlarmView[]>('/v1/alarms').catch(() => null)]);
     if (!alive()) return;
+    setBuckets(bk);
+    setAlarms(al);
     setActivity(a);
     if (vpcs && subnets) setNet({ vpcs, subnets });
-  }, 30_000, []);
+    if (instances && services) setCompute({ instances, services });
+  }, 15_000, []);
+  const live = compute?.instances.filter((i) => i.desired !== 'terminated') ?? [];
+  const runningN = live.filter((i) => i.state === 'running').length;
+  const copies = compute?.services.reduce((a, s) => a + s.copies.filter((c) => c.state === 'healthy').length, 0) ?? 0;
+  const wanted = compute?.services.reduce((a, s) => a + s.desiredCount, 0) ?? 0;
 
   const showLocal = region !== 'ap-south-1';
   const showAws = region !== 'home-1';
@@ -54,7 +68,7 @@ export function Overview({ go, region }: { go: (k: string) => void; region: Regi
         sub="What's running on home-1 and in ap-south-1 right now."
         actions={<>
           <Button onClick={() => go('hardware')}><Cpu size={14} />Hardware</Button>
-          <Button variant="primary" disabled title="Instances arrive in Phase 3"><Plus size={14} />Launch instance</Button>
+          <Button variant="primary" onClick={() => { sessionStorage.setItem('hc-launch-image', 'nginx:1.27-alpine'); go('instances'); }}><Plus size={14} />Launch instance</Button>
         </>}
       />
 
@@ -66,8 +80,16 @@ export function Overview({ go, region }: { go: (k: string) => void; region: Regi
         </div>
       ) : (
         <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))' }}>
-          {showLocal && <StatCard icon={Server} title="Instances" region="home-1" value="0" unit="running" sub="Launch your first instance in Phase 3" />}
-          {showLocal && <StatCard icon={Layers} title="Services" region="home-1" value="0/0" unit="copies running" learn sub="Keep N copies alive, ECS-style (Phase 3)" />}
+          {showLocal && (
+            <StatCard icon={Server} title="Instances" region="home-1" value={String(runningN)} unit="running"
+              pill={live.some((i) => i.state === 'failed') ? <StatusPill tone="red">Failed</StatusPill> : live.some((i) => i.state === 'pending') ? <StatusPill tone="amber">Starting</StatusPill> : undefined}
+              sub={live.length ? `${live.length} total · ${live.filter((i) => i.state === 'stopped').length} stopped` : 'Launch your first instance'} onClick={() => go('instances')} />
+          )}
+          {showLocal && (
+            <StatCard icon={Layers} title="Services" region="home-1" value={`${copies}/${wanted}`} unit="copies healthy" learn
+              pill={compute?.services.some((s) => s.state === 'failed') ? <StatusPill tone="red">Failed</StatusPill> : compute?.services.some((s) => s.state !== 'steady') ? <StatusPill tone="blue">Changing</StatusPill> : undefined}
+              sub={compute?.services.length ? compute.services.map((s) => s.name).join(' · ') : 'Keep N copies alive, ECS-style'} onClick={() => go('services')} />
+          )}
           {showLocal && (
             <StatCard
               icon={Share2}
@@ -80,8 +102,18 @@ export function Overview({ go, region }: { go: (k: string) => void; region: Regi
               onClick={() => go('vpcs')}
             />
           )}
-          {showLocal && <StatCard icon={Database} title="Buckets" region="home-1" value="0" unit="· 0 GB" sub="S3-style storage on the SSD (Phase 4)" />}
-          <StatCard icon={Bell} tone="amber" title="Open alarms" value="0" unit="alarms" pill={<StatusPill tone="muted">Phase 5</StatusPill>} sub="Rules that push to your phone" />
+          {showLocal && (
+            <StatCard icon={Database} title="Buckets" region="home-1" value={String(buckets?.length ?? 0)} unit={`· ${formatMem((buckets ?? []).reduce((a, b) => a + b.bytes, 0))}`}
+              sub={buckets?.length ? buckets.map((b) => b.name).join(' · ') : 'S3-style storage on the SSD'} onClick={() => go('buckets')} />
+          )}
+          {(() => {
+            const firing = (alarms ?? []).filter((a) => a.enabled && a.state === 'ALARM');
+            return (
+              <StatCard icon={Bell} tone="amber" title="Open alarms" value={String(firing.length)} unit={`of ${alarms?.length ?? 0} alarms`}
+                pill={firing.length ? <StatusPill tone="red">Firing</StatusPill> : alarms?.length ? <StatusPill tone="green">All OK</StatusPill> : undefined}
+                sub={firing.length ? firing.map((a) => a.name).join(' · ') : alarms?.length ? 'Watching; pushes go to your phone' : 'Create an alarm that pushes to your phone'} onClick={() => go('alarms')} />
+            );
+          })()}
           {showAws && <StatCard icon={DollarSign} tone="orange" title="AWS spend" region="ap-south-1" value="—" unit="not connected" sub="Budget and spend appear in Phase 7" />}
           {showAws && <StatCard icon={Cloud} tone="orange" title="AWS stacks" region="ap-south-1" value="0" unit="running" sub="On/off CloudFormation stacks (Phase 7)" />}
           {showLocal && snapshot && (
@@ -107,33 +139,25 @@ export function Overview({ go, region }: { go: (k: string) => void; region: Regi
             <Segmented mono value={range} onChange={setRange} options={[{ value: '15m', label: '15m' }, { value: '1h', label: '1h' }, { value: '24h', label: '24h' }]} />
           </div>
           <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))' }}>
-            <Card>
-              <div className="flex items-baseline justify-between mb-2">
-                <span className="text-muted text-[12.5px] font-medium">CPU</span>
-                <span><span className="font-mono text-[18px] font-semibold">{snapshot ? `${Math.round(snapshot.cpu.total)}%` : '—'}</span> <span className="text-faint text-[12px]">{snapshot ? `${snapshot.cpu.cores} threads` : ''}</span></span>
-              </div>
-              {points ? <AreaChart data={points.map((p) => p.cpu)} max={100} color="var(--accent)" hover={hover} onHover={setHover} label={(i) => label(i, 'cpu')} /> : <Skeleton className="h-24" />}
-              <Axis range={range} />
-            </Card>
-            <Card>
-              <div className="flex items-baseline justify-between mb-2">
-                <span className="text-muted text-[12.5px] font-medium">Windows RAM</span>
-                <span><span className="font-mono text-[18px] font-semibold">{snapshot ? gb(snapshot.memory.usedBytes) : '—'}</span> <span className="text-faint text-[12px]">{snapshot ? `of ${gb(snapshot.memory.totalBytes)} GB` : ''}</span></span>
-              </div>
-              {points ? <AreaChart data={points.map((p) => p.ramUsed)} max={snapshot?.memory.totalBytes ?? 1} color="var(--purple)" hover={hover} onHover={setHover} label={(i) => label(i, 'ram')} /> : <Skeleton className="h-24" />}
-              <Axis range={range} />
-            </Card>
+            <Panel id="overview:cpu" title="CPU" actions={<span><span className="font-mono text-[18px] font-semibold">{snapshot ? `${Math.round(snapshot.cpu.total)}%` : '—'}</span> <span className="text-faint text-[12px]">{snapshot ? `${snapshot.cpu.cores} threads` : ''}</span></span>}>
+              {({ maximized, height }) => (<>
+                {points ? <AreaChart data={points.map((p) => p.cpu)} max={100} color="var(--accent)" height={maximized ? height : 96} hover={hover} onHover={setHover} label={(i) => label(i, 'cpu')} /> : <Skeleton className="h-24" />}
+                <Axis range={range} />
+              </>)}
+            </Panel>
+            <Panel id="overview:ram" title="Windows RAM" actions={<span><span className="font-mono text-[18px] font-semibold">{snapshot ? gb(snapshot.memory.usedBytes) : '—'}</span> <span className="text-faint text-[12px]">{snapshot ? `of ${gb(snapshot.memory.totalBytes)} GB` : ''}</span></span>}>
+              {({ maximized, height }) => (<>
+                {points ? <AreaChart data={points.map((p) => p.ramUsed)} max={snapshot?.memory.totalBytes ?? 1} color="var(--purple)" height={maximized ? height : 96} hover={hover} onHover={setHover} label={(i) => label(i, 'ram')} /> : <Skeleton className="h-24" />}
+                <Axis range={range} />
+              </>)}
+            </Panel>
           </div>
         </>
       )}
 
-      <Card className="!px-0 !py-0 overflow-hidden">
-        <div className="flex items-center justify-between px-4 py-3 border-b border-line">
-          <span className="font-semibold">Recent activity</span>
-          <a href="#/audit" onClick={(e) => { e.preventDefault(); go('audit'); }}>Open audit log →</a>
-        </div>
-        <ActivityTable rows={activity} />
-      </Card>
+      <Panel id="overview:activity" title="Recent activity" bodyClassName="!px-0 !pb-0" actions={<a className="text-[12.5px]" href="#/audit" onClick={(e) => { e.preventDefault(); go('audit'); }}>Open audit log →</a>}>
+        <div className="border-t border-line mt-2"><ActivityTable rows={activity} /></div>
+      </Panel>
     </>
   );
 }

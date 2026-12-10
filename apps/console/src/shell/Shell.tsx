@@ -5,6 +5,9 @@ import { NAV, ALL_ITEMS } from '../nav.ts';
 import { useLive, useRam } from '../data.tsx';
 import { gb, meterTone } from '../format.ts';
 import { Bar, Learn, Segmented } from '../components/ui.tsx';
+import { usePoll } from '../poll.ts';
+import { api } from '../api.ts';
+import type { AlarmView } from '@homecloud/shared';
 
 export type Region = 'home-1' | 'ap-south-1' | 'all';
 
@@ -124,6 +127,8 @@ function TopBar(p: ShellProps & { mobile: boolean; wide: boolean; xl: boolean; t
   const ram = useRam();
   const { snapshot } = useLive();
   const [menu, setMenu] = useState<'user' | 'bell' | null>(null);
+  const [firing, setFiring] = useState<AlarmView[]>([]);
+  usePoll(async (alive) => { const a = await api<AlarmView[]>('/v1/alarms').catch(() => null); if (alive() && a) setFiring(a.filter((x) => x.enabled && x.state === 'ALARM')); }, 30_000, []);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!menu) return;
@@ -181,7 +186,10 @@ function TopBar(p: ShellProps & { mobile: boolean; wide: boolean; xl: boolean; t
           <span className="size-[7px] rounded-full bg-green" style={{ boxShadow: '0 0 0 3px var(--green-bg)' }} />Tailscale
         </span>
       )}
-      <button aria-label="Alarms" onClick={() => setMenu(menu === 'bell' ? null : 'bell')} className="shrink-0 size-8 rounded-lg border border-line grid place-items-center text-muted hover:bg-surface2 hover:text-fg"><Bell size={15} /></button>
+      <button aria-label={firing.length ? `${firing.length} alarm(s) firing` : 'Alarms'} onClick={() => setMenu(menu === 'bell' ? null : 'bell')} className="relative shrink-0 size-8 rounded-lg border border-line grid place-items-center text-muted hover:bg-surface2 hover:text-fg">
+        <Bell size={15} />
+        {firing.length > 0 && <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-red text-white text-[10.5px] font-bold grid place-items-center" style={{ background: 'var(--red)' }}>{firing.length}</span>}
+      </button>
       {!p.mobile && (
         <button aria-label="Switch theme" onClick={() => p.setTheme(p.theme === 'dark' ? 'light' : 'dark')} className="shrink-0 size-8 rounded-lg border border-line grid place-items-center text-muted hover:bg-surface2 hover:text-fg">
           {p.theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />}
@@ -193,8 +201,16 @@ function TopBar(p: ShellProps & { mobile: boolean; wide: boolean; xl: boolean; t
 
       {menu === 'bell' && (
         <div className="hc-in absolute z-40 top-14 right-3 w-[360px] max-w-[calc(100vw-24px)] bg-surface border border-line2 rounded-lg shadow-[var(--shadow)]">
-          <div className="px-3.5 py-2.5 border-b border-line font-semibold">Alarms · 0 open</div>
-          <div className="px-3.5 py-4 text-muted text-[12.5px]">Alarms arrive in Phase 5 (CloudWatch-style rules that push to your phone).</div>
+          <div className="px-3.5 py-2.5 border-b border-line font-semibold">Alarms · {firing.length} firing</div>
+          {firing.length === 0
+            ? <div className="px-3.5 py-4 text-muted text-[12.5px]">All quiet. Alarms that fire also push to your phone.</div>
+            : firing.map((a) => (
+              <button key={a.id} onClick={() => { p.go('alarms'); setMenu(null); }} className="w-full text-left px-3.5 py-2.5 border-b border-line hover:bg-surface2">
+                <div className="text-[12.5px] font-medium text-red">{a.name}</div>
+                <div className="text-[11.5px] text-faint">{a.targetName ?? 'laptop'} · value {a.lastValue ?? '—'} {a.comparison} {a.threshold}</div>
+              </button>
+            ))}
+          <button onClick={() => { p.go('alarms'); setMenu(null); }} className="w-full text-left px-3.5 py-2.5 text-[12.5px] text-accent hover:bg-surface2">Open alarms →</button>
         </div>
       )}
       {menu === 'user' && (

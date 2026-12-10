@@ -1,30 +1,58 @@
 // SlideOver + form fields + CidrInput (design: Global components). CidrInput validates while you type with the
 // same IPAM code hc-api uses (packages/shared/src/ipam.ts), so the Console and the server never disagree.
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { X, CheckCircle2, AlertCircle } from 'lucide-react';
+import { ArrowLeft, X, CheckCircle2, AlertCircle } from 'lucide-react';
 import { describe, type Check } from '@homecloud/shared';
 
+/**
+ * A create/edit form as its own page (owner feedback 2026-12-10: overlays that vanish on an outside click were easy to
+ * lose). Covers the whole window with a "Back" bar, never closes on a stray click, adds "/new" to the address so the
+ * browser's Back button closes it, and keeps the footer (with the reason a button is disabled) always visible.
+ * The name stays SlideOver so every form in the Console switched at once.
+ */
 export function SlideOver({ title, sub, onClose, children, footer }: { title: string; sub?: ReactNode; onClose: () => void; children: ReactNode; footer: ReactNode }) {
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
   useEffect(() => {
-    const on = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
-    window.addEventListener('keydown', on);
-    return () => window.removeEventListener('keydown', on);
-  }, [onClose]);
-  // Portal: the page content animates in with a transform, which would make `fixed` relative to it, not the window.
+    const token = Math.random().toString(36).slice(2);
+    const prevUrl = window.location.href;
+    const prevState = window.history.state;
+    const base = window.location.hash.replace(/\/new$/, '') || '#/';
+    window.history.pushState({ hcForm: token }, '', `${base}/new`);
+    let closed = false;
+    const onPop = () => { if (!closed) { closed = true; closeRef.current(); } };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !document.querySelector('[data-hc-confirm]')) window.history.back(); };
+    window.addEventListener('popstate', onPop);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      closed = true;
+      window.removeEventListener('popstate', onPop);
+      window.removeEventListener('keydown', onKey);
+      // Closed by Cancel/Create (not by Back): put the address back, unless the form already navigated elsewhere.
+      if ((window.history.state as { hcForm?: string } | null)?.hcForm === token) window.history.replaceState(prevState, '', prevUrl);
+    };
+  }, []);
   return createPortal(
-    <div className="fixed inset-0 z-50 flex justify-end" style={{ background: 'var(--scrim)' }} onMouseDown={onClose}>
-      <aside role="dialog" aria-modal="true" aria-label={title} className="hc-slide h-full w-[min(460px,100vw)] bg-surface border-l border-line2 shadow-[var(--shadow)] flex flex-col" onMouseDown={(e) => e.stopPropagation()}>
-        <header className="px-5 py-4 border-b border-line flex items-start gap-3">
-          <div className="flex-1">
-            <div className="text-[16px] font-semibold">{title}</div>
-            {sub && <div className="text-muted text-[12.5px] mt-0.5">{sub}</div>}
+    <div role="dialog" aria-modal="true" aria-label={title} className="hc-in fixed inset-0 z-50 bg-bg flex flex-col">
+      <header className="h-14 shrink-0 border-b border-line bg-surface">
+        <div className="h-full max-w-[820px] mx-auto px-4 flex items-center gap-3">
+          <button type="button" aria-label="Back" onClick={onClose} className="h-8 px-2.5 -ml-2 rounded-lg inline-flex items-center gap-1.5 text-muted hover:text-fg hover:bg-surface2 text-[12.5px]">
+            <ArrowLeft size={16} />Back
+          </button>
+          <div className="min-w-0">
+            <div className="text-[15px] font-semibold truncate">{title}</div>
+            {sub && <div className="text-muted text-[12px] truncate">{sub}</div>}
           </div>
-          <button aria-label="Close" onClick={onClose} className="text-muted hover:text-fg"><X size={18} /></button>
-        </header>
-        <div className="flex-1 overflow-y-auto px-5 py-4 flex flex-col gap-[18px]">{children}</div>
-        <footer className="px-5 py-3 border-t border-line flex items-center justify-end gap-2">{footer}</footer>
-      </aside>
+          <button type="button" aria-label="Close" onClick={onClose} className="ml-auto text-muted hover:text-fg"><X size={18} /></button>
+        </div>
+      </header>
+      <div className="flex-1 overflow-y-auto">
+        <div className="max-w-[820px] mx-auto px-4 py-6 flex flex-col gap-[18px]">{children}</div>
+      </div>
+      <footer className="shrink-0 border-t border-line bg-surface">
+        <div className="max-w-[820px] mx-auto px-4 py-3 flex items-center justify-end gap-2">{footer}</div>
+      </footer>
     </div>,
     document.body,
   );
@@ -32,15 +60,25 @@ export function SlideOver({ title, sub, onClose, children, footer }: { title: st
 
 /** A labelled form field. `error` turns it red and replaces the hint with a short reason;
  *  `fix` offers a one-click correction (e.g. "Use test-overlap"). */
-export function Field({ label, hint, error, fix, onFix, children }: {
+export function Field({ label, hint, error, fix, onFix, children, group }: {
   label: string; hint?: ReactNode; error?: string | null; fix?: string | null; onFix?: (v: string) => void; children: ReactNode;
+  /** Several controls (buttons, a list of inputs): a labelled group instead of a <label>, which would give its whole
+   *  text to the first button as its name. */
+  group?: boolean;
 }) {
   return (
     <div className="block">
-      <label className="block">
-        <span className="block text-[12.5px] font-medium mb-1">{label}</span>
-        {children}
-      </label>
+      {group ? (
+        <div role="group" aria-label={label}>
+          <span className="block text-[12.5px] font-medium mb-1">{label}</span>
+          {children}
+        </div>
+      ) : (
+        <label className="block">
+          <span className="block text-[12.5px] font-medium mb-1">{label}</span>
+          {children}
+        </label>
+      )}
       {error ? (
         <span role="alert" className="mt-1.5 text-[12px] text-red flex items-start gap-1.5">
           <AlertCircle size={13} className="mt-[2px] shrink-0" />
