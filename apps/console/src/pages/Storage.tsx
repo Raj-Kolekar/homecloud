@@ -103,6 +103,12 @@ function CreateBucket({ taken, onClose, onDone }: { taken: string[]; onClose: ()
   }
   return (
     <SlideOver title="Create bucket" sub="A named place for files, with an optional size limit." onClose={onClose}
+      summary={[
+        { label: 'Name', value: <span className="font-mono">{name}</span> },
+        { label: 'Address', value: name ? <span className="font-mono">s3://{name}/</span> : '' },
+        { label: 'Size limit', value: limit === '' ? 'no limit' : `${limit} GB` },
+        { label: 'Region', value: 'home-1 (this laptop)' },
+      ]}
       footer={<FormFooter problem={problem}><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={busy || !!problem} onClick={submit}>{busy ? 'Creating…' : 'Create bucket'}</Button></FormFooter>}>
       <Field label="Name" hint="3–63 lowercase letters, digits, dashes or dots. Used in the aws command: s3://<name>/" error={name ? c.error : null} fix={c.fix} onFix={setName}>
         <input value={name} onChange={(e) => setName(e.target.value)} aria-invalid={!!(name && c.error)} className={fieldCls(name ? c.error : null, 'font-mono')} />
@@ -425,6 +431,11 @@ function CreateVolume({ taken, onClose, onDone }: { taken: string[]; onClose: ()
   const problem = firstProblem([['Name', c.error], ['Size limit', sizeErr]]);
   return (
     <SlideOver title="Create volume" sub="A disk you can attach to an instance." onClose={onClose}
+      summary={[
+        { label: 'Name', value: name },
+        { label: 'Size limit (soft)', value: size ? `${size} GB` : '' },
+        { label: 'Attached to', value: 'nothing yet (attach it to an instance next)' },
+      ]}
       footer={<FormFooter problem={problem}><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={busy || !!problem} onClick={async () => {
         setBusy(true);
         try { await api('/v1/volumes', { method: 'POST', body: { name, quotaGiB: n } }); toast(`Created ${name}`); onDone(); }

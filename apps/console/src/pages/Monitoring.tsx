@@ -11,7 +11,7 @@ import { api } from '../api.ts';
 import { Button, Card, IconTile, PageHeader, Segmented, Skeleton, StatusPill } from '../components/ui.tsx';
 import { Field, FormFooter, SlideOver, fieldCls, firstProblem, inputCls } from '../components/forms.tsx';
 import { LineChart } from '../components/charts.tsx';
-import { Panel, ResetLayout } from '../components/panel.tsx';
+import { Panel, PanelGrid, ResetLayout } from '../components/panel.tsx';
 import { useApp } from '../components/overlays.tsx';
 import { usePoll } from '../poll.ts';
 import { useWidth } from '../shell/Shell.tsx';
@@ -151,14 +151,14 @@ export function MetricsPage() {
         actions={<><ResetLayout prefix="chart:" /><Segmented value={range} onChange={setRange} options={(['15m', '1h', '6h', '24h', '7d'] as Range[]).map((r) => ({ value: r, label: r }))} /></>} />
       <Segmented value={tab} onChange={setTab} options={[{ value: 'dash', label: 'Dashboard' }, { value: 'explore', label: 'Explorer' }]} />
       {tab === 'dash' ? (
-        <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 460px), 1fr))' }}>
+        <PanelGrid id="chart:dashboard" min={460}>
           <Chart title="Laptop CPU" query="max(hc_host_cpu_percent)" unit="percent" range={range} />
           <Chart title="Laptop RAM used" query="max(hc_host_memory_used_ratio)" unit="ratio" range={range} threshold={0.9} />
           <Chart title="Service healthy copies" query="max by (service) (hc_service_healthy_copies)" unit="count" range={range} />
           <Chart title="Top containers by RAM" query="topk(6, max by (name) (hc_container_memory_bytes))" unit="bytes" range={range} />
           <Chart title="Top containers by CPU" query="topk(6, max by (name) (hc_container_cpu_cores))" unit="cpu" range={range} />
           <Chart title="Battery" query="max(hc_host_battery_percent)" unit="percent" range={range} threshold={20} />
-        </div>
+        </PanelGrid>
       ) : (
         <>
           <Card>
@@ -304,6 +304,13 @@ function CreateAlarm({ onClose, onDone }: { onClose: () => void; onDone: () => v
   const pick = (k: AlarmKind) => { const p = ALARM_PRESETS.find((x) => x.kind === k)!; setKind(k); setThreshold(String(p.threshold)); setComparison(p.comparison); setForMin(String(p.forMinutes)); };
   return (
     <SlideOver title="Create alarm" sub="Checked every 30 seconds. Pushes to your phone on ALARM and on OK again." onClose={onClose}
+      summary={[
+        { label: 'Name', value: name || autoName },
+        { label: 'Watches', value: preset.needs ? (targetLabel ? `${preset.title}: ${targetLabel}` : '') : preset.title },
+        { label: 'Fires when', value: <span className="font-mono">{comparison} {threshold}</span> },
+        { label: 'For', value: `${forMin || 0} minute(s)` },
+        { label: 'Notifies', value: 'your phone (ntfy), on ALARM and on OK' },
+      ]}
       footer={<FormFooter problem={problem}><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={busy || !!problem} onClick={async () => {
         setBusy(true);
         try { await api('/v1/alarms', { method: 'POST', body: { name: name || autoName, kind, target, query: kind === 'custom' ? custom : undefined, comparison, threshold: t, forMinutes: f, topicId: topicId || null } }); toast('Alarm created'); onDone(); }

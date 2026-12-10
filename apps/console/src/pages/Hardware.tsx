@@ -1,6 +1,6 @@
 // Hardware (design screen B), adapted for Windows 11 + WSL2 (docs/v2/02-phase-plans.md > Design changes).
 import { useEffect, useRef, useState } from 'react';
-import { Maximized, PanelButtons, ResetLayout, ResizeHandle, usePanelSize } from '../components/panel.tsx';
+import { activeCls, Maximized, MoveHandle, PanelButtons, PanelGrid, ResetLayout, ResizeHandle, usePanelSize } from '../components/panel.tsx';
 import { AlertTriangle, BatteryCharging, BatteryFull, BatteryWarning, CheckCircle2, Cpu, HardDrive, RefreshCw, Zap } from 'lucide-react';
 import { PLATFORM_SERVICES, type CleanupPreview, type Limits, type PowerProfile } from '@homecloud/shared';
 import { api } from '../api.ts';
@@ -129,7 +129,7 @@ export function Hardware() {
         actions={<><span className="flex items-center gap-2 text-[12px] text-muted bg-surface border border-line rounded-full px-3 h-7 shadow-card"><span className="size-2 rounded-full bg-green hc-pulse" />Live · every 2 s</span><ResetLayout prefix="hardware:" /></>}
       />
 
-      <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 340px), 1fr))' }}>
+      <PanelGrid id="hardware:tiles" min={340}>
         <Tile title="CPU" value={`${Math.round(s.cpu.total)}%`} right={s.cpu.tempC !== null ? <span style={{ color: s.cpu.tempC > 70 ? 'var(--amber)' : undefined }}>{s.cpu.tempC} °C</span> : <span className="text-faint" title="Install LibreHardwareMonitor to show CPU temperature">temp —</span>}>
           <div className="grid gap-1 h-14 items-end" style={{ gridTemplateColumns: `repeat(${s.cpu.perCore.length}, 1fr)` }}>
             {s.cpu.perCore.map((c, i) => (
@@ -201,7 +201,7 @@ export function Hardware() {
             <Row k="hc-agent" v={`v${s.agentVersion} · ${view.ageSec ?? '—'} s ago`} mono />
           </dl>
         </Tile>
-      </div>
+      </PanelGrid>
 
       <Card className="!p-0">
         <div className="px-4 py-3 border-b border-line font-semibold">Controls</div>
@@ -282,16 +282,18 @@ function Tile({ title, value, right, children, valueTone, warn }: { title: React
     </>
   );
   return (
-    <div ref={(el) => { size.ref.current = el; }} style={size.style} className={`relative bg-surface border rounded-xl shadow-card px-4 py-3.5 flex flex-col gap-2.5 ${warn ? 'border-amber' : 'border-line'} ${collapsed ? 'self-start' : ''}`}>
+    <div ref={(el) => { size.ref.current = el; }} data-panel-id={id} style={size.style} className={`relative bg-surface border rounded-xl shadow-card min-w-0 ${warn ? 'border-amber' : 'border-line'} ${size.active ? activeCls : ''}`}>
+      <div ref={size.measureRef} className="px-4 py-3.5 flex flex-col gap-2.5">
       <div className="flex items-center justify-between gap-2">
-        <span className="text-[12.5px] font-medium text-muted">{title}</span>
+        <span className="flex items-center gap-1 min-w-0"><MoveHandle title={typeof title === 'string' ? title : 'tile'} panel={size} /><span className="text-[12.5px] font-medium text-muted">{title}</span></span>
         <span className="flex items-center gap-1 ml-auto">
           {!collapsed && <span className="text-[12px] text-muted text-right">{right}</span>}
           {collapsed && <span className="font-mono text-[13px] font-semibold">{value}</span>}
           <PanelButtons collapsed={collapsed} onToggle={toggle} onMaximize={() => setMax(true)} title={typeof title === 'string' ? title : 'tile'} />
         </span>
       </div>
-      {!collapsed && <div ref={bodyRef} className={`flex flex-col gap-2.5 min-h-0 pb-3 ${size.size.h ? 'flex-none overflow-auto' : 'flex-1'}`} style={size.size.h ? { height: size.size.h } : undefined}>{body(false)}</div>}
+      {!collapsed && <div ref={bodyRef} className={`flex flex-col gap-2.5 min-h-0 pb-3 ${size.size.h ? 'overflow-auto' : ''}`} style={size.size.h ? { height: size.size.h } : undefined}>{body(false)}</div>}
+      </div>
       {!collapsed && <ResizeHandle title={typeof title === 'string' ? title : 'tile'} panel={size} bodyRef={bodyRef} defaultH={140} />}
       {max && <Maximized title={title} onClose={() => setMax(false)}>{() => <div className="max-w-[1100px] mx-auto grid gap-4">{body(true)}</div>}</Maximized>}
     </div>

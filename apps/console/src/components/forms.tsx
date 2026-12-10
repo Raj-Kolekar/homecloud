@@ -11,7 +11,14 @@ import { describe, type Check } from '@homecloud/shared';
  * browser's Back button closes it, and keeps the footer (with the reason a button is disabled) always visible.
  * The name stays SlideOver so every form in the Console switched at once.
  */
-export function SlideOver({ title, sub, onClose, children, footer }: { title: string; sub?: ReactNode; onClose: () => void; children: ReactNode; footer: ReactNode }) {
+/** One line of a create form's Summary (AWS: the box next to "Launch instance"). */
+export interface SummaryRow { label: string; value: ReactNode }
+
+/**
+ * Full-page form. With `summary`, wide screens get a sticky Summary card on the right (what will be created, the
+ * problem that blocks it, Cancel + the main button), like AWS's launch pages; phones keep the bottom bar.
+ */
+export function SlideOver({ title, sub, onClose, children, footer, summary }: { title: string; sub?: ReactNode; onClose: () => void; children: ReactNode; footer: ReactNode; summary?: SummaryRow[] }) {
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
   useEffect(() => {
@@ -33,10 +40,22 @@ export function SlideOver({ title, sub, onClose, children, footer }: { title: st
       if ((window.history.state as { hcForm?: string } | null)?.hcForm === token) window.history.replaceState(prevState, '', prevUrl);
     };
   }, []);
+  const wide = !!summary;
+  const w = wide ? 'max-w-[1180px]' : 'max-w-[820px]';
+  const rows = summary && (
+    <dl className="grid gap-3 m-0 text-[12.5px]">
+      {summary.map((r) => (
+        <div key={r.label} className="min-w-0">
+          <dt className="text-muted underline decoration-dotted decoration-line2 underline-offset-[3px]">{r.label}</dt>
+          <dd className="m-0 mt-0.5 font-medium break-words">{r.value === '' || r.value === null || r.value === undefined ? <span className="text-faint font-normal">—</span> : r.value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
   return createPortal(
     <div role="dialog" aria-modal="true" aria-label={title} className="hc-in fixed inset-0 z-50 bg-bg flex flex-col">
       <header className="h-14 shrink-0 border-b border-line bg-surface">
-        <div className="h-full max-w-[820px] mx-auto px-4 flex items-center gap-3">
+        <div className={`h-full ${w} mx-auto px-4 flex items-center gap-3`}>
           <button type="button" aria-label="Back" onClick={onClose} className="h-8 px-2.5 -ml-2 rounded-lg inline-flex items-center gap-1.5 text-muted hover:text-fg hover:bg-surface2 text-[12.5px]">
             <ArrowLeft size={16} />Back
           </button>
@@ -48,10 +67,28 @@ export function SlideOver({ title, sub, onClose, children, footer }: { title: st
         </div>
       </header>
       <div className="flex-1 overflow-y-auto">
-        <div className="max-w-[820px] mx-auto px-4 py-6 flex flex-col gap-[18px]">{children}</div>
+        {wide ? (
+          <div className={`${w} mx-auto px-4 py-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px] items-start`}>
+            <div className="flex flex-col gap-[18px] min-w-0">
+              {children}
+              <section aria-label="Summary" className="lg:hidden bg-surface border border-line rounded-xl p-4">
+                <h2 className="text-[14px] font-semibold m-0 mb-3">Summary</h2>{rows}
+              </section>
+            </div>
+            <aside aria-label="Summary" className="hidden lg:block sticky top-0">
+              <div className="bg-surface border border-line rounded-xl shadow-card">
+                <h2 className="text-[15px] font-semibold m-0 px-4 pt-4 pb-3">Summary</h2>
+                <div className="px-4 pb-4">{rows}</div>
+                <div className="border-t border-line px-4 py-3 flex flex-wrap items-center justify-end gap-2 [&>[role=status]]:basis-full [&>[role=status]]:mb-1">{footer}</div>
+              </div>
+            </aside>
+          </div>
+        ) : (
+          <div className={`${w} mx-auto px-4 py-6 flex flex-col gap-[18px]`}>{children}</div>
+        )}
       </div>
-      <footer className="shrink-0 border-t border-line bg-surface">
-        <div className="max-w-[820px] mx-auto px-4 py-3 flex items-center justify-end gap-2">{footer}</div>
+      <footer className={`shrink-0 border-t border-line bg-surface ${wide ? 'lg:hidden' : ''}`}>
+        <div className={`${w} mx-auto px-4 py-3 flex items-center justify-end gap-2`}>{footer}</div>
       </footer>
     </div>,
     document.body,

@@ -8,7 +8,7 @@ import { usePoll } from '../poll.ts';
 import { useLive } from '../data.tsx';
 import { ago, gb } from '../format.ts';
 import { AreaChart } from '../components/charts.tsx';
-import { Panel, ResetLayout } from '../components/panel.tsx';
+import { Panel, PanelGrid, ResetLayout } from '../components/panel.tsx';
 import { Bar, Button, Card, IconTile, IdChip, Learn, PageHeader, RegionBadge, Segmented, Skeleton, StatusPill } from '../components/ui.tsx';
 import type { Region } from '../shell/Shell.tsx';
 import { HealthStrip } from './HealthStrip.tsx';
@@ -145,7 +145,7 @@ export function Overview({ go, region }: { go: (k: string) => void; region: Regi
             <span className="label">Host · last {range === '15m' ? '15 minutes' : range === '1h' ? 'hour' : '24 hours'}</span>
             <Segmented mono value={range} onChange={setRange} options={[{ value: '15m', label: '15m' }, { value: '1h', label: '1h' }, { value: '24h', label: '24h' }]} />
           </div>
-          <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))' }}>
+          <PanelGrid id="overview:host" min={300} fit>
             <Panel id="overview:cpu" height={96} title="CPU" actions={<span><span className="font-mono text-[18px] font-semibold">{snapshot ? `${Math.round(snapshot.cpu.total)}%` : '—'}</span> <span className="text-faint text-[12px]">{snapshot ? `${snapshot.cpu.cores} threads` : ''}</span></span>}>
               {({ maximized, height }) => (<>
                 {points ? <AreaChart data={points.map((p) => p.cpu)} max={100} color="var(--accent)" height={height} hover={hover} onHover={setHover} label={(i) => label(i, 'cpu')} /> : <Skeleton className="h-24" />}
@@ -158,7 +158,7 @@ export function Overview({ go, region }: { go: (k: string) => void; region: Regi
                 <Axis range={range} />
               </>)}
             </Panel>
-          </div>
+          </PanelGrid>
         </>
       )}
 

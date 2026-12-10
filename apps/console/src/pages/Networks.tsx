@@ -98,6 +98,12 @@ function CreateVpc({ existing, onClose, onDone }: { existing: VpcView[]; onClose
   }
   return (
     <SlideOver title="Create VPC" sub="A private block of addresses. You'll cut it into subnets next." onClose={onClose}
+      summary={[
+        { label: 'Name', value: name },
+        { label: 'Address block (CIDR)', value: <span className="font-mono">{cidrText}</span> },
+        { label: 'Check', value: !cidrText ? '' : check?.ok ? <span className="text-green">free and valid</span> : <span className="text-red">{check?.problems[0] ?? 'not valid'}</span> },
+        { label: 'Next step', value: 'Add subnets' },
+      ]}
       footer={<FormFooter problem={problem}><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={busy || !!problem} onClick={submit}>{busy ? 'Creating…' : 'Create VPC'}</Button></FormFooter>}>
       <Field label="Name" hint="Lowercase letters, digits and dashes, e.g. home-vpc." error={n.fieldError} fix={n.check.fix} onFix={n.setName}>
         <input value={name} onChange={(e) => n.setName(e.target.value)} aria-invalid={!!n.fieldError} className={fieldCls(n.fieldError)} />
@@ -345,6 +351,13 @@ function CreateSubnet({ vpc, subnets, onClose, onDone }: { vpc: VpcView; subnets
   }
   return (
     <SlideOver title="Create subnet" sub={<>A slice of <span className="font-mono">{vpc.name} {vpc.cidr}</span>. HomeCloud makes it a real Docker network.</>} onClose={onClose}
+      summary={[
+        { label: 'VPC', value: <>{vpc.name} · <span className="font-mono">{vpc.cidr}</span></> },
+        { label: 'Name', value: name },
+        { label: 'Type', value: type },
+        { label: 'Address block (CIDR)', value: <span className="font-mono">{cidrText}</span> },
+        { label: 'Check', value: !cidrText ? '' : check?.ok ? <span className="text-green">fits in the VPC, no overlap</span> : <span className="text-red">{check?.problems[0] ?? 'not valid'}</span> },
+      ]}
       footer={<FormFooter problem={problem}><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={busy || !!problem} onClick={submit}>{busy ? 'Creating…' : 'Create subnet'}</Button></FormFooter>}>
       <Field label="Type">
         <div className="grid gap-2">
@@ -400,6 +413,12 @@ function SgTab({ vpc, subnets, sgs, reload }: { vpc: VpcView; subnets: SubnetVie
       ))}
       {creating && (
         <SlideOver title="Create security group" sub={`In ${vpc.name}. Add rules and attach it to a subnet next.`} onClose={() => setCreating(false)}
+          summary={[
+            { label: 'VPC', value: vpc.name },
+            { label: 'Name', value: name },
+            { label: 'Description', value: desc },
+            { label: 'Rules', value: 'none yet: nothing new comes in until you add one' },
+          ]}
           footer={<FormFooter problem={problem}><Button onClick={() => setCreating(false)}>Cancel</Button><Button variant="primary" disabled={busy || !!problem} onClick={async () => {
             setBusy(true);
             try { await api('/v1/security-groups', { method: 'POST', body: { vpcId: vpc.id, name, description: desc } }); toast(`Created ${name}`); setCreating(false); setName(''); setDesc(''); reload(); }

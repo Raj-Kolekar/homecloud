@@ -120,6 +120,12 @@ function DeployStack({ existing, onClose, onDone }: { existing?: StackView & { t
   ]);
   return (
     <SlideOver title={existing ? `Update ${existing.name}` : 'Create stack'} sub="Check the template and review the change set before anything is made." onClose={onClose}
+      summary={[
+        { label: 'Stack name', value: name },
+        { label: 'Parameters', value: Object.keys(params).length ? `${Object.keys(params).length} set` : 'none' },
+        { label: 'Template', value: check && !stale ? (check.ok ? <span className="text-green">valid</span> : <span className="text-red">{check.errors.length} problem(s)</span>) : 'not checked yet' },
+        { label: 'Change set', value: changes && !stale ? `${real.filter((c) => c.action === 'Add').length} add · ${real.filter((c) => c.action === 'Modify' || c.action === 'Replace').length} change · ${real.filter((c) => c.action === 'Remove').length} remove` : 'press “Check and preview”' },
+      ]}
       footer={<FormFooter problem={problem}><Button onClick={onClose}>Cancel</Button>
         <Button disabled={busy || !text.trim() || !!nameErr} onClick={() => void preview()}>{busy && stale ? 'Checking…' : 'Check and preview'}</Button>
         <Button variant="primary" disabled={busy || !!problem} onClick={async () => {

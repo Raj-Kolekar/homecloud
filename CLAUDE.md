@@ -67,7 +67,11 @@ Each phase must end **demoable** (MVP first, grow later).
 - Layouts: standard and aligned. Settings-style pages = one column of sections (title/description left, controls right)
 - Big boxes, charts and tiles use `Panel` (`components/panel.tsx`): collapse, maximize, and a corner grip to resize like AWS
   Console Home widgets (width snaps to the grid's columns, height free, saved per box id; double-click = default).
-  Give each page's boxes a common id prefix and a `ResetLayout` button. Charts must use the `height` Panel passes in
+  Give each page's boxes a common id prefix and a `ResetLayout` button. Charts must use the `height` Panel passes in.
+  Grids of boxes use `PanelGrid` (8 px rows + dense packing so short boxes stack beside tall ones, ⠿ grip to move,
+  blue outline while resizing/moving); every child of a PanelGrid must be a Panel (or use `usePanelSize` + `measureRef`)
+- Create forms pass `summary` to `SlideOver`: a sticky Summary card on the right with the main button (AWS launch pages)
+- Element CSS defaults go in `@layer base` (theme.css): unlayered rules beat Tailwind utilities
 - hc-api logs any request slower than 300 ms as `slow request` with its route; check `docker logs hc-api | grep slow`
 
 ## Rules

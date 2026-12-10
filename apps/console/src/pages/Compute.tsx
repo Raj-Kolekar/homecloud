@@ -296,6 +296,8 @@ function BurstRow({ go }: { go: Go }) {
   );
 }
 
+const subnetSummary = (s: SubnetView | undefined) => (s ? <>{s.name} · <span className="font-mono">{s.cidr}</span> · {s.type}</> : '');
+
 function LaunchInstance({ taken, onClose, onDone }: { taken: string[]; onClose: () => void; onDone: (id: string) => void }) {
   const { toast } = useApp();
   const images = useImages();
@@ -332,6 +334,14 @@ function LaunchInstance({ taken, onClose, onDone }: { taken: string[]; onClose: 
   }
   return (
     <SlideOver title="Launch instance" sub="One container with its own CPU and RAM, in one of your subnets." onClose={onClose}
+      summary={[
+        { label: 'Name', value: name },
+        { label: 'Image (AMI)', value: <span className="font-mono">{image}</span> },
+        { label: 'Size (instance type)', value: <>{size} · {SIZES[size].cpus} vCPU · {mem(SIZES[size].memBytes)}</> },
+        { label: 'Subnet', value: subnetSummary(ready.find((s) => s.id === subnetId)) },
+        { label: 'Environment variables', value: env.filter(([k]) => k).length ? `${env.filter(([k]) => k).length} set` : 'none' },
+        { label: 'Storage (volume)', value: volId ? <>{(vols ?? []).find((v) => v.id === volId)?.name} at <span className="font-mono">{volPath}</span></> : 'none (data goes when it is terminated)' },
+      ]}
       footer={<FormFooter problem={problem}><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={busy || !!problem} onClick={submit}>{busy ? 'Launching…' : 'Launch'}</Button></FormFooter>}>
       <Field label="Name" hint="Also its DNS name inside the subnet: <name>.home.internal" error={name ? nameCheck.error : null} fix={nameCheck.fix} onFix={setName}>
         <input value={name} onChange={(e) => setName(e.target.value)} aria-invalid={!!(name && nameCheck.error)} className={fieldCls(name ? nameCheck.error : null)} />
@@ -498,7 +508,16 @@ function CreateService({ taken, onClose, onDone }: { taken: string[]; onClose: (
     } catch (e) { toast((e as Error).message, 'error'); setBusy(false); }
   }
   return (
-    <SlideOver title="Create service" sub="N identical copies. HomeCloud keeps them running and spreads traffic across them." onClose={onClose}
+    <SlideOver title="Create service" sub="N identical copies. HomeCloud keeps them running and spreads traffic across them."
+      summary={[
+        { label: 'Name', value: name },
+        { label: 'Image', value: <span className="font-mono">{image}</span> },
+        { label: 'Copies × size', value: <>{count} × {size} = {+(SIZES[size].cpus * count).toFixed(2)} vCPU · {mem(SIZES[size].memBytes * count)}</> },
+        { label: 'Subnet', value: subnetSummary(sub) },
+        { label: 'Health check', value: <span className="font-mono">{healthPath}</span> },
+        { label: 'Address', value: name ? <span className="font-mono">/svc/{name}/</span> : '' },
+      ]}
+      onClose={onClose}
       footer={<FormFooter problem={problem}><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={busy || !!problem} onClick={submit}>{busy ? 'Creating…' : 'Create service'}</Button></FormFooter>}>
       <Field label="Name" hint="Its address: /svc/<name>/ on the load balancer, <name>.home.internal inside the subnet" error={name ? nameCheck.error : null} fix={nameCheck.fix} onFix={setName}>
         <input value={name} onChange={(e) => setName(e.target.value)} aria-invalid={!!(name && nameCheck.error)} className={fieldCls(name ? nameCheck.error : null)} />

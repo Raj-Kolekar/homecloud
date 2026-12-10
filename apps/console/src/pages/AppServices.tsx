@@ -135,6 +135,12 @@ function EditParam({ p, taken, onClose, onDone }: { p: ParamView | null; taken: 
   const problem = firstProblem([['Name', nameErr], ['Value', valErr]]);
   return (
     <SlideOver title={p ? `New version of ${p.name}` : 'Create parameter'} sub={p ? `Now version ${p.version}. The old versions stay in the history.` : 'A named setting your apps can read.'} onClose={onClose}
+      summary={[
+        { label: 'Name', value: <span className="font-mono">{name}</span> },
+        { label: 'Type', value: type === 'SecureString' ? 'SecureString (encrypted with KMS)' : type },
+        { label: 'Value', value: type === 'SecureString' ? (value ? 'hidden' : '') : value ? <span className="font-mono">{value.length > 60 ? `${value.slice(0, 60)}…` : value}</span> : '' },
+        { label: 'Version', value: p ? `${p.version} → ${p.version + 1}` : '1' },
+      ]}
       footer={<FormFooter problem={problem}><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={busy || !!problem} onClick={async () => {
         setBusy(true);
         try { await api('/v1/parameters/item', { method: 'PUT', body: { name, type, value, description: desc, overwrite: !!p } }); toast(p ? `Saved ${name} as a new version` : `Created ${name}`); onDone(); }
@@ -214,6 +220,11 @@ function CreateSecret({ taken, onClose, onDone }: { taken: string[]; onClose: ()
   const problem = firstProblem([['Name', nameErr], [mode === 'type' ? 'Value' : 'Length', mode === 'type' ? (!value ? 'Enter the value, or let HomeCloud generate one.' : null) : !(len >= 12 && len <= 64) ? 'Choose 12 to 64 characters.' : null]]);
   return (
     <SlideOver title="Create secret" sub="Stored encrypted with KMS (alias/homecloud-default)." onClose={onClose}
+      summary={[
+        { label: 'Name', value: name },
+        { label: 'Value', value: mode === 'generate' ? `generated, ${length} characters` : value ? 'typed (hidden)' : '' },
+        { label: 'Encryption', value: <span className="font-mono">alias/homecloud-default</span> },
+      ]}
       footer={<FormFooter problem={problem}><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={busy || !!problem} onClick={async () => {
         setBusy(true);
         try { await api('/v1/secrets', { method: 'POST', body: mode === 'type' ? { name, value } : { name, generate: len } }); toast(`Created ${name}`); onDone(); }
@@ -292,6 +303,11 @@ function CreateKey({ taken, onClose, onDone }: { taken: string[]; onClose: () =>
   const aliasErr = !alias ? 'Enter a name, e.g. web-app.' : !/^alias\/[A-Za-z0-9/_-]{1,50}$/.test(full) || full.startsWith('alias/aws/') ? 'Letters, digits, "/", "_" and "-" (not starting with aws/).' : taken.includes(full) ? 'That alias is taken.' : null;
   return (
     <SlideOver title="Create KMS key" sub="A symmetric key (AES-256) for your own parameters and secrets." onClose={onClose}
+      summary={[
+        { label: 'Alias', value: alias ? <span className="font-mono">alias/{alias.replace(/^alias\//, '')}</span> : '' },
+        { label: 'Description', value: desc },
+        { label: 'Key spec', value: 'symmetric, AES-256' },
+      ]}
       footer={<FormFooter problem={firstProblem([['Alias', aliasErr]])}><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={busy || !!aliasErr} onClick={async () => {
         setBusy(true);
         try { await api('/v1/kms/keys', { method: 'POST', body: { alias: full, description: desc } }); toast(`Created ${full}`); onDone(); }
@@ -361,6 +377,12 @@ function CreateQueue({ queues, onClose, onDone }: { queues: QueueView[]; onClose
   const problem = firstProblem([['Name', nameErr], ['Visibility timeout', !(v >= 0 && v <= 43200) ? '0 to 43200 seconds.' : null], ['Tries', dl && !(Number(tries) >= 1 && Number(tries) <= 1000) ? '1 to 1000.' : null]]);
   return (
     <SlideOver title="Create queue" sub="Standard: fast, at-least-once. FIFO: in order, exactly once." onClose={onClose}
+      summary={[
+        { label: 'Name', value: name },
+        { label: 'Type', value: fifo ? 'FIFO (in order, exactly once)' : 'Standard (fast, at-least-once)' },
+        { label: 'Visibility timeout', value: `${vis || 0} s` },
+        { label: 'Dead-letter queue', value: dl ? `${dl} after ${tries} tries` : 'none' },
+      ]}
       footer={<FormFooter problem={problem}><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={busy || !!problem} onClick={async () => {
         setBusy(true);
         try { await api('/v1/queues', { method: 'POST', body: { name, fifo, visibilityTimeout: v, deadLetter: dl ? { target: dl, maxReceives: Number(tries) } : null } }); toast(`Created ${name}`); onDone(); }
@@ -582,6 +604,10 @@ function CreateApp({ taken, onClose, onDone }: { taken: string[]; onClose: () =>
   const envErr = list.length === 0 ? 'Add at least one, e.g. production.' : list.length > 5 ? 'Up to 5.' : list.map((e) => checkSimpleName(e, 'environment').error).find(Boolean) ?? null;
   return (
     <SlideOver title="Create application" sub="An app with its environments (where configuration is deployed)." onClose={onClose}
+      summary={[
+        { label: 'Name', value: name },
+        { label: 'Environments', value: envs.split(/[\s,]+/).filter(Boolean).join(', ') },
+      ]}
       footer={<FormFooter problem={firstProblem([['Name', nameErr], ['Environments', envErr]])}><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={busy || !!nameErr || !!envErr} onClick={async () => {
         setBusy(true);
         try { await api('/v1/appconfig', { method: 'POST', body: { name, environments: list } }); toast(`Created ${name}`); onDone(); }

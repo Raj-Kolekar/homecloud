@@ -7,7 +7,7 @@ import { api } from '../api.ts';
 import { Button, Card, PageHeader, Segmented, Skeleton, StatusPill } from '../components/ui.tsx';
 import { Field, fieldCls } from '../components/forms.tsx';
 import { useApp } from '../components/overlays.tsx';
-import { Panel, ResetLayout } from '../components/panel.tsx';
+import { Panel, PanelGrid, ResetLayout } from '../components/panel.tsx';
 import { usePoll } from '../poll.ts';
 import { ago } from '../format.ts';
 
@@ -59,7 +59,7 @@ export function UpdatesPage() {
             </Card>
           )}
 
-          <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 420px), 1fr))' }}>
+          <PanelGrid id="updates:main" min={420}>
             <Panel id="updates:now" label="This HomeCloud" title={<span className="flex items-center gap-2"><GitCommit size={15} />This HomeCloud</span>}>
               <div className="grid gap-2 text-[12.5px]">
                 <div><span className="label">Running</span><div className="font-mono text-[15px] font-semibold">{shortSha(current ?? (v.revision !== 'dev' ? v.revision : null))}</div></div>
@@ -93,7 +93,7 @@ export function UpdatesPage() {
                 </div>
               )}
             </Panel>
-          </div>
+          </PanelGrid>
 
           <ScheduleForm s={v.settings} onDone={reload} />
           <TokenForm set={v.tokenSet} setAt={v.tokenSetAt} onDone={reload} />

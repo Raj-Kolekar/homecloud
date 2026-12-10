@@ -7,7 +7,7 @@ import { api } from '../api.ts';
 import { Button, Card, IconTile, PageHeader, RegionBadge, Skeleton, StatusPill } from '../components/ui.tsx';
 import { Field, FormFooter, SlideOver, fieldCls, firstProblem, inputCls } from '../components/forms.tsx';
 import { useApp } from '../components/overlays.tsx';
-import { Panel, ResetLayout } from '../components/panel.tsx';
+import { Panel, PanelGrid, ResetLayout } from '../components/panel.tsx';
 import { usePoll } from '../poll.ts';
 import { ago } from '../format.ts';
 
@@ -92,7 +92,7 @@ export function AwsPage({ go }: { go: Go }) {
       )}
 
       {!stacks ? <Skeleton className="h-40" /> : (
-        <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 420px), 1fr))' }}>
+        <PanelGrid id="aws:stacks" min={420}>
           {stacks.map((st) => (
             <Panel key={st.name} id={`aws:stack:${st.name}`} label={st.title} title={<span className="flex items-center gap-2 flex-wrap"><Cloud size={15} />{st.title} <span className="font-mono text-[11.5px] text-faint">{st.name}</span></span>}
               actions={<StatusPill tone={statusTone(st.status)}>{st.status ?? 'not deployed'}</StatusPill>}>
@@ -126,7 +126,7 @@ export function AwsPage({ go }: { go: Go }) {
               </div>
             </Panel>
           ))}
-        </div>
+        </PanelGrid>
       )}
       {deploying && <DeployAws st={deploying} onClose={() => setDeploying(null)} onDone={() => { setDeploying(null); reload(); }} />}
       {events && (
@@ -245,7 +245,7 @@ export function CostsPage({ go }: { go: Go }) {
       {s && s.state !== 'ok' && <Card className="!py-3 text-[12.5px]">{s.message} <Button small onClick={() => go('aws')}>Open AWS page</Button></Card>}
       {!c ? <Skeleton className="h-40" /> : (
         <>
-          <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 240px), 1fr))' }}>
+          <PanelGrid id="costs:tiles" min={240}>
             <Panel id="costs:mtd" title="This month so far" resizable={false}><div className="font-mono text-[26px] font-semibold">{usd(c.monthToDate)}</div><div className="text-faint text-[12px]">{c.currency}</div></Panel>
             <Panel id="costs:forecast" title="Forecast for the month" resizable={false}><div className="font-mono text-[26px] font-semibold">{usd(c.forecastMonthEnd)}</div><div className="text-faint text-[12px]">{c.forecastMonthEnd === null ? 'needs a few days of history' : 'Cost Explorer forecast'}</div></Panel>
             <Panel id="costs:budget" title="Budget (homecloud-monthly)" resizable={false}>
@@ -259,7 +259,7 @@ export function CostsPage({ go }: { go: Go }) {
               <div className="font-mono text-[18px] font-semibold">{burst?.state === 'running' ? `${usd(burst.usdPerHour, 4)}/h` : '$0/h'}</div>
               <div className="text-faint text-[11.5px]">{burst?.state === 'running' ? `${burst.tailnetName} is running (stops at ${burst.autoStopAt})` : 'Nothing billed by the hour is running.'}</div>
             </Panel>
-          </div>
+          </PanelGrid>
           <Panel id="costs:daily" title="Per day (last 30 days)" height={140}>{({ height }) => (
             c.daily.length === 0 ? <div className="text-faint text-[12.5px]">Nothing read yet.</div> : (
               <div className="flex items-end gap-[3px]" style={{ height }}>
