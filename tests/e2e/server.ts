@@ -1,6 +1,6 @@
 // Test stack for the Playwright suite: the real hc-api (same buildApp as production) on 127.0.0.1:3102 with
 //  - a throwaway database in a temp folder (never the real one),
-//  - an in-memory fake Docker (networks, probe containers) so it runs on any machine, including CI,
+//  - an in-memory fake Docker (networks, workload containers, probes) so it runs on any machine, including CI,
 //  - a fake hc-agent that pushes a hardware snapshot every 2 s,
 //  - one signed-in test session whose token is written to E2E_TOKEN_FILE for the browser tests.
 // Run by playwright.config.ts (webServer). Nothing here is used by the real stack.
@@ -14,49 +14,34 @@ import { openDb } from '../../apps/hc-api/src/db.ts';
 import { HostStore } from '../../apps/hc-api/src/hoststore.ts';
 import { hashPassword } from '../../apps/hc-api/src/auth/crypto.ts';
 import type { Config } from '../../apps/hc-api/src/config.ts';
-import type { Docker, DockerNetwork } from '../../apps/hc-api/src/docker.ts';
+import { asDocker, fakeDocker } from '../../apps/hc-api/test/fake-docker.ts';
+import { fakeKms, fakeSqs } from '../../apps/hc-api/test/fake-aws.ts';
 
 export const API_PORT = Number(process.env.E2E_API_PORT ?? 3102);
 export const TOKEN_FILE = process.env.E2E_TOKEN_FILE ?? join(tmpdir(), 'homecloud-e2e-session.txt');
 
 const dir = mkdtempSync(join(tmpdir(), 'homecloud-e2e-'));
+// Phase 6: in-memory KMS and SQS (same protocols as local-kms / ElasticMQ).
+const kms = await fakeKms();
+const sqs = await fakeSqs();
 const agentToken = randomBytes(24).toString('hex'); // random per run, only lives in this process
 const config: Config = {
   port: API_PORT, host: '127.0.0.1', dataDir: dir, agentToken, dockerUrl: 'http://fake', consoleHealthUrl: null,
-  sessionIdleMin: 240, cookieSecure: false, defaultWorkloadRamGiB: 2.5, reservedCidrs: ['192.168.1.0/24'],
+  sessionIdleMin: 240, cookieSecure: false, defaultWorkloadRamGiB: 2.5, reservedCidrs: ['192.168.1.0/24'], lbDir: null, lbApiUrl: null, lbContainer: null, garage: null, s3PublicEndpoint: 'http://127.0.0.1:3900', vmUrl: null, vlUrl: null, ntfyUrl: null, kmsUrl: kms.url, sqsUrl: sqs.url, vpceToken: randomBytes(32).toString('hex'),
 };
 
-// ---------------------------------------------------------------- fake Docker (in memory)
-const nets = new Map<string, DockerNetwork>();
-let seq = 0;
-const fakeDocker = {
-  ping: async () => 1,
-  version: async () => '29.0.0-e2e',
-  containers: async () => ['hc-api', 'hc-console', 'hc-docker-proxy', 'hc-netd'].map((name) => ({ id: name, name, image: `${name}:e2e`, state: 'running', status: 'Up', service: name })),
-  restart: async () => {},
+// ---------------------------------------------------------------- fake Docker (in memory, shared with the unit tests)
+const fake = fakeDocker({ age: 60_000 });
+const platform = ['hc-api', 'hc-console', 'hc-docker-proxy', 'hc-netd', 'hc-lb'];
+const fakeDockerApi = Object.assign(fake, {
+  containers: async () => platform.map((name) => ({ id: name, name, image: `${name}:e2e`, state: 'running', status: 'Up', service: name })),
   diskUsage: async () => ({ images: 400e6, containers: 0, buildCache: 0, volumes: 0 }),
-  prune: async () => 0,
-  networks: async (label: string) => {
-    const [k, v] = label.split('=');
-    return [...nets.values()].filter((n) => (v === undefined ? k! in n.labels : n.labels[k!] === v));
-  },
-  networkContainers: async () => 0,
-  createNetwork: async (s: { name: string; subnet: string; gateway: string; bridge: string; labels: Record<string, string> }) => {
-    const id = `net${++seq}`;
-    nets.set(id, { id, name: s.name, labels: s.labels, subnet: s.subnet, gateway: s.gateway, internal: false, bridge: s.bridge, gatewayMode: 'nat-unprotected' });
-    return id;
-  },
-  removeNetwork: async (id: string) => { nets.delete(id); },
-  ensureImage: async () => {},
-  runProbe: async () => ({ id: `probe${++seq}`, ip: '10.99.0.2' }),
-  waitAndLogs: async () => ({ exitCode: 0, logs: 'REACHABLE\n' }),
-  removeContainer: async () => {},
-} as unknown as Docker;
+});
 
 // ---------------------------------------------------------------- app + seed
 const db = openDb(dir);
 const store = new HostStore();
-const app = buildApp({ config, db, store, docker: fakeDocker });
+const app = buildApp({ config, db, store, docker: asDocker(fakeDockerApi) });
 
 // Test-only user and session (throwaway DB, deleted on exit).
 db.prepare('INSERT INTO users (username, pass_hash, created_at) VALUES (?, ?, ?)').run('e2e', hashPassword(randomBytes(12).toString('hex')), Date.now());
@@ -79,11 +64,14 @@ const agent = setInterval(() => store.ingest(snapshot()), 2000);
 
 await app.listen({ port: API_PORT, host: '127.0.0.1' });
 app.netReconciler.start(1000);
+app.computeReconciler.start(1000);
 console.log(`e2e hc-api on http://127.0.0.1:${API_PORT}`);
 
 const stop = () => {
   clearInterval(agent);
   app.netReconciler.stop();
+  app.computeReconciler.stop();
+  kms.server.close(); sqs.server.close();
   void app.close().then(() => { db.close(); rmSync(dir, { recursive: true, force: true }); process.exit(0); });
 };
 process.on('SIGINT', stop);
