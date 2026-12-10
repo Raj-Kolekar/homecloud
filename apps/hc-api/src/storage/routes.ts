@@ -52,6 +52,8 @@ export function registerStorageRoutes(app: FastifyInstance, d: StorageDeps): { s
     try {
       if (await garage.ensureLayout()) d.log.info({}, 'garage: single-node layout applied');
       await garage.ensureOwnKey();
+      const fixed = await garage.ensureOwnAccess();
+      if (fixed.length) d.log.warn({ buckets: fixed }, 'garage: hc-api key had lost access (new HC_S3_KEY_ID?); access restored');
       ready = true; lastErr = null;
     } catch (e) { lastErr = String((e as Error).message ?? e); }
   };

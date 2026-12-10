@@ -77,6 +77,23 @@ export class Garage {
     }
   }
 
+  /**
+   * hc-api manages every bucket, so its own key needs read/write/owner on all of them. If secrets/hc.env gets a new
+   * HC_S3_KEY_ID (file recreated), buckets made with the old key would otherwise answer 403 to everything.
+   * Returns the bucket names that were repaired.
+   */
+  async ensureOwnAccess(): Promise<string[]> {
+    const fixed: string[] = [];
+    for (const b of await this.listBuckets()) {
+      const info = await this.bucketById(b.id);
+      const mine = info.keys.find((k) => k.accessKeyId === this.creds.accessKeyId)?.permissions;
+      if (mine?.read && mine.write && mine.owner) continue;
+      await this.a('/v2/AllowBucketKey', { bucketId: b.id, accessKeyId: this.creds.accessKeyId, permissions: { read: true, write: true, owner: true } });
+      fixed.push(info.globalAliases[0] ?? b.id);
+    }
+    return fixed;
+  }
+
   listBuckets(): Promise<{ id: string; globalAliases: string[]; created: string }[]> { return this.a('/v2/ListBuckets'); }
   bucket(name: string): Promise<GBucket> { return this.a(`/v2/GetBucketInfo?globalAlias=${encodeURIComponent(name)}`); }
   bucketById(id: string): Promise<GBucket> { return this.a(`/v2/GetBucketInfo?id=${encodeURIComponent(id)}`); }

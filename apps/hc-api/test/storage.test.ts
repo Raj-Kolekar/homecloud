@@ -9,6 +9,8 @@ import { hashPassword, totp } from '../src/auth/crypto.ts';
 import { checkBucketName, checkMountPath } from '@homecloud/shared';
 import type { Config } from '../src/config.ts';
 import { asDocker, fakeDocker } from './fake-docker.ts';
+import { createServer } from 'node:http';
+import { Garage } from '../src/storage/garage.ts';
 
 async function stack() {
   const config: Config = {
@@ -116,4 +118,39 @@ test('share links: token works once created, counts downloads, expires and can b
   assert.equal(gone.statusCode, 410);
   assert.match(gone.body, /expired or was revoked/);
   void Readable;
+});
+
+test('garage: a new hc-api key gets access back to buckets made with the old key', async () => {
+  const own = 'GKnewkey000000000000000000';
+  const buckets = [
+    { id: 'b1', globalAliases: ['photos'], keys: [{ accessKeyId: 'GKoldkey', name: 'hc-console (HomeCloud)', permissions: { read: true, write: true, owner: true } }] },
+    { id: 'b2', globalAliases: ['docs'], keys: [{ accessKeyId: own, name: 'hc-console (HomeCloud)', permissions: { read: true, write: true, owner: true } }] },
+  ];
+  const grants: unknown[] = [];
+  const srv = createServer((req, res) => {
+    let body = '';
+    req.on('data', (c) => { body += c; });
+    req.on('end', () => {
+      const u = new URL(req.url!, 'http://x');
+      res.setHeader('content-type', 'application/json');
+      if (req.headers.authorization !== 'Bearer admintok') { res.statusCode = 403; res.end('{}'); return; }
+      if (u.pathname === '/v2/ListBuckets') { res.end(JSON.stringify(buckets.map((b) => ({ id: b.id, globalAliases: b.globalAliases, created: '' })))); return; }
+      if (u.pathname === '/v2/GetBucketInfo') { res.end(JSON.stringify({ ...buckets.find((b) => b.id === u.searchParams.get('id')), created: '', objects: 0, bytes: 0, quotas: {} })); return; }
+      if (u.pathname === '/v2/AllowBucketKey') {
+        const g = JSON.parse(body) as { bucketId: string; accessKeyId: string; permissions: { read: boolean; write: boolean; owner: boolean } };
+        grants.push(g);
+        buckets.find((b) => b.id === g.bucketId)!.keys.push({ accessKeyId: g.accessKeyId, name: '', permissions: g.permissions });
+        res.end('{}'); return;
+      }
+      res.statusCode = 404; res.end('{}');
+    });
+  });
+  await new Promise<void>((r) => srv.listen(0, '127.0.0.1', r));
+  try {
+    const port = (srv.address() as { port: number }).port;
+    const g = new Garage({ adminUrl: `http://127.0.0.1:${port}`, s3Url: 'http://127.0.0.1:1', adminToken: 'admintok', keyId: own, secret: 'x' });
+    assert.deepEqual(await g.ensureOwnAccess(), ['photos']);
+    assert.deepEqual(grants, [{ bucketId: 'b1', accessKeyId: own, permissions: { read: true, write: true, owner: true } }]);
+    assert.deepEqual(await g.ensureOwnAccess(), [], 'second run changes nothing');
+  } finally { srv.close(); }
 });
