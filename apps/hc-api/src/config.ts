@@ -30,6 +30,8 @@ export interface Config {
   /** Shared secret hc-lb adds to VPC-endpoint requests (/vpce/*), so only hc-lb can claim "this came from VPC x". */
   vpceToken: string | null;
   /** Phase 7 (ADR-0006): the owner's personal account. Without an expected account id, the key is never used. */
+  /** Phase 8.2: hc-updater (self-update), null = not on this host. */
+  updater: { url: string; token: string } | null;
   aws: { enabled: boolean; region: string; accountId: string | null; templateDir: string; stopAt: string; timeZone: string };
 }
 
@@ -60,6 +62,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     kmsUrl: env.KMS_URL || null,
     sqsUrl: env.SQS_URL || null,
     vpceToken: env.HC_VPCE_TOKEN && env.HC_VPCE_TOKEN.length >= 32 ? env.HC_VPCE_TOKEN : null,
+    updater: env.UPDATER_URL && (env.HC_UPDATER_TOKEN ?? '').length >= 32 ? { url: env.UPDATER_URL.replace(/\/$/, ''), token: env.HC_UPDATER_TOKEN! } : null,
     aws: {
       enabled: !!(env.AWS_ACCESS_KEY_ID && env.AWS_SECRET_ACCESS_KEY),
       region: env.AWS_REGION || 'ap-south-1',

@@ -121,7 +121,7 @@ test('/aws door: an API key with the ssm scope reads a SecureString; without the
   const config: Config = {
     port: 0, host: '127.0.0.1', dataDir: ':memory:', agentToken: 'a'.repeat(40), dockerUrl: 'http://x', consoleHealthUrl: null,
     sessionIdleMin: 30, cookieSecure: false, defaultWorkloadRamGiB: 2.5, reservedCidrs: [], lbDir: null, lbApiUrl: null, lbContainer: null, garage: null,
-    s3PublicEndpoint: 'http://127.0.0.1:3900', vmUrl: null, vlUrl: null, ntfyUrl: null, kmsUrl: k.url, sqsUrl: null, vpceToken: null, aws: { enabled: false, region: 'ap-south-1', accountId: null, templateDir: 'aws/cfn', stopAt: '23:00', timeZone: 'Asia/Kolkata' },
+    s3PublicEndpoint: 'http://127.0.0.1:3900', vmUrl: null, vlUrl: null, ntfyUrl: null, kmsUrl: k.url, sqsUrl: null, vpceToken: null, updater: null, aws: { enabled: false, region: 'ap-south-1', accountId: null, templateDir: 'aws/cfn', stopAt: '23:00', timeZone: 'Asia/Kolkata' },
   };
   const docker = { gpuRuntime: async () => false, workloads: async () => [], imageTags: async () => new Set() } as unknown as Docker;
   const db = openDb(':memory:');

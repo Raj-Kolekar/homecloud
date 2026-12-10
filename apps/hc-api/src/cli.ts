@@ -58,6 +58,16 @@ if (cmd === 'create-admin') {
   for (const u of db.prepare('SELECT username, totp_enrolled, created_at FROM users').all() as { username: string; totp_enrolled: number; created_at: number }[]) {
     console.log(`${u.username}	2FA ${u.totp_enrolled ? 'on' : 'not set up'}	created ${new Date(u.created_at).toISOString()}`);
   }
+} else if (cmd === 'snapshot-db') {
+  // Phase 8.2: hc-updater runs this before switching versions. A consistent copy; the last 5 are kept.
+  const { mkdirSync, readdirSync, rmSync, statSync } = await import('node:fs');
+  const dir = `${process.env.DATA_DIR ?? './data'}/pre-update`;
+  const name = (arg('name') ?? `manual-${Date.now()}`).replace(/[^\w.-]/g, '');
+  mkdirSync(dir, { recursive: true });
+  db.exec(`VACUUM INTO '${dir}/${name}.db'`);
+  const old = readdirSync(dir).filter((f) => f.endsWith('.db')).sort((a, b) => statSync(`${dir}/${b}`).mtimeMs - statSync(`${dir}/${a}`).mtimeMs).slice(5);
+  for (const f of old) rmSync(`${dir}/${f}`, { force: true });
+  console.log(`${dir}/${name}.db`);
 } else if (cmd === 'backup-list' || cmd === 'backup-restore') {
   // Works on a fresh laptop too: needs only the homecloud AWS key (secrets/aws.env) and the backup passphrase.
   const { SdkAws } = await import('./aws/client.ts');

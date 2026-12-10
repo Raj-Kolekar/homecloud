@@ -40,6 +40,7 @@ import { Readable } from 'node:stream';
 import { SdkAws, type AwsApi } from './aws/client.ts';
 import { registerAwsRoutes } from './aws/routes.ts';
 import { registerBackupRoutes } from './backup/routes.ts';
+import { registerUpdateRoutes } from './updates/routes.ts';
 import { volumeName } from './storage/store.ts';
 
 export interface Deps { config: Config; db: Db; store: HostStore; docker: Docker; /** Phase 7: tests pass a fake AWS and a clock. */ aws?: AwsApi; awsClock?: () => Date }
@@ -49,7 +50,7 @@ interface SessionRow { id_hash: string; user_id: number; totp_ok: number; create
 
 declare module 'fastify' {
   interface FastifyRequest { user?: UserRow; session?: SessionRow; sigv4?: boolean; rawBody?: string; apiKey?: string }
-  interface FastifyInstance { netReconciler: NetReconciler; computeReconciler: ComputeReconciler; storage: { start: () => void; stop: () => void }; monitoring: { start: () => void; stop: () => void }; appsvc: AppSvc; stacks: StackEngine; backups: ReturnType<typeof registerBackupRoutes>; awsSide: { start: () => void; stop: () => void; tick: () => Promise<void> } }
+  interface FastifyInstance { netReconciler: NetReconciler; computeReconciler: ComputeReconciler; storage: { start: () => void; stop: () => void }; monitoring: { start: () => void; stop: () => void }; appsvc: AppSvc; stacks: StackEngine; backups: ReturnType<typeof registerBackupRoutes>; updates: ReturnType<typeof registerUpdateRoutes>; awsSide: { start: () => void; stop: () => void; tick: () => Promise<void> } }
 }
 
 const COOKIE = 'hc_session';
@@ -210,7 +211,8 @@ export function buildApp({ config, db, store, docker, aws, awsClock }: Deps): Fa
 
   // ------------------------------------------------------------ health
   let netdStatus: () => { at: number; ok: boolean; message: string } | null = () => null;
-  app.get('/healthz', quiet, async () => ({ ok: true }));
+  // Phase 8.2: the updater reads how far the database is migrated, and which commit runs.
+  app.get('/healthz', quiet, async () => ({ ok: true, migrations: (db.prepare('SELECT v FROM schema_version').get() as { v: number } | undefined)?.v ?? 0, revision: process.env.HC_REVISION ?? 'dev' }));
 
   // ------------------------------------------------------------ auth
   app.post('/v1/auth/login', async (req, reply) => {
@@ -617,6 +619,17 @@ export function buildApp({ config, db, store, docker, aws, awsClock }: Deps): Fa
     },
   });
   app.decorate('backups', backups);
+
+  // ------------------------------------------------------------ Phase 8.2: updates from the Console
+  const updates = registerUpdateRoutes(app, {
+    db, audit, log: app.log, kms: config.kmsUrl ? new Kms(config.kmsUrl) : null, timeZone: config.aws.timeZone, now: awsClock,
+    updaterUrl: config.updater?.url ?? null, updaterToken: config.updater?.token ?? null,
+    notify: async (title, message) => {
+      const topic = getSetting<string | null>(db, 'ntfyTopic', null);
+      if (ntfy && topic) await ntfy.push(topic, { title, message, priority: 'default', tags: ['arrows_counterclockwise'] });
+    },
+  });
+  app.decorate('updates', updates);
   app.decorate('awsSide', { start: awsSide.start, stop: awsSide.stop, tick: awsSide.tick });
 
   // ------------------------------------------------------------ Phase 6 Part B: stacks

@@ -134,7 +134,7 @@ test('routes: passphrase, readiness reasons, run now, nightly once at 02:00 Indi
   const config: Config = {
     port: 0, host: '127.0.0.1', dataDir: dir, agentToken: 'f'.repeat(40), dockerUrl: 'http://x', consoleHealthUrl: null,
     sessionIdleMin: 30, cookieSecure: false, defaultWorkloadRamGiB: 2.5, reservedCidrs: [], lbDir: null, lbApiUrl: null, lbContainer: null, garage: null,
-    s3PublicEndpoint: 'http://127.0.0.1:3900', vmUrl: null, vlUrl: null, ntfyUrl: null, kmsUrl: kms.url, sqsUrl: null, vpceToken: null,
+    s3PublicEndpoint: 'http://127.0.0.1:3900', vmUrl: null, vlUrl: null, ntfyUrl: null, kmsUrl: kms.url, sqsUrl: null, vpceToken: null, updater: null,
     aws: { enabled: true, region: 'ap-south-1', accountId: '123456789012', templateDir: 'aws/cfn', stopAt: '23:00', timeZone: 'Asia/Kolkata' },
   };
   const db = openDb(dir);

@@ -9,6 +9,7 @@
 #     GARAGE_ADMIN_TOKEN   hc-api → Garage admin API                                          (Phase 4)
 #     HC_S3_KEY_ID / HC_S3_SECRET   hc-api's own S3 key, imported into Garage on first start  (Phase 4)
 #     HC_VPCE_TOKEN        hc-lb → hc-api header for VPC-endpoint requests                  (Phase 6)
+#     HC_UPDATER_TOKEN     hc-api → hc-updater                                               (Phase 8.2)
 #   %LOCALAPPDATA%\HomeCloud\agent.token on Windows (same value as HC_AGENT_TOKEN)
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -49,6 +50,15 @@ added=()
 [ -n "$(get HC_S3_KEY_ID)" ]       || { set_kv HC_S3_KEY_ID "GK$(hex 12)"; added+=(HC_S3_KEY_ID); }
 [ -n "$(get HC_S3_SECRET)" ]       || { set_kv HC_S3_SECRET "$(hex 32)"; added+=(HC_S3_SECRET); }
 [ -n "$(get HC_VPCE_TOKEN)" ]      || { set_kv HC_VPCE_TOKEN "$(hex 32)"; added+=(HC_VPCE_TOKEN); }
+[ -n "$(get HC_UPDATER_TOKEN)" ]   || { set_kv HC_UPDATER_TOKEN "$(hex 32)"; added+=(HC_UPDATER_TOKEN); }
+
+# Phase 8.2: host facts the updater needs (your user id, the docker group), and the folder it deploys into.
+mkdir -p "$HOME/homecloud-deploy"
+cat > stacks/.env <<HOSTENV
+# Written by scripts/phase1-secrets.sh (gitignored). hc-updater runs as you, with the docker group.
+HC_UID=$(id -u)
+HC_DOCKER_GID=$(getent group docker | cut -d: -f3)
+HOSTENV
 
 chmod 600 "$env_file"
 echo "Wrote $env_file and $win_local\\HomeCloud\\agent.token."

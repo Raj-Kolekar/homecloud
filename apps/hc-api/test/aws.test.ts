@@ -20,7 +20,7 @@ async function stack(o: { expected?: string | null; account?: string; withAws?: 
   const config: Config = {
     port: 0, host: '127.0.0.1', dataDir: ':memory:', agentToken: 'e'.repeat(40), dockerUrl: 'http://x', consoleHealthUrl: null,
     sessionIdleMin: 30, cookieSecure: false, defaultWorkloadRamGiB: 2.5, reservedCidrs: [], lbDir: null, lbApiUrl: null, lbContainer: null, garage: null,
-    s3PublicEndpoint: 'http://127.0.0.1:3900', vmUrl: null, vlUrl: null, ntfyUrl: null, kmsUrl: null, sqsUrl: null, vpceToken: null,
+    s3PublicEndpoint: 'http://127.0.0.1:3900', vmUrl: null, vlUrl: null, ntfyUrl: null, kmsUrl: null, sqsUrl: null, vpceToken: null, updater: null,
     aws: { enabled: o.withAws !== false, region: 'ap-south-1', accountId: o.expected === undefined ? '123456789012' : o.expected, templateDir: TEMPLATES, stopAt: '23:00', timeZone: 'Asia/Kolkata' },
   };
   const db = openDb(':memory:');

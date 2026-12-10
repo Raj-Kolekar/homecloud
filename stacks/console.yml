@@ -40,7 +40,7 @@ services:
   hc-api:
     <<: *hardening
     build: { context: .., dockerfile: apps/hc-api/Dockerfile }
-    image: homecloud/hc-api:${HC_VERSION:-dev}
+    image: ${HC_REGISTRY:-homecloud}/hc-api:${HC_VERSION:-dev}   # Phase 8.2: ghcr.io images when the updater deploys
     container_name: hc-api
     env_file:
       - ../secrets/hc.env             # HC_AGENT_TOKEN (gitignored; scripts/phase1-secrets.sh)
@@ -61,6 +61,7 @@ services:
       NTFY_URL: http://hc-ntfy:8080
       KMS_URL: http://hc-kms:8080              # Phase 6 (HC_VPCE_TOKEN comes from hc.env)
       SQS_URL: http://hc-sqs:9324
+      UPDATER_URL: http://hc-updater:8080      # Phase 8.2 (HC_UPDATER_TOKEN comes from hc.env)
       AWS_REGION: ap-south-1                   # Phase 7 (ADR-0006)
       HC_TZ: Asia/Kolkata                      # the 23:00 burst stop is in this time zone
     user: node
@@ -81,7 +82,7 @@ services:
     <<: *hardening
     # network: host for the build: apk inside BuildKit's default network can hang on IPv6 under WSL mirrored mode.
     build: { context: .., dockerfile: apps/hc-netd/Dockerfile, network: host }
-    image: homecloud/hc-netd:${HC_VERSION:-dev}
+    image: ${HC_REGISTRY:-homecloud}/hc-netd:${HC_VERSION:-dev}
     container_name: hc-netd
     env_file: ../secrets/hc.env       # HC_AGENT_TOKEN, shared with hc-agent
     environment:
@@ -295,10 +296,40 @@ services:
       retries: 3
     labels: { hc.platform: sqs }
 
+  # Phase 8.2 (ADR-0009): installs CI-built versions from the Console and rolls back if they aren't healthy. Has the
+  # Docker socket (compose needs it), so: no published port, only the internal hc-control network, token-guarded, runs
+  # as your user with the docker group (HC_UID / HC_DOCKER_GID come from stacks/.env, written by phase1-secrets.sh).
+  hc-updater:
+    <<: *hardening
+    build: { context: .., dockerfile: apps/hc-updater/Dockerfile }
+    image: ${HC_REGISTRY:-homecloud}/hc-updater:${HC_VERSION:-dev}
+    container_name: hc-updater
+    env_file: ../secrets/hc.env       # HC_UPDATER_TOKEN (shared with hc-api)
+    environment:
+      HC_HOST_HOME: ${HOME}
+      HC_REGISTRY_PREFIX: ghcr.io/raj-kolekar/homecloud
+    user: "${HC_UID:-1000}:${HC_UID:-1000}"
+    group_add: ["${HC_DOCKER_GID:-999}"]
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ${HOME}/homecloud:${HOME}/homecloud:ro          # the first version (git checkout), for rollback
+      - ${HOME}/homecloud-deploy:${HOME}/homecloud-deploy
+      - hc-updater-data:/state
+    tmpfs: [/tmp]
+    networks: [hc-control]
+    mem_limit: 128m
+    cpus: 0.5
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/healthz"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+    labels: { hc.platform: updater }
+
   hc-console:
     <<: *hardening
     build: { context: .., dockerfile: apps/console/Dockerfile }
-    image: homecloud/console:${HC_VERSION:-dev}
+    image: ${HC_REGISTRY:-homecloud}/console:${HC_VERSION:-dev}
     container_name: hc-console
     tmpfs: [/tmp]
     ports:
@@ -337,3 +368,5 @@ volumes:
     name: hc-kms-data
   hc-sqs-data:
     name: hc-sqs-data
+  hc-updater-data:
+    name: hc-updater-data

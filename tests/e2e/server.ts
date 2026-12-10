@@ -17,6 +17,7 @@ import type { Config } from '../../apps/hc-api/src/config.ts';
 import { asDocker, fakeDocker } from '../../apps/hc-api/test/fake-docker.ts';
 import { fakeAwsCloud, fakeKms, fakeSqs } from '../../apps/hc-api/test/fake-aws.ts';
 import { fileURLToPath } from 'node:url';
+import { createServer } from 'node:http';
 
 export const API_PORT = Number(process.env.E2E_API_PORT ?? 3102);
 export const TOKEN_FILE = process.env.E2E_TOKEN_FILE ?? join(tmpdir(), 'homecloud-e2e-session.txt');
@@ -24,11 +25,35 @@ export const TOKEN_FILE = process.env.E2E_TOKEN_FILE ?? join(tmpdir(), 'homeclou
 const dir = mkdtempSync(join(tmpdir(), 'homecloud-e2e-'));
 // Phase 6: in-memory KMS and SQS (same protocols as local-kms / ElasticMQ).
 const kms = await fakeKms();
+// Phase 8.2: a fake hc-updater (status / check / apply with a few steps), so the Updates page has something to show.
+const UPD_TOKEN = randomBytes(24).toString('hex');
+const updState = { current: { sha: null as string | null, dir: '/home/e2e/homecloud', at: null as number | null }, history: [] as unknown[], running: null as null | { sha: string; step: string; startedAt: number; log: string[] } };
+const NEW_SHA = 'e2e0'.repeat(10);
+const updater = createServer((req, res) => {
+  let b = '';
+  req.on('data', (c) => { b += c; });
+  req.on('end', () => {
+    const send = (code: number, v: unknown) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(v)); };
+    if (req.headers['x-updater-token'] !== UPD_TOKEN) return send(401, { error: 'bad updater token' });
+    if (req.url === '/status') return send(200, updState);
+    if (req.url === '/check') return send(200, { channel: JSON.parse(b || '{}').channel, sha: NEW_SHA, date: new Date().toISOString(), migrations: 7, changes: ['e2e0e2e 2026-12-10 console: resize boxes', 'a1b2c3d 2026-12-10 hc-api: backups'], currentSha: updState.current.sha, liveMigrations: 7, newer: updState.current.sha !== NEW_SHA, needsDbOk: false });
+    if (req.url === '/apply') {
+      const sha = JSON.parse(b || '{}').sha as string;
+      updState.running = { sha, step: 'Downloading images', startedAt: Date.now(), log: ['Downloading the bundle', 'Downloading images'] };
+      setTimeout(() => { updState.running = { ...updState.running!, step: 'Checking it is healthy', log: [...updState.running!.log, 'Saving a copy of the database', 'Switching to the new version', 'Checking it is healthy'] }; }, 2000);
+      setTimeout(() => { updState.history.unshift({ sha, from: updState.current.sha, at: Date.now(), ok: true, seconds: 5, detail: `manual build → ${sha.slice(0, 7)}`, rolledBack: false }); updState.current = { sha, dir: `/home/e2e/homecloud-deploy/${sha}`, at: Date.now() }; updState.running = null; }, 5000);
+      return send(202, { started: true });
+    }
+    send(404, {});
+  });
+});
+await new Promise<void>((r) => updater.listen(0, '127.0.0.1', r));
 const sqs = await fakeSqs();
 const agentToken = randomBytes(24).toString('hex'); // random per run, only lives in this process
 const config: Config = {
   port: API_PORT, host: '127.0.0.1', dataDir: dir, agentToken, dockerUrl: 'http://fake', consoleHealthUrl: null,
   sessionIdleMin: 240, cookieSecure: false, defaultWorkloadRamGiB: 2.5, reservedCidrs: ['192.168.1.0/24'], lbDir: null, lbApiUrl: null, lbContainer: null, garage: null, s3PublicEndpoint: 'http://127.0.0.1:3900', vmUrl: null, vlUrl: null, ntfyUrl: null, kmsUrl: kms.url, sqsUrl: sqs.url, vpceToken: randomBytes(32).toString('hex'),
+  updater: { url: `http://127.0.0.1:${(updater.address() as import('node:net').AddressInfo).port}`, token: UPD_TOKEN },
   // Phase 7: a fake AWS account (in memory; no real AWS calls)
   aws: { enabled: true, region: 'ap-south-1', accountId: '123456789012', templateDir: fileURLToPath(new URL('../../aws/cfn', import.meta.url)), stopAt: '23:00', timeZone: 'Asia/Kolkata' },
 };
@@ -74,7 +99,7 @@ const stop = () => {
   clearInterval(agent);
   app.netReconciler.stop();
   app.computeReconciler.stop();
-  kms.server.close(); sqs.server.close();
+  kms.server.close(); sqs.server.close(); updater.close();
   void app.close().then(() => { db.close(); rmSync(dir, { recursive: true, force: true }); process.exit(0); });
 };
 process.on('SIGINT', stop);
