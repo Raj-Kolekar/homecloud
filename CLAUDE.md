@@ -7,7 +7,7 @@ The v1 PDF (`../HomeCloud_Design.pdf`) is history. **Don't re-read it.**
 ## Read in this order (cheap → detailed)
 1. `docs/02-tasks.md` — **current phase, what's done, what's next** (start here)
 2. `docs/v2/02-phase-plans.md` — how the current phase is built (read only that phase's section)
-3. `docs/adr/0004…0008` — v2 decisions; don't re-litigate them without a new ADR
+3. `docs/adr/0004…0009` — v2 decisions; don't re-litigate them without a new ADR
 4. `design/console-batch1/README.md` — UI tokens, components and screens (Console work only)
 5. `docs/v2/00-v2-plan.md` — plain-language overview (only if you need the big picture)
 `docs/00-requirements.md` / `01-architecture.md` are **v1**. Use them only for history.
@@ -31,6 +31,7 @@ Each phase must end **demoable** (MVP first, grow later).
   the `/aws` and `/vpce/*` doors · `src/stacks/` = templates, change sets, engine (providers call hc-api's own routes
   in-process) · `src/aws/` = Phase 7 real AWS (SDK v3 behind `AwsApi`, account guard, stacks from `aws/cfn`, burst,
   costs) · `src/backup/` = Phase 8.1 encrypted backups to hc-backup (crypto, engine, drill, routes; restore = CLI) ·
+  `src/updates/` + `apps/hc-updater` = Phase 8.2 self-update (CI images on ghcr.io, rollback) · `deploy/bundle.Dockerfile` ·
   `aws/cfn/` = CloudFormation templates (cfn-lint in CI) · `apps/hc-cli` (`hc`, SigV4 with an API key; signer in `@homecloud/shared/sigv4`, Node only) ·
   `apps/hc-netd` (host-network container, NET_ADMIN: applies hc-api's ruleset to iptables) · `hc-lb` (Traefik, config file from hc-api) ·
   `apps/console` (React + Tailwind v4, nginx) · `stacks/console.yml`
@@ -43,6 +44,8 @@ Each phase must end **demoable** (MVP first, grow later).
   `HC_AWS_ACCOUNT_ID`. Never run deploys against real AWS yourself: the owner presses Deploy. Tests use `fakeAwsCloud`
 - Backups (ADR-0008): never overwrite live data from code; restores go to `/data/restore/<run>/` and the owner swaps.
   The backup passphrase is never stored or logged
+- Updates (ADR-0009): after the bootstrap, the live stack runs from `~/homecloud-deploy/<sha>/` (installed by hc-updater);
+  `~/homecloud` stays the git checkout. A version with new migrations is never installed without the owner's click
 - Every reconcile loop needs a guard: crash-loop limits (instances 5, services 10 per 5 min → `failed`) and no endless
   retries on errors. A failing DB/Docker call must not repeat every few seconds forever
 - `npm test` · `npm run typecheck` · Node 26 runs `.ts` directly: **erasable syntax only** (no enums/parameter properties)

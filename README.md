@@ -17,7 +17,7 @@ Runs on **Windows 11 + WSL2** (Ubuntu 24.04 inside, Docker Engine), so there's n
 | 5 | Monitoring: logs, metrics, alarms, audit | ✅ accepted |
 | 6 | App services (Parameter Store, Secrets Manager, KMS, SQS, SNS, AppConfig) + templates + `hc` CLI + GPU workloads | 🟡 built and tested; your deploy + demo pending |
 | 7 | Hybrid AWS (on/off CloudFormation stacks, burst EC2 on the tailnet, costs and budget) | 🟡 built and tested; your account setup + demo pending |
-| 8 | Extras, one at a time: **8.1 Backups** (encrypted, nightly, to hc-backup) 🟡 built, your setup pending · then K3s, functions, local AI, SnapVault… | 🟡 |
+| 8 | Extras, one at a time: **8.1 Backups** (encrypted, nightly, to hc-backup) · **8.2 Updates from the Console** (CI images, rollback) 🟡 built, your setup pending · then K3s, functions, local AI, SnapVault… | 🟡 |
 
 ## Docs
 - [Plan in plain words, with diagrams](docs/v2/00-v2-plan.md) · [all diagrams on one page](docs/v2/diagrams.html)

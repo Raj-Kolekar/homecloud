@@ -324,3 +324,9 @@ Public app via Cloudflare Tunnel · "What would this cost on AWS" · Backups to 
 - **Real restore** is a CLI command the owner runs (`node src/cli.ts backup-restore --run <id>`): it writes the decrypted
   files to `/data/restore/<run>/` and prints the exact swap steps. HomeCloud never overwrites live data by itself.
 - Needs Phase 7: `hc-backup` deployed, and `hc-guardrails` updated (the homecloud user gets S3 access to `hc-backup-*` only).
+
+### 8.2 Updates from the Console (owner request, 2026-12-10) · [ADR-0009](../adr/0009-self-update-from-ci-images.md)
+CI publishes images + a deploy bundle to ghcr.io after the tests pass. `hc-updater` (new) pulls a version, snapshots the
+database, swaps the stack, health-checks it and rolls back on failure. The Console **Updates** page shows what's running and
+what's new, has **Update now**, and a schedule (Off / Notify / Install nightly 03:30, channel dev or main). Database changes
+always need the owner's click. One read-only GitHub token (classic, `read:packages` only) is entered in the Console.

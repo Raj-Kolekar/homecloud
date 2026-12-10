@@ -1,6 +1,6 @@
 # 02 · Tasks & status (v2)
 
-**Current phase: 8.1 (Backups)** · Phase 7 built 2026-12-10 · Phases 3–5 accepted 2026-12-10 · Phase 0 ✅ 2026-12-08 · Phase 1 ✅ 2026-12-09 · Phase 2 built 2026-12-09 (👤 demo open) · Last updated: 2026-12-10
+**Current phase: 8.2 (Updates from the Console)** · Phase 7 built 2026-12-10 · Phases 3–5 accepted 2026-12-10 · Phase 0 ✅ 2026-12-08 · Phase 1 ✅ 2026-12-09 · Phase 2 built 2026-12-09 (👤 demo open) · Last updated: 2026-12-10
 
 Legend: `[x]` done · `[ ]` todo · `[~]` in progress · 👤 = manual step (you) · 🤖 = repo/automation (Claude)
 How each phase is built: [v2/02-phase-plans.md](v2/02-phase-plans.md). Why: [v2/00-v2-plan.md](v2/00-v2-plan.md).
@@ -247,6 +247,13 @@ Menu: [v2/02-phase-plans.md › Phase 8](v2/02-phase-plans.md). Picked first (20
 - [x] Guardrails: S3 access to `hc-backup-*/homecloud/*` only for the homecloud user (cfn-lint clean)
 - [x] Console Backups page (checked in the browser on the test stack); 3 new tests (73/73); ADR-0008; explainer PDF
 - [ ] 👤 Update `hc-guardrails` in the AWS console, deploy `hc-backup`, set the passphrase, run a backup + drill
+
+### 8.2 Updates from the Console (built 2026-12-10, 👤 bootstrap open) · [ADR-0009](adr/0009-self-update-from-ci-images.md) · [explainer](explainers/HomeCloud-Phase8-Updates-Explained.pdf)
+- [x] CI publishes hc-api / console / hc-netd / hc-updater / bundle to ghcr.io (sha + branch tags, revision + migrations labels)
+- [x] `hc-updater`: check, apply (snapshot, compose up, health check, rollback), history, self-replace last
+- [x] hc-api: GitHub token (KMS-sealed), status/check/apply routes, nightly window, migration guard, `snapshot-db` CLI, `/healthz` reports migrations
+- [x] Console Updates page (checked in the browser with a fake updater); 5 new tests (78/78); images built in a scratch copy; docs; explainer
+- [ ] 👤 One last manual deploy (brings hc-updater), create the read-only GitHub token, paste it in Updates
 
 ---
 
