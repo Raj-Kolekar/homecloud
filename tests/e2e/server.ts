@@ -7,6 +7,7 @@
 import { randomBytes, createHash } from 'node:crypto';
 import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import type { HostSnapshot } from '@homecloud/shared';
 import { buildApp } from '../../apps/hc-api/src/app.ts';
@@ -48,11 +49,53 @@ const updater = createServer((req, res) => {
   });
 });
 await new Promise<void>((r) => updater.listen(0, '127.0.0.1', r));
+// Fake VictoriaMetrics + VictoriaLogs (same HTTP shapes), so charts, tooltips and log lines have data to show.
+const CONTAINERS = ['hc-api', 'hc-console', 'hc-garage', 'hc-kms', 'hc-lb', 'hc-logs', 'hc-metrics', 'hc-netd', 'hc-ntfy', 'hc-sqs', 'hc-updater', 'hc-vector', 'hc-i-deef539e', 'hc-svc-cc8f747d-r1-9447'];
+const wave = (i: number, t: number, scale: number) => Math.max(0, scale * (0.5 + 0.4 * Math.sin(t / 300 + i)));
+const vmStore = createServer((req, res) => {
+  const u = new URL(req.url!, 'http://x');
+  const send = (v: unknown) => { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify(v)); };
+  if (u.pathname === '/health') { res.end('OK'); return; }
+  if (u.pathname === '/api/v1/query') return send({ status: 'success', data: { resultType: 'vector', result: [] } });
+  if (u.pathname === '/api/v1/query_range') {
+    const q = u.searchParams.get('query') ?? '', start = Number(u.searchParams.get('start')), end = Number(u.searchParams.get('end'));
+    const step = Math.max(15, Math.round((end - start) / 120));
+    const ts: number[] = []; for (let t = start; t <= end; t += step) ts.push(Math.round(t));
+    const names = /container/.test(q) ? (/topk\(\s*(\d+)/.exec(q) ? CONTAINERS.slice(0, Number(/topk\(\s*(\d+)/.exec(q)![1])) : CONTAINERS) : [null];
+    const scale = /bytes/.test(q) ? 2e8 : /ratio/.test(q) ? 0.8 : /cpu_cores/.test(q) ? 0.2 : /bps/.test(q) ? 4e5 : 60;
+    return send({ status: 'success', data: { resultType: 'matrix', result: names.map((n, i) => ({ metric: n ? { name: n } : { __name__: 'value' }, values: ts.map((t) => [t, String(wave(i, t, scale))]) })) } });
+  }
+  res.writeHead(404); res.end();
+});
+await new Promise<void>((r) => vmStore.listen(0, '127.0.0.1', r));
+const logStore = createServer((req, res) => {
+  const u = new URL(req.url!, 'http://x');
+  if (u.pathname === '/health') { res.end('OK'); return; }
+  const now = Date.now();
+  if (u.pathname === '/select/logsql/query') {
+    const lines = [
+      { container_name: 'hc-api', stream: 'stdout', _msg: JSON.stringify({ level: 30, time: now - 2000, reqId: 'req-1', req: { method: 'GET', url: '/v1/buckets' }, msg: 'incoming request' }) },
+      { container_name: 'hc-svc-cc8f747d-r1-9447', stream: 'stdout', _msg: 'GET / 200 0.4 ms "Mozilla/5.0 (X11; Linux x86_64)" a fairly long access log line that will not fit on one row of the table so it has to be cut off and opened to read in full' },
+      { container_name: 'hc-api', stream: 'stderr', _msg: JSON.stringify({ level: 40, msg: 'slow request', route: '/v1/monitoring/range', ms: 412 }) },
+      { container_name: 'hc-lb', stream: 'stdout', _msg: 'level=info msg="Configuration loaded from file: /etc/traefik/dynamic.yml"' },
+    ];
+    res.writeHead(200, { 'content-type': 'application/stream+json' });
+    res.end(lines.map((l, i) => JSON.stringify({ _time: new Date(now - i * 7000).toISOString(), ...l })).join('\n'));
+    return;
+  }
+  if (u.pathname === '/select/logsql/hits') {
+    const t: string[] = [], v: number[] = []; for (let i = 30; i >= 0; i--) { t.push(new Date(now - i * 120_000).toISOString()); v.push(3 + (i % 5)); }
+    res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ hits: [{ timestamps: t, values: v }] }));
+    return;
+  }
+  res.writeHead(404); res.end();
+});
+await new Promise<void>((r) => logStore.listen(0, '127.0.0.1', r));
 const sqs = await fakeSqs();
 const agentToken = randomBytes(24).toString('hex'); // random per run, only lives in this process
 const config: Config = {
   port: API_PORT, host: '127.0.0.1', dataDir: dir, agentToken, dockerUrl: 'http://fake', consoleHealthUrl: null,
-  sessionIdleMin: 240, cookieSecure: false, defaultWorkloadRamGiB: 2.5, reservedCidrs: ['192.168.1.0/24'], lbDir: null, lbApiUrl: null, lbContainer: null, garage: null, s3PublicEndpoint: 'http://127.0.0.1:3900', vmUrl: null, vlUrl: null, ntfyUrl: null, kmsUrl: kms.url, sqsUrl: sqs.url, vpceToken: randomBytes(32).toString('hex'),
+  sessionIdleMin: 240, cookieSecure: false, defaultWorkloadRamGiB: 2.5, reservedCidrs: ['192.168.1.0/24'], lbDir: null, lbApiUrl: null, lbContainer: null, garage: null, s3PublicEndpoint: 'http://127.0.0.1:3900', vmUrl: `http://127.0.0.1:${(vmStore.address() as AddressInfo).port}`, vlUrl: `http://127.0.0.1:${(logStore.address() as AddressInfo).port}`, ntfyUrl: null, kmsUrl: kms.url, sqsUrl: sqs.url, vpceToken: randomBytes(32).toString('hex'),
   updater: { url: `http://127.0.0.1:${(updater.address() as import('node:net').AddressInfo).port}`, token: UPD_TOKEN },
   // Phase 7: a fake AWS account (in memory; no real AWS calls)
   aws: { enabled: true, region: 'ap-south-1', accountId: '123456789012', templateDir: fileURLToPath(new URL('../../aws/cfn', import.meta.url)), stopAt: '23:00', timeZone: 'Asia/Kolkata' },
