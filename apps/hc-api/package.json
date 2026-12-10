@@ -9,9 +9,15 @@
     "cli": "node src/cli.ts"
   },
   "dependencies": {
+    "@aws-sdk/client-budgets": "^3.1188.0",
+    "@aws-sdk/client-cloudformation": "^3.1188.0",
+    "@aws-sdk/client-cost-explorer": "^3.1188.0",
+    "@aws-sdk/client-ec2": "^3.1188.0",
+    "@aws-sdk/client-ssm": "^3.1188.0",
+    "@aws-sdk/client-sts": "^3.1188.0",
     "@homecloud/shared": "*",
     "fastify": "^5.6.0",
-    "yaml": "^2.8.1",
+    "yaml": "^2.9.1",
     "zod": "^4.1.0"
   }
 }

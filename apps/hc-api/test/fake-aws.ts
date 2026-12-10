@@ -97,3 +97,87 @@ export async function fakeSqs() {
   });
   return { ...s, queues };
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Phase 7: an in-memory "AWS account" behind the AwsApi interface (src/aws/client.ts). Stacks take ~1 s to create or
+// delete, the burst instance starts/stops instantly, Cost Explorer calls are counted (they cost money for real).
+import type { AwsApi, StackInfo } from '../src/aws/client.ts';
+
+export function fakeAwsCloud(opts: { account?: string; opMs?: number } = {}) {
+  const account = opts.account ?? '123456789012';
+  const opMs = opts.opMs ?? 800;
+  interface S extends StackInfo { body: string; until: number; next: string | null }
+  const stacks = new Map<string, S>();
+  const sets = new Map<string, { stack: string; body: string; params: Record<string, string>; create: boolean; status: string; reason: string | null; changes: ReturnType<typeof changesOf> }>();
+  const instances = new Map<string, { state: string; type: string }>();
+  const params = new Map<string, { value: string; at: number }>();
+  const calls = { costs: 0, forecast: 0, budget: 0, start: 0, stop: 0, executes: [] as string[], deletes: [] as string[] };
+  let seq = 0;
+  const resources = (body: string) => [...body.slice(Math.max(0, body.indexOf('\nResources:'))).split(/\nOutputs:/)[0]!.matchAll(/^ {2}([A-Za-z0-9]+):\n {4}Type: (\S+)/gm)].map((m) => ({ id: m[1]!, type: m[2]! }));
+  const changesOf = (body: string, action: string) => resources(body).map((r) => ({ action, logicalId: r.id, type: r.type, replacement: action === 'Add' ? null : 'False', details: [] as string[] }));
+  const settle = () => {
+    const now = Date.now();
+    for (const s of stacks.values()) {
+      if (s.next && now >= s.until) {
+        if (s.next === 'GONE') { stacks.delete(s.name); continue; }
+        s.status = s.next; s.next = null; s.updatedAt = now;
+        if (s.name === 'hc-burst' && /COMPLETE$/.test(s.status) && !s.outputs.InstanceId) {
+          const id = `i-0${(++seq).toString(16).padStart(16, 'a')}`;
+          instances.set(id, { state: 'running', type: s.parameters.InstanceType ?? 't3.small' });
+          s.outputs = { InstanceId: id, TailnetName: s.parameters.BurstName ?? 'burst-1', PrivateIp: '10.20.1.25' };
+        }
+        if (s.name === 'hc-network') s.outputs = { VpcId: 'vpc-0fake', VpcCidr: '10.20.0.0/16', PublicSubnetId: 'subnet-0pub', PrivateSubnetId: 'subnet-0priv' };
+      }
+    }
+  };
+  const api: AwsApi = {
+    whoami: async () => ({ account, arn: `arn:aws:iam::${account}:user/homecloud` }),
+    stacks: async () => { settle(); return [...stacks.values()].map(({ body: _b, until: _u, next: _n, ...s }) => ({ ...s })); },
+    createChangeSet: async (p) => {
+      settle();
+      const cur = stacks.get(p.stack);
+      if (!p.create && !cur) throw new Error(`Stack [${p.stack}] does not exist`);
+      if (p.roleArn !== `arn:aws:iam::${account}:role/hc-cfn-exec`) throw new Error('AccessDenied: wrong role');
+      const id = `arn:aws:cloudformation:ap-south-1:${account}:changeSet/${p.name}/${++seq}`;
+      const same = cur && cur.body === p.template && JSON.stringify(cur.parameters) === JSON.stringify(p.parameters);
+      sets.set(id, {
+        stack: p.stack, body: p.template, params: p.parameters, create: p.create,
+        status: same ? 'FAILED' : 'CREATE_COMPLETE', reason: same ? "The submitted information didn't contain changes." : null,
+        changes: same ? [] : changesOf(p.template, p.create ? 'Add' : 'Modify'),
+      });
+      if (p.create && !cur) stacks.set(p.stack, { name: p.stack, status: 'REVIEW_IN_PROGRESS', reason: null, updatedAt: Date.now(), outputs: {}, parameters: {}, body: '', until: 0, next: null });
+      return id;
+    },
+    describeChangeSet: async (_s, id) => { const c = sets.get(id); if (!c) throw new Error('ChangeSet does not exist'); return { status: c.status, reason: c.reason, changes: c.changes }; },
+    executeChangeSet: async (stack, id) => {
+      const c = sets.get(id)!;
+      const s = stacks.get(stack)!;
+      calls.executes.push(stack);
+      Object.assign(s, { body: c.body, parameters: { ...c.params }, status: c.create ? 'CREATE_IN_PROGRESS' : 'UPDATE_IN_PROGRESS', next: c.create ? 'CREATE_COMPLETE' : 'UPDATE_COMPLETE', until: Date.now() + opMs });
+      sets.delete(id);
+    },
+    deleteChangeSet: async (_s, id) => { sets.delete(id); },
+    deleteStack: async (stack) => {
+      const s = stacks.get(stack);
+      if (!s) return;
+      calls.deletes.push(stack);
+      if (s.outputs.InstanceId) instances.delete(s.outputs.InstanceId);
+      Object.assign(s, { status: 'DELETE_IN_PROGRESS', next: 'GONE', until: Date.now() + opMs });
+    },
+    events: async (stack) => { settle(); const s = stacks.get(stack); return s ? [{ ts: s.updatedAt, logicalId: stack, type: 'AWS::CloudFormation::Stack', status: s.status, reason: '' }] : []; },
+    instance: async (id) => { const i = instances.get(id); return i ? { id, state: i.state, type: i.type, publicIp: i.state === 'running' ? '13.200.1.2' : null, privateIp: '10.20.1.25', launchedAt: Date.now() - 60_000, spot: true } : null; },
+    startInstance: async (id) => { calls.start++; const i = instances.get(id); if (i) i.state = 'running'; },
+    stopInstance: async (id) => { calls.stop++; const i = instances.get(id); if (i) i.state = 'stopped'; },
+    putSecureParameter: async (name, value) => { params.set(name, { value, at: Date.now() }); },
+    parameterSet: async (name) => { const p = params.get(name); return { set: !!p, modifiedAt: p?.at ?? null }; },
+    budget: async () => { calls.budget++; return { limit: 10, actual: 1.84, forecast: 4.2 }; },
+    costs: async (start, end) => {
+      calls.costs++;
+      const days: { day: string; amount: number }[] = [];
+      for (let t = Date.parse(start); t < Date.parse(end); t += 86_400_000) days.push({ day: new Date(t).toISOString().slice(0, 10), amount: 0.06 });
+      return { currency: 'USD', byService: [{ service: 'Amazon Elastic Compute Cloud - Compute', amount: 1.21 }, { service: 'Amazon Virtual Private Cloud', amount: 0.48 }, { service: 'Amazon Simple Storage Service', amount: 0.15 }], daily: days };
+    },
+    forecast: async () => { calls.forecast++; return 2.4; },
+  };
+  return { api, account, stacks, instances, params, calls };
+}
