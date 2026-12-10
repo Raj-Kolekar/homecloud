@@ -13,6 +13,7 @@ import { AllSecurityGroups, AllSubnets, VpcDetail, VpcList } from './pages/Netwo
 import { SettingsPage } from './pages/Settings.tsx';
 import { BucketDetail, BucketList, VolumeList } from './pages/Storage.tsx';
 import { AlarmsPage, LogsPage, MetricsPage } from './pages/Monitoring.tsx';
+import { DashboardDetail } from './pages/Dashboards.tsx';
 import { DnsPage, ImagesPage, InstanceDetail, InstanceList, ServiceDetail, ServiceList } from './pages/Compute.tsx';
 import { AppConfigPage, KmsPage, ParametersPage, QueuesPage, SecretsPage, TopicsPage } from './pages/AppServices.tsx';
 import { StackDetail, StackList } from './pages/Stacks.tsx';
@@ -75,7 +76,7 @@ function Main({ session, theme, setTheme, onSignOut }: { session: SessionInfo; t
   const param = rawParam === 'new' ? undefined : rawParam;
 
   return (
-    <Shell view={base} go={go} region={region} setRegion={setRegion} theme={theme} setTheme={setTheme} username={session.username} onSignOut={onSignOut} banners={<Banners go={go} />}>
+    <Shell view={base === 'dashboards' ? 'metrics' : base} go={go} region={region} setRegion={setRegion} theme={theme} setTheme={setTheme} username={session.username} onSignOut={onSignOut} banners={<Banners go={go} />}>
       {base === 'overview' ? <Overview go={go} region={region} />
         : base === 'hardware' ? <Hardware />
         : base === 'audit' ? <Audit />
@@ -90,7 +91,8 @@ function Main({ session, theme, setTheme, onSignOut }: { session: SessionInfo; t
         : base === 'buckets' ? (param ? <BucketDetail key={param} name={decodeURIComponent(param)} go={go} /> : <BucketList go={go} />)
         : base === 'volumes' ? <VolumeList go={go} />
         : base === 'logs' ? <LogsPage />
-        : base === 'metrics' ? <MetricsPage />
+        : base === 'metrics' ? <MetricsPage key="metrics" tab={param} go={go} />
+        : base === 'dashboards' ? (param ? <DashboardDetail key={param} id={param} go={go} /> : <MetricsPage key="metrics" tab="custom" go={go} />)
         : base === 'alarms' ? <AlarmsPage go={go} />
         : base === 'parameters' ? <ParametersPage />
         : base === 'secrets' ? <SecretsPage />

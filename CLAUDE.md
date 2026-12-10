@@ -26,7 +26,8 @@ Each phase must end **demoable** (MVP first, grow later).
 - `packages/shared` zod contracts · `apps/hc-agent` (Windows, pushes snapshots, long-polls commands) ·
   `apps/hc-api` (Fastify + node:sqlite, in Docker; `src/net/` = VPCs, reconciler, rules, reachability) ·
   `src/compute/` = instances, services, compute reconciler, load-balancer config · `src/storage/` = Garage (SigV4), share
-  links, volumes · `src/monitoring/` = /metrics, alarm evaluator, VictoriaMetrics/Logs/ntfy clients ·
+  links, volumes · `src/monitoring/` = /metrics, alarm evaluator, VictoriaMetrics/Logs/ntfy clients, custom dashboards (one JSON list in
+  the settings table, no migration) ·
   `src/appsvc/` = KMS (envelope encryption), Parameter Store, Secrets Manager, SQS (ElasticMQ), SNS, AppConfig, API keys,
   the `/aws` and `/vpce/*` doors · `src/stacks/` = templates, change sets, engine (providers call hc-api's own routes
   in-process) · `src/aws/` = Phase 7 real AWS (SDK v3 behind `AwsApi`, account guard, stacks from `aws/cfn`, burst,

@@ -1,10 +1,10 @@
 // Phase 5 pages: Logs (CloudWatch Logs), Metrics & dashboards, Alarms. hc-api proxies everything; the Console never
 // talks to VictoriaMetrics/Logs directly. Rules from CLAUDE.md: usePoll only, forms explain problems, phones get cards.
 import { useMemo, useState } from 'react';
-import { Bell, Pause, Play, Plus, Search, Trash2 } from 'lucide-react';
+import { Bell, ChevronDown, ChevronRight, Pause, Play, Plus, Search, Trash2 } from 'lucide-react';
 import {
   ALARM_PRESETS, alarmQuery, formatMem, METRICS,
-  type AlarmHistoryItem, type AlarmKind, type AlarmView, type BucketView, type Comparison, type InstanceView, type LogResult,
+  type AlarmHistoryItem, type AlarmKind, type AlarmView, type BucketView, type Comparison, type InstanceView, type LogLine, type LogResult,
   type MonitoringStatus, type Series, type ServiceView, type VolumeView,
 } from '@homecloud/shared';
 import { api } from '../api.ts';
@@ -17,10 +17,12 @@ import { usePoll } from '../poll.ts';
 import { useWidth } from '../shell/Shell.tsx';
 import { Table, Td } from './Networks.tsx';
 import { ago } from '../format.ts';
+import { AddToDashboard, CustomDashboards } from './Dashboards.tsx';
 
 type Go = (k: string) => void;
-const RANGES = { '15m': 15 * 60_000, '1h': 3600_000, '6h': 6 * 3600_000, '24h': 86_400_000, '7d': 7 * 86_400_000 } as const;
-type Range = keyof typeof RANGES;
+export const RANGES = { '15m': 15 * 60_000, '1h': 3600_000, '6h': 6 * 3600_000, '24h': 86_400_000, '7d': 7 * 86_400_000 } as const;
+export type Range = keyof typeof RANGES;
+export const RANGE_OPTIONS = (['15m', '1h', '6h', '24h', '7d'] as Range[]).map((r) => ({ value: r, label: r }));
 
 export function fmtUnit(unit: string): (v: number) => string {
   if (unit === 'bytes') return (v) => formatMem(v);
@@ -103,17 +105,8 @@ export function LogsPage() {
             </div>
             <div className="text-[11.5px] text-faint mt-1.5">{data.lines.length}{data.truncated ? '+' : ''} lines · query <span className="font-mono">{data.query}</span>{live && ' · live: refreshes every 3 s'}</div>
           </>)}</Panel>
-          <Panel id="logs:lines" height={560} title="Log lines" bodyClassName="!px-0 !pb-0">{({ maximized, height }) => (
-            <div className="overflow-auto font-mono text-[11.5px] border-t border-line" style={{ maxHeight: height }}>
-              {data.lines.map((l, i) => (
-                <div key={i} className={`px-3 py-1 border-b border-line flex gap-3 ${narrow ? 'flex-col gap-0.5' : ''}`}>
-                  <span className="text-faint shrink-0">{new Date(l.ts).toLocaleTimeString()}</span>
-                  <span className={`shrink-0 ${l.stream === 'stderr' ? 'text-amber' : 'text-accent'}`}>{l.container.replace(/^hc-(svc-[0-9a-f]{8}|i-[0-9a-f]{8})-?/, '$1 ')}</span>
-                  <span className="whitespace-pre-wrap break-all">{l.message}</span>
-                </div>
-              ))}
-              {data.lines.length === 0 && <div className="p-4 text-muted font-sans text-[12.5px]">Nothing matches. Try a longer time range or "Everything".</div>}
-            </div>
+          <Panel id="logs:lines" height={560} title="Log lines" bodyClassName="!px-0 !pb-0">{({ height }) => (
+            <LogLines lines={data.lines} height={height} narrow={narrow} />
           )}</Panel>
         </>
       )}
@@ -121,8 +114,66 @@ export function LogsPage() {
   );
 }
 
+const lineKey = (l: LogLine) => `${l.ts}|${l.container}|${l.message.slice(0, 60)}`;
+const shortSource = (c: string) => c.replace(/^hc-(svc-[0-9a-f]{8}|i-[0-9a-f]{8})-?/, '$1 ');
+
+/** The message as readable text: JSON pretty-printed, anything else as it is. */
+function pretty(message: string): { text: string; json: boolean } {
+  const t = message.trim();
+  if (t.startsWith('{') || t.startsWith('[')) { try { return { text: JSON.stringify(JSON.parse(t), null, 2), json: true }; } catch { /* not JSON */ } }
+  return { text: message, json: false };
+}
+
+/** Log lines like CloudWatch Logs: one line each with a caret; click (or Enter) opens the full event. Stays open across live refreshes. */
+function LogLines({ lines, height, narrow }: { lines: LogLine[]; height: number; narrow: boolean }) {
+  const [open, setOpen] = useState<Set<string>>(() => new Set());
+  const toggle = (k: string) => setOpen((o) => { const n = new Set(o); if (n.has(k)) n.delete(k); else n.add(k); return n; });
+  const allOpen = lines.length > 0 && lines.every((l) => open.has(lineKey(l)));
+  return (
+    <div className="border-t border-line">
+      <div className="flex items-center gap-3 px-3 h-8 border-b border-line bg-surface2 text-[11.5px] text-muted font-medium">
+        <button type="button" className="size-5 grid place-items-center rounded hover:bg-surface3" aria-label={allOpen ? 'Close all lines' : 'Open all lines'} title={allOpen ? 'Close all' : 'Open all'}
+          onClick={() => setOpen(allOpen ? new Set() : new Set(lines.map(lineKey)))}>{allOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}</button>
+        <span className={narrow ? '' : 'w-[150px] shrink-0'}>Timestamp</span>
+        {!narrow && <span className="w-[130px] shrink-0">Source</span>}
+        {!narrow && <span>Message</span>}
+      </div>
+      <div className="overflow-auto font-mono text-[11.5px]" style={{ maxHeight: height }}>
+        {lines.map((l) => {
+          const k = lineKey(l), isOpen = open.has(k);
+          const p = isOpen ? pretty(l.message) : null;
+          return (
+            <div key={k} className={`border-b border-line ${isOpen ? 'bg-surface2' : ''}`}>
+              <button type="button" aria-expanded={isOpen} onClick={() => toggle(k)}
+                className={`w-full text-left px-3 py-1 flex gap-3 items-start hover:bg-surface2 ${narrow ? 'flex-wrap gap-y-0.5' : ''}`}>
+                <span className="size-5 grid place-items-center shrink-0 text-faint">{isOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}</span>
+                <span className={`text-faint shrink-0 ${narrow ? '' : 'w-[150px]'}`}>{new Date(l.ts).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' })}</span>
+                <span className={`shrink-0 truncate ${narrow ? '' : 'w-[130px]'} ${l.stream === 'stderr' ? 'text-amber' : 'text-accent'}`}>{shortSource(l.container)}</span>
+                <span className={`min-w-0 flex-1 ${narrow ? 'basis-full pl-8' : ''} truncate`}>{l.message}</span>
+              </button>
+              {isOpen && p && (
+                <div className="pl-11 pr-3 pb-2.5 font-sans text-[12px]">
+                  <div className="flex flex-wrap gap-x-5 gap-y-0.5 text-muted mb-1.5">
+                    <span>time <span className="font-mono text-fg">{new Date(l.ts).toISOString()}</span></span>
+                    <span>source <span className="font-mono text-fg">{l.container}</span></span>
+                    <span>stream <span className={`font-mono ${l.stream === 'stderr' ? 'text-amber' : 'text-fg'}`}>{l.stream}</span></span>
+                    {p.json && <span className="text-faint">JSON</span>}
+                    <button type="button" className="ml-auto text-accent hover:underline" onClick={() => void navigator.clipboard?.writeText(l.message)}>Copy</button>
+                  </div>
+                  <pre className="m-0 p-2.5 rounded-md bg-surface border border-line font-mono text-[11.5px] whitespace-pre-wrap break-all max-h-[420px] overflow-auto">{p.text}</pre>
+                </div>
+              )}
+            </div>
+          );
+        })}
+        {lines.length === 0 && <div className="p-4 text-muted font-sans text-[12.5px]">Nothing matches. Try a longer time range or "Everything".</div>}
+      </div>
+    </div>
+  );
+}
+
 // ================================================================== metrics
-function Chart({ title, query, unit, range, threshold }: { title: string; query: string; unit: string; range: Range; threshold?: number | null }) {
+export function Chart({ title, query, unit, range, threshold, id, actions }: { title: string; query: string; unit: string; range: Range; threshold?: number | null; /** Panel id (size/order); default chart:<title> */ id?: string; actions?: React.ReactNode }) {
   const [s, setS] = useState<Series[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
   usePoll(async (alive) => {
@@ -131,15 +182,19 @@ function Chart({ title, query, unit, range, threshold }: { title: string; query:
     catch (e) { if (alive()) setErr((e as Error).message); }
   }, range === '15m' ? 15_000 : 60_000, [query, range]);
   return (
-    <Panel id={`chart:${title}`} title={title}>
+    <Panel id={id ?? `chart:${title}`} title={title} actions={actions}>
       {({ height }) => (err ? <div className="text-[12px] text-red">{err}</div> : !s ? <Skeleton style={{ height }} /> : <LineChart series={s} height={height} format={fmtUnit(unit)} threshold={threshold} />)}
     </Panel>
   );
 }
 
-export function MetricsPage() {
-  const [tab, setTab] = useState<'dash' | 'explore'>('dash');
-  const [range, setRange] = useState<Range>('1h');
+type MetricsTab = 'auto' | 'custom' | 'explore';
+export function MetricsPage({ tab: tabParam, go }: { tab?: string; go: Go }) {
+  const tab: MetricsTab = tabParam === 'custom' || tabParam === 'explore' ? tabParam : 'auto';
+  const setTab = (t: MetricsTab) => go(t === 'auto' ? 'metrics' : `metrics/${t}`);
+  const [range, setRange] = useState<Range>(() => (sessionStorage.getItem('hc-metrics-range') as Range | null) ?? '1h');
+  const pickRange = (r: Range) => { sessionStorage.setItem('hc-metrics-range', r); setRange(r); };
+  const [adding, setAdding] = useState(false);
   const [metric, setMetric] = useState(METRICS[0]!.name);
   const [custom, setCustom] = useState('');
   const [query, setQuery] = useState('');
@@ -148,9 +203,9 @@ export function MetricsPage() {
   return (
     <>
       <PageHeader title="Metrics & dashboards" sub="Numbers over time for the laptop, every container and service. Kept 30 days. AWS: CloudWatch Metrics"
-        actions={<><ResetLayout prefix="chart:" /><Segmented value={range} onChange={setRange} options={(['15m', '1h', '6h', '24h', '7d'] as Range[]).map((r) => ({ value: r, label: r }))} /></>} />
-      <Segmented value={tab} onChange={setTab} options={[{ value: 'dash', label: 'Dashboard' }, { value: 'explore', label: 'Explorer' }]} />
-      {tab === 'dash' ? (
+        actions={tab === 'custom' ? undefined : <>{tab === 'auto' && <ResetLayout prefix="chart:" />}<Segmented value={range} onChange={pickRange} options={RANGE_OPTIONS} /></>} />
+      <Segmented value={tab} onChange={setTab} options={[{ value: 'auto', label: 'Automatic dashboard' }, { value: 'custom', label: 'Custom dashboards' }, { value: 'explore', label: 'Explorer' }]} />
+      {tab === 'custom' ? <CustomDashboards go={go} /> : tab === 'auto' ? (
         <PanelGrid id="chart:dashboard" min={460}>
           <Chart title="Laptop CPU" query="max(hc_host_cpu_percent)" unit="percent" range={range} />
           <Chart title="Laptop RAM used" query="max(hc_host_memory_used_ratio)" unit="ratio" range={range} threshold={0.9} />
@@ -172,10 +227,12 @@ export function MetricsPage() {
                 <input value={custom} onChange={(e) => setCustom(e.target.value)} placeholder={`e.g. rate(${metric}[5m])`} className={`${inputCls} !h-8 block mt-0.5 font-mono`} />
               </label>
               <Button variant="primary" type="submit">Show</Button>
+              <Button onClick={() => setAdding(true)}><Plus size={14} />Add to dashboard</Button>
             </form>
             <div className="text-[12px] text-muted mt-2">{query ? <>Your query <span className="font-mono">{query}</span></> : m.help}</div>
           </Card>
           <Chart title={query ? 'Your query' : m.title} query={q} unit={query ? 'count' : m.unit} range={range} />
+          {adding && <AddToDashboard widget={{ title: query ? 'My query' : m.title, query: q, unit: query ? 'count' : m.unit, threshold: null }} onClose={() => setAdding(false)} go={go} />}
         </>
       )}
     </>
