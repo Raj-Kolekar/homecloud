@@ -74,3 +74,23 @@ cards with soft shadows on a light grey page. Tokens live in `apps/console/src/t
 | Firewall written by hc-api | **hc-netd** (host network, `NET_ADMIN`) pulls the rendered ruleset and runs `iptables-restore --noflush` into its own chains | hc-api keeps no extra privileges; the ruleset is a pure function with a hash, so "in sync" is easy to show |
 | Reachability "analyzer" | **Real probe**: busybox listener + dialer containers, real TCP connect | The answer is what the firewall actually does, not a simulation |
 | hc-netd image built normally | `build.network: host` for hc-netd | `apk` inside BuildKit's default network hung under WSL mirrored mode |
+
+### Phase 3 notes (2026-12-09)
+| Planned | Built | Why |
+|---|---|---|
+| Traefik with the Docker provider (labels) | Traefik **file provider**; hc-api writes `/lb/dynamic.yml` into a shared volume | Traefik needs no Docker socket at all, and hc-api already knows every copy and its IP |
+| Health checks by Docker | Traefik's HTTP health checks; hc-api reads UP/DOWN from Traefik's API (allowed only from HomeCloud's Docker pool) | Works for images without a shell (e.g. whoami); one source of truth for "can this copy serve" |
+| Rolling update | Surge +1 when the quota allows, else stop one old copy first; each retired copy is drained from the LB 4 s before it stops | 243 requests during a rollout, 0 failed |
+| "Connect" web terminal | Not built | Needs `EXEC` on the Docker guard; revisit with its own ADR |
+| DNS (Route 53) | Docker network aliases inside a subnet + a records page | Cross-subnet names need a real DNS server (later phase) |
+
+### Phase 4–5 notes (2026-12-10)
+| Planned | Built | Why |
+|---|---|---|
+| S3 presigned URLs for sharing | hc-api **share tokens** at `/share/<token>` (hashed, expiry, revocable, counted), served through the Console address | Presigned URLs break behind `tailscale serve` (Host rewrite); this needs no new port for the phone |
+| AWS SDK for S3 | **SigV4 in `node:crypto`** (checked against the AWS documentation example) | No dependency; we only need list/put/get/delete |
+| Per-owner Garage keys | hc-api's own key **imported** from `secrets/hc.env`; user keys created per bucket, secret shown once, never stored | Secrets stay in one file; nothing secret lands in the database |
+| Fluent Bit tailing `/var/lib/docker/containers` | **Vector `docker_logs`** through the Docker guard | No host mounts, and container labels (`hc.*`) come for free |
+| vmalert + Alertmanager | **Alarm evaluator inside hc-api** (30 s, OK/PENDING/ALARM/NO DATA, history) | Two fewer containers for one user's handful of alarms; same MetricsQL |
+| Full eco mode | Only the stats interval drops (15 s → 60 s) on battery | The rest needs Phase 8's labs/retention jobs |
+

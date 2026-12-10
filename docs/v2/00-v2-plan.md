@@ -293,7 +293,7 @@ changes how the code looks.
 | 3 · Compute | Launch instances and services and scale them | Kill a container and it comes back; scale 1 → 3 behind Traefik |
 | 4 · Storage | Create buckets and volumes with quotas | Upload in the UI, list with `aws s3 ls --endpoint-url …` |
 | 5 · Monitoring | Search logs, see graphs, set alarms, read the audit log | CPU alarm sends a push to your phone |
-| 6 · Templates + CLI | Build or remove whole setups from one YAML file | `hc stack deploy` / `delete` of `web-demo` |
+| 6 · App services + Templates + CLI | Parameter Store, Secrets Manager, KMS, SQS, SNS, AppConfig; build or remove whole setups from one YAML file | data subnet reads a secret via an endpoint; `hc stack deploy` / `delete` of `web-demo` |
 | 7 · Hybrid AWS | Run CloudFormation stacks from the Console with budget guards | Start burst EC2 → it joins `10.20.x` → ping from home → Stop → cost shown |
 | 8 · Extras | Pick one at a time (list below) | One demo per extra |
 

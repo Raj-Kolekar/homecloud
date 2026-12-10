@@ -7,7 +7,7 @@ The v1 PDF (`../HomeCloud_Design.pdf`) is history. **Don't re-read it.**
 ## Read in this order (cheap → detailed)
 1. `docs/02-tasks.md` — **current phase, what's done, what's next** (start here)
 2. `docs/v2/02-phase-plans.md` — how the current phase is built (read only that phase's section)
-3. `docs/adr/0004…0006` — v2 decisions; don't re-litigate them without a new ADR
+3. `docs/adr/0004…0007` — v2 decisions; don't re-litigate them without a new ADR
 4. `design/console-batch1/README.md` — UI tokens, components and screens (Console work only)
 5. `docs/v2/00-v2-plan.md` — plain-language overview (only if you need the big picture)
 `docs/00-requirements.md` / `01-architecture.md` are **v1**. Use them only for history.
@@ -25,10 +25,20 @@ Each phase must end **demoable** (MVP first, grow later).
 ## Code map (Phase 1+)
 - `packages/shared` zod contracts · `apps/hc-agent` (Windows, pushes snapshots, long-polls commands) ·
   `apps/hc-api` (Fastify + node:sqlite, in Docker; `src/net/` = VPCs, reconciler, rules, reachability) ·
-  `apps/hc-netd` (host-network container, NET_ADMIN: applies hc-api's ruleset to iptables) ·
+  `src/compute/` = instances, services, compute reconciler, load-balancer config · `src/storage/` = Garage (SigV4), share
+  links, volumes · `src/monitoring/` = /metrics, alarm evaluator, VictoriaMetrics/Logs/ntfy clients ·
+  `src/appsvc/` = KMS (envelope encryption), Parameter Store, Secrets Manager, SQS (ElasticMQ), SNS, AppConfig, API keys,
+  the `/aws` and `/vpce/*` doors · `src/stacks/` = templates, change sets, engine (providers call hc-api's own routes
+  in-process) · `apps/hc-cli` (`hc`, SigV4 with an API key; signer in `@homecloud/shared/sigv4`, Node only) ·
+  `apps/hc-netd` (host-network container, NET_ADMIN: applies hc-api's ruleset to iptables) · `hc-lb` (Traefik, config file from hc-api) ·
   `apps/console` (React + Tailwind v4, nginx) · `stacks/console.yml`
 - Subnet bridges use `gateway_mode_ipv4=nat-unprotected` (Docker 28 raw-table drops would block same-VPC traffic);
   `HC-VPC` therefore owns the "nothing new comes in from outside the VPC" guard. Keep that rule when changing `rules.ts`
+- Secure values (SecureString, secrets, API-key secrets) never reach SQLite in plain text: always through `Kms.seal/open`
+- Phase 6 auth doors: Console session, SigV4 API keys (only `/v1/stacks` + read-only lists, `/aws`), in-process
+  `x-hc-internal` (stack engine), `/vpce/*` (hc-lb header). Don't widen a door without an ADR
+- Every reconcile loop needs a guard: crash-loop limits (instances 5, services 10 per 5 min → `failed`) and no endless
+  retries on errors. A failing DB/Docker call must not repeat every few seconds forever
 - `npm test` · `npm run typecheck` · Node 26 runs `.ts` directly: **erasable syntax only** (no enums/parameter properties)
 - To test uncommitted work in WSL, copy the tree to a scratch dir (tar, excluding node_modules) and build there; don't touch `~/homecloud`
 - Keep LF line endings: when a script rewrites files on Windows, open with `newline=''` (a CRLF `.sh` breaks in WSL)
@@ -42,8 +52,10 @@ Each phase must end **demoable** (MVP first, grow later).
   a one-click fix where possible; a disabled main button always has its reason next to it (`FormFooter problem=…`).
   Validation rules live in `packages/shared` so the Console and hc-api say the same words
 - Phones are a primary screen: tables get a card layout under 640 px; tabs scroll sideways instead of wrapping
-- **Before handing over UI work run `npm run e2e`** (Playwright, `tests/e2e`: own throwaway stack, laptop + phone sizes,
-  request-storm and overflow checks). CI runs it too, allowed to fail for now
+- **Playwright only when the owner asks** (2026-12-10: runs were taking too much time). `tests/e2e` is the suite (own
+  throwaway stack, laptop + phone sizes, request-storm and overflow checks); CI runs it, allowed to fail. Don't add specs,
+  run `npm run e2e` or take Playwright screenshots unless asked; unit tests + typecheck are still expected
+- Layouts: standard and aligned. Settings-style pages = one column of sections (title/description left, controls right)
 - hc-api logs any request slower than 300 ms as `slow request` with its route; check `docker logs hc-api | grep slow`
 
 ## Rules

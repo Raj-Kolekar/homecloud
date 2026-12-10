@@ -1,0 +1,423 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>HomeCloud: Phase 6 Explained</title>
+<style>
+  @page { size: A4; margin: 17mm 16mm 16mm 16mm;
+    @top-left  { content: "HomeCloud · Phase 6"; font: 700 8.5pt 'Segoe UI', Arial, sans-serif; color: #1f2430; vertical-align: bottom; padding-bottom: 3mm; border-bottom: 0.4pt solid #c9ced8; }
+    @top-right { content: "App services + Stacks · built 2026-12-10"; font: 400 8pt 'Segoe UI', Arial, sans-serif; color: #7a8394; vertical-align: bottom; padding-bottom: 3mm; border-bottom: 0.4pt solid #c9ced8; }
+    @bottom-right { content: counter(page); font: 400 8pt 'Segoe UI', Arial, sans-serif; color: #7a8394; vertical-align: top; padding-top: 3mm; border-top: 0.4pt solid #c9ced8; }
+    @bottom-left { content: ""; border-top: 0.4pt solid #c9ced8; }
+  }
+  @page cover { margin: 0; @top-left { content: none; border: 0 } @top-right { content: none; border: 0 } @bottom-right { content: none; border: 0 } @bottom-left { content: none; border: 0 } }
+
+  * { box-sizing: border-box; }
+  html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body { margin: 0; font-family: 'Segoe UI', 'DejaVu Sans Condensed', Arial, sans-serif; font-size: 9.6pt; line-height: 1.42; color: #1f2430; }
+  code, .mono { font-family: Consolas, 'DejaVu Sans Mono', monospace; font-size: 0.95em; }
+
+  .cover { page: cover; height: 297mm; background: #1f2430; color: #fff; position: relative; break-after: page; }
+  .cover .stripe { position: absolute; top: 78mm; left: 0; right: 0; height: 3.2mm; background: #f39c12; }
+  .cover .inner { position: absolute; top: 92mm; left: 17mm; right: 17mm; }
+  .cover h1 { font-size: 30pt; margin: 0 0 3mm; letter-spacing: -0.3pt; }
+  .cover .sub { color: #f39c12; font-weight: 700; font-size: 13.5pt; margin-bottom: 3mm; }
+  .cover .tag { color: #aab2c0; font-size: 10pt; margin-bottom: 14mm; }
+  .cover ol { list-style: none; padding: 0; margin: 0; font-size: 9.6pt; color: #dfe3ea; }
+  .cover li { margin: 0 0 2.4mm; }
+  .cover li b { display: inline-block; width: 9mm; color: #f39c12; font-weight: 600; }
+  .cover .foot { position: absolute; bottom: 13mm; left: 17mm; color: #7d8696; font-style: italic; font-size: 8.4pt; }
+
+  h2 { font-size: 19pt; margin: 0 0 2.5mm; letter-spacing: -0.2pt; }
+  h3 { color: #c87a12; font-size: 12pt; margin: 5mm 0 1.5mm; break-after: avoid; }
+  p { margin: 0 0 2.4mm; }
+  .chapter { break-before: page; }
+  .lead { font-size: 10.2pt; }
+
+  table { width: 100%; border-collapse: collapse; margin: 1.5mm 0 3.5mm; font-size: 8.7pt; break-inside: avoid; }
+  th { background: #2b303b; color: #fff; text-align: left; font-weight: 600; padding: 1.4mm 2mm; }
+  td { padding: 1.3mm 2mm; border-bottom: 0.4pt solid #dde1e8; vertical-align: top; }
+  tr:nth-child(even) td { background: #f4f6f9; }
+  td:first-child { font-weight: 600; }
+
+  figure { margin: 2mm 0 4mm; break-inside: avoid; }
+  figure svg { width: 100%; height: auto; display: block; }
+  figure img { width: 100%; display: block; border: 0.5pt solid #c9ced8; border-radius: 2.5mm; }
+  figcaption { color: #7a8394; font-style: italic; font-size: 8.4pt; margin-top: 1.2mm; }
+
+  .box { border-left: 2.2mm solid #f39c12; background: #fff7ea; padding: 2.4mm 3.2mm; margin: 2mm 0 3.5mm; break-inside: avoid; }
+  .box.green { border-color: #3f9142; background: #eef8ee; }
+  .box.blue  { border-color: #3b6fd6; background: #eef3fc; }
+  .box b:first-child { margin-right: 1mm; }
+  .cols { display: flex; gap: 5mm; }
+  .cols > div { flex: 1; }
+  .ok { color: #2f7d32; font-weight: 700; }
+  .no { color: #c0392b; font-weight: 700; }
+  ol.steps { margin: 1mm 0 3mm; padding-left: 5mm; }
+  ol.steps li { margin-bottom: 1.4mm; }
+</style>
+</head>
+<body>
+<section class="cover">
+  <div class="stripe"></div>
+  <div class="inner">
+    <h1>HomeCloud: Phase 6 Explained</h1>
+    <div class="sub">App services, templates, the hc CLI, and the GPU at work</div>
+    <div class="tag">KMS · Parameter Store · Secrets Manager · SQS · SNS · AppConfig · VPC endpoints · API keys · Stacks · g.small: plain words, lots of pictures</div>
+    <ol>
+      <li><b>1</b>The big idea in one picture</li>
+      <li><b>2</b>KMS: locking values with envelope encryption</li>
+      <li><b>3</b>Parameters and secrets your apps read</li>
+      <li><b>4</b>Queues and topics: SQS and SNS</li>
+      <li><b>5</b>AppConfig: flags rolled out gradually</li>
+      <li><b>6</b>VPC endpoints: reach services by name, no keys</li>
+      <li><b>7</b>API keys, the hc CLI and the aws CLI</li>
+      <li><b>8</b>Stacks: one template builds it all</li>
+      <li><b>9</b>The GPU finally gets work</li>
+      <li><b>10</b>How we proved it, and what you do next</li>
+    </ol>
+  </div>
+  <div class="foot">Phase 6 built and tested · 65 unit tests · checked against the real KMS, SQS and Traefik images · your deploy + demo pending</div>
+</section>
+
+<section>
+  <h2>How to read this</h2>
+  <p class="lead">Phases 2–5 gave you networks, machines, storage and monitoring. Phase 6 adds the <b>services apps lean on</b>
+  (settings, secrets, encryption, queues, notifications, feature flags) and a way to build a whole setup from <b>one file</b>.
+  It also puts the laptop's <b>GTX 1650 Ti</b> to work, so AI and video jobs stop loading the CPU.</p>
+  <table>
+    <tr><th style="width:20%">Word</th><th style="width:52%">Plain meaning</th><th>Like in AWS…</th></tr>
+    <tr><td>KMS key</td><td>A master key that never leaves KMS; it locks and unlocks small "data keys"</td><td>KMS customer key</td></tr>
+    <tr><td>Parameter</td><td>A named setting like <code>/web/db-url</code>; SecureString ones are encrypted</td><td>SSM Parameter Store</td></tr>
+    <tr><td>Secret</td><td>A password or key with versions and rotation</td><td>Secrets Manager</td></tr>
+    <tr><td>Queue</td><td>A to-do list between parts of an app: one side adds work, the other picks it up</td><td>SQS</td></tr>
+    <tr><td>Topic</td><td>Publish once, delivered to many (phone, queue, web address)</td><td>SNS</td></tr>
+    <tr><td>Feature flag</td><td>An on/off switch apps read at run time, changed without a redeploy</td><td>AppConfig</td></tr>
+    <tr><td>Stack</td><td>Everything made from one template; delete the stack and it all goes</td><td>CloudFormation stack</td></tr>
+    <tr><td>Change set</td><td>"Here is exactly what deploying this would add, change and remove"</td><td>CloudFormation change set</td></tr>
+  </table>
+  <div class="box"><b>Two new containers, ≈ 180 MB:</b> <code>hc-kms</code> (local-kms 3.12.0, speaks the real KMS API) and
+  <code>hc-sqs</code> (ElasticMQ 1.6.15, speaks the real SQS API). Everything else lives inside hc-api.</div>
+</section>
+
+<section class="chapter">
+  <h2>1. The big idea in one picture</h2>
+  <figure>
+    <svg viewBox="0 0 680 330" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial" font-size="11">
+      <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#455064"/></marker></defs>
+      <rect x="8" y="14" width="140" height="50" rx="8" fill="#eaf6e9" stroke="#3f9142" stroke-width="1.4"/><text x="78" y="36" text-anchor="middle" font-weight="700">Console</text><text x="78" y="52" text-anchor="middle" fill="#5c6779" font-size="9.5">session + 2FA</text>
+      <rect x="8" y="80" width="140" height="50" rx="8" fill="#fff7ea" stroke="#e8820c" stroke-width="1.4"/><text x="78" y="102" text-anchor="middle" font-weight="700" fill="#b8650a">hc / aws CLI</text><text x="78" y="118" text-anchor="middle" fill="#5c6779" font-size="9.5">signed with an API key</text>
+      <rect x="8" y="146" width="140" height="50" rx="8" fill="#eef3fc" stroke="#3b6fd6" stroke-width="1.4"/><text x="78" y="168" text-anchor="middle" font-weight="700" fill="#3b6fd6">your workloads</text><text x="78" y="184" text-anchor="middle" fill="#5c6779" font-size="9.5">via VPC endpoints</text>
+      <rect x="200" y="14" width="190" height="182" rx="10" fill="#ede7f6" stroke="#6a4fd3" stroke-width="1.6"/><text x="295" y="38" text-anchor="middle" font-weight="700" fill="#4c35a8">hc-api</text>
+      <text x="295" y="60" text-anchor="middle" font-size="9.5" fill="#5c6779">door 1: /v1/*  (Console)</text>
+      <text x="295" y="78" text-anchor="middle" font-size="9.5" fill="#5c6779">door 2: /aws, /v1/stacks (SigV4)</text>
+      <text x="295" y="96" text-anchor="middle" font-size="9.5" fill="#5c6779">door 3: /vpce/* (only via hc-lb)</text>
+      <line x1="216" y1="108" x2="374" y2="108" stroke="#c9b8f0"/>
+      <text x="295" y="126" text-anchor="middle" font-size="9.5">Parameters · Secrets · Topics</text>
+      <text x="295" y="142" text-anchor="middle" font-size="9.5">AppConfig · API keys</text>
+      <text x="295" y="158" text-anchor="middle" font-size="9.5">Stack engine</text>
+      <text x="295" y="180" text-anchor="middle" font-size="9" fill="#5c6779">(SQLite: ciphertext only)</text>
+      <line x1="148" y1="39" x2="198" y2="60" stroke="#455064" stroke-width="1.5" marker-end="url(#a)"/>
+      <line x1="148" y1="105" x2="198" y2="88" stroke="#455064" stroke-width="1.5" marker-end="url(#a)"/>
+      <line x1="148" y1="171" x2="198" y2="110" stroke="#455064" stroke-width="1.5" marker-end="url(#a)"/>
+      <rect x="450" y="14" width="160" height="50" rx="8" fill="#fdeeee" stroke="#c0392b" stroke-width="1.4"/><text x="530" y="36" text-anchor="middle" font-weight="700" fill="#a8322a">hc-kms</text><text x="530" y="52" text-anchor="middle" fill="#5c6779" font-size="9.5">master keys · data keys</text>
+      <rect x="450" y="80" width="160" height="50" rx="8" fill="#f6f7f9" stroke="#8a94a6" stroke-width="1.4"/><text x="530" y="102" text-anchor="middle" font-weight="700">hc-sqs</text><text x="530" y="118" text-anchor="middle" fill="#5c6779" font-size="9.5">queues (ElasticMQ)</text>
+      <rect x="450" y="146" width="160" height="50" rx="8" fill="#eaf6e9" stroke="#3f9142" stroke-width="1.4"/><text x="530" y="168" text-anchor="middle" font-weight="700">VPCs, instances, buckets…</text><text x="530" y="184" text-anchor="middle" fill="#5c6779" font-size="9.5">Phases 2–5</text>
+      <line x1="390" y1="50" x2="448" y2="40" stroke="#455064" stroke-width="1.5" marker-end="url(#a)"/>
+      <line x1="390" y1="105" x2="448" y2="105" stroke="#455064" stroke-width="1.5" marker-end="url(#a)"/>
+      <line x1="390" y1="160" x2="448" y2="170" stroke="#455064" stroke-width="1.5" marker-end="url(#a)"/>
+      <rect x="200" y="226" width="410" height="90" rx="10" fill="#fff7ea" stroke="#e8820c" stroke-width="1.4"/>
+      <text x="405" y="250" text-anchor="middle" font-weight="700" fill="#b8650a">GPU (GTX 1650 Ti, 4 GB)</text>
+      <text x="405" y="270" text-anchor="middle" font-size="9.5" fill="#5c6779">g.small instances and services get the card (NVIDIA Container Toolkit)</text>
+      <text x="405" y="288" text-anchor="middle" font-size="9.5" fill="#5c6779">Ollama (local AI models) · video encoding · at most 3 GPU workloads</text>
+      <text x="405" y="305" text-anchor="middle" font-size="9.5" fill="#5c6779">so the Ryzen's 12 threads stay free for everything else</text>
+    </svg>
+    <figcaption>Figure 1.1: Three doors into hc-api, two new helper containers, and the GPU joining in.</figcaption>
+  </figure>
+  <p>Every door ends up in the <b>same code</b>: a parameter read by the Console, by <code>aws ssm get-parameter</code>, or by a
+  workload through <code>ssm.home.internal</code> goes through the same checks and the same audit log.</p>
+</section>
+
+<section class="chapter">
+  <h2>2. KMS: locking values with envelope encryption</h2>
+  <p>HomeCloud <b>never stores a secret in plain text</b>. It uses the same trick as AWS, called <b>envelope encryption</b>:</p>
+  <figure>
+    <svg viewBox="0 0 680 190" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial" font-size="11">
+      <defs><marker id="b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#455064"/></marker></defs>
+      <rect x="8" y="20" width="130" height="56" rx="8" fill="#f6f7f9" stroke="#8a94a6"/><text x="73" y="44" text-anchor="middle" font-weight="700">your value</text><text x="73" y="61" text-anchor="middle" font-size="9.5" fill="#5c6779">e.g. a password</text>
+      <rect x="180" y="20" width="150" height="56" rx="8" fill="#fdeeee" stroke="#c0392b" stroke-width="1.4"/><text x="255" y="40" text-anchor="middle" font-weight="700" fill="#a8322a">1. ask KMS</text><text x="255" y="56" text-anchor="middle" font-size="9.5" fill="#5c6779">"new data key, please"</text><text x="255" y="69" text-anchor="middle" font-size="9" fill="#5c6779">gets it twice: plain + locked</text>
+      <rect x="372" y="20" width="140" height="56" rx="8" fill="#ede7f6" stroke="#6a4fd3" stroke-width="1.4"/><text x="442" y="40" text-anchor="middle" font-weight="700" fill="#4c35a8">2. AES-256-GCM</text><text x="442" y="56" text-anchor="middle" font-size="9.5" fill="#5c6779">lock the value with the</text><text x="442" y="69" text-anchor="middle" font-size="9.5" fill="#5c6779">plain data key, then forget it</text>
+      <rect x="554" y="20" width="118" height="56" rx="8" fill="#eaf6e9" stroke="#3f9142" stroke-width="1.4"/><text x="613" y="40" text-anchor="middle" font-weight="700">3. store</text><text x="613" y="56" text-anchor="middle" font-size="9.5" fill="#5c6779">locked value +</text><text x="613" y="69" text-anchor="middle" font-size="9.5" fill="#5c6779">locked data key</text>
+      <line x1="138" y1="48" x2="178" y2="48" stroke="#455064" stroke-width="1.6" marker-end="url(#b)"/>
+      <line x1="330" y1="48" x2="370" y2="48" stroke="#455064" stroke-width="1.6" marker-end="url(#b)"/>
+      <line x1="512" y1="48" x2="552" y2="48" stroke="#455064" stroke-width="1.6" marker-end="url(#b)"/>
+      <rect x="8" y="112" width="664" height="60" rx="8" fill="#eef3fc" stroke="#3b6fd6"/>
+      <text x="340" y="134" text-anchor="middle" font-weight="700" fill="#3b6fd6">Reading it back: send the locked data key to KMS → get the plain data key → unlock the value</text>
+      <text x="340" y="153" text-anchor="middle" font-size="9.5" fill="#5c6779">If the KMS key is disabled or scheduled for deletion, KMS says no, and nothing can be read: that is the point.</text>
+    </svg>
+    <figcaption>Figure 2.1: Each value gets its own data key. Only KMS can unlock data keys; only data keys unlock values.</figcaption>
+  </figure>
+  <table>
+    <tr><th style="width:30%">On the KMS keys page</th><th>What happens</th></tr>
+    <tr><td>alias/homecloud-default</td><td>Made on first use. Protects your API keys too, so it can't be disabled or deleted.</td></tr>
+    <tr><td>Create key</td><td>Your own key, e.g. <code>alias/web-app</code>, for your own SecureStrings and secrets.</td></tr>
+    <tr><td>Disable / Enable</td><td>Disabled = anything it locked can't be read (instances using those values won't start).</td></tr>
+    <tr><td>Schedule deletion</td><td>7-day wait you can cancel. Refused while parameters or secrets still use the key.</td></tr>
+  </table>
+  <div class="box"><b>Honest limit:</b> local-kms keeps its master keys on the laptop's disk (protected by Windows device
+  encryption). It teaches KMS faithfully; it is not a hardware security module.</div>
+</section>
+
+<section class="chapter">
+  <h2>3. Parameters and secrets your apps read</h2>
+  <div class="cols">
+    <div>
+      <h3>Parameter Store</h3>
+      <p>Names are paths, <code>/web/db-url</code>, so related settings sit in one folder. Three types: <b>String</b>,
+      <b>StringList</b> (<code>a,b,c</code>) and <b>SecureString</b> (encrypted). Every save is a new version; the last 20 are kept.
+      Decrypting in the Console is written to the audit log.</p>
+    </div>
+    <div>
+      <h3>Secrets Manager</h3>
+      <p>For passwords and keys. HomeCloud can <b>generate</b> one (24 characters, safe in URLs and shells), and
+      <b>Rotate</b> makes a new one: it becomes <b>AWSCURRENT</b>, the old one <b>AWSPREVIOUS</b>. A secret can be JSON,
+      and you can pick one field. Every "Show" is audited.</p>
+    </div>
+  </div>
+  <h3>The useful part: give them to containers by name</h3>
+  <figure>
+    <svg viewBox="0 0 680 150" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial" font-size="11">
+      <defs><marker id="c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#455064"/></marker></defs>
+      <rect x="8" y="14" width="250" height="122" rx="8" fill="#f6f7f9" stroke="#8a94a6"/>
+      <text x="20" y="36" font-weight="700">You write (launch form / template)</text>
+      <text x="20" y="60" font-family="Consolas, monospace" font-size="10">SITE_TITLE=hello</text>
+      <text x="20" y="80" font-family="Consolas, monospace" font-size="10">DB_URL=ssm:/web/db-url</text>
+      <text x="20" y="100" font-family="Consolas, monospace" font-size="10">DB_PASSWORD=secret:db-password</text>
+      <text x="20" y="120" font-family="Consolas, monospace" font-size="10">DB_USER=secret:db#user</text>
+      <rect x="300" y="44" width="120" height="62" rx="8" fill="#ede7f6" stroke="#6a4fd3" stroke-width="1.4"/><text x="360" y="68" text-anchor="middle" font-weight="700" fill="#4c35a8">reconciler</text><text x="360" y="85" text-anchor="middle" font-size="9.5" fill="#5c6779">just before start</text>
+      <rect x="462" y="14" width="210" height="122" rx="8" fill="#eaf6e9" stroke="#3f9142" stroke-width="1.4"/>
+      <text x="474" y="36" font-weight="700">The container sees</text>
+      <text x="474" y="60" font-family="Consolas, monospace" font-size="10">SITE_TITLE=hello</text>
+      <text x="474" y="80" font-family="Consolas, monospace" font-size="10">DB_URL=postgres://…</text>
+      <text x="474" y="100" font-family="Consolas, monospace" font-size="10">DB_PASSWORD=Xk7…</text>
+      <text x="474" y="120" font-family="Consolas, monospace" font-size="10">DB_USER=app</text>
+      <line x1="258" y1="75" x2="298" y2="75" stroke="#455064" stroke-width="1.6" marker-end="url(#c)"/>
+      <line x1="420" y1="75" x2="460" y2="75" stroke="#455064" stroke-width="1.6" marker-end="url(#c)"/>
+    </svg>
+    <figcaption>Figure 3.1: References are checked when you launch, and filled in each time the container starts.</figcaption>
+  </figure>
+  <ul>
+    <li>A reference to a parameter or secret that doesn't exist is refused <b>at launch</b>, with its name in the message.</li>
+    <li>If KMS is down when a container should start, the instance waits ("Waiting for its environment…") and HomeCloud asks again
+    after 30 s, not every 3 s.</li>
+    <li>For a <b>service</b>, changing its variables is a new revision, rolled out one copy at a time (Phase 3's rolling update).</li>
+    <li>After rotating a secret, the Secrets page tells you which instances and services use it, so you know what to restart.</li>
+  </ul>
+  <div class="box green"><b>Ready-made:</b> the image catalog now has <b>PostgreSQL 17.6</b>; it starts with
+  <code>POSTGRES_PASSWORD=secret:db-password</code>. Create that secret first, attach a volume at <code>/var/lib/postgresql/data</code>.</div>
+</section>
+
+<section class="chapter">
+  <h2>4. Queues and topics: SQS and SNS</h2>
+  <h3>Queues (SQS)</h3>
+  <p>A queue holds messages until someone handles them. When a worker picks a message up it becomes <b>invisible</b> for the
+  <i>visibility timeout</i>; if the worker deletes it, it's done; if not, it comes back. After N failed tries it moves to a
+  <b>dead-letter queue</b> so it doesn't block the rest. <b>FIFO</b> queues (name ends in <code>.fifo</code>) keep order.</p>
+  <table>
+    <tr><th style="width:30%">From where</th><th>Address</th></tr>
+    <tr><td>Console</td><td>Queues page: send, poll, delete, purge</td></tr>
+    <tr><td>Windows (aws CLI / SDK)</td><td><code>--endpoint-url http://127.0.0.1:9324</code></td></tr>
+    <tr><td>Inside an endpoint VPC</td><td><code>http://sqs.home.internal</code> (queue URLs already use this name)</td></tr>
+  </table>
+  <div class="box"><b>Honest limit:</b> queue settings survive a restart; messages waiting in a queue are kept in memory and are
+  lost if hc-sqs restarts. Fine for learning and for jobs you can retry.</div>
+  <h3>Topics (SNS)</h3>
+  <figure>
+    <svg viewBox="0 0 680 130" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial" font-size="11">
+      <defs><marker id="d" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#455064"/></marker></defs>
+      <rect x="8" y="38" width="130" height="54" rx="8" fill="#fdeeee" stroke="#c0392b"/><text x="73" y="61" text-anchor="middle" font-weight="700" fill="#a8322a">an alarm</text><text x="73" y="77" text-anchor="middle" font-size="9.5" fill="#5c6779">or you, or an app</text>
+      <rect x="200" y="38" width="130" height="54" rx="8" fill="#ede7f6" stroke="#6a4fd3" stroke-width="1.4"/><text x="265" y="61" text-anchor="middle" font-weight="700" fill="#4c35a8">topic "alerts"</text><text x="265" y="77" text-anchor="middle" font-size="9.5" fill="#5c6779">publish once</text>
+      <rect x="400" y="6" width="170" height="34" rx="7" fill="#eef3fc" stroke="#3b6fd6"/><text x="485" y="27" text-anchor="middle">your phone (ntfy)</text>
+      <rect x="400" y="48" width="170" height="34" rx="7" fill="#f6f7f9" stroke="#8a94a6"/><text x="485" y="69" text-anchor="middle">a queue (SQS)</text>
+      <rect x="400" y="90" width="170" height="34" rx="7" fill="#eaf6e9" stroke="#3f9142"/><text x="485" y="111" text-anchor="middle">a web address (POST JSON)</text>
+      <line x1="138" y1="65" x2="198" y2="65" stroke="#455064" stroke-width="1.6" marker-end="url(#d)"/>
+      <line x1="330" y1="58" x2="398" y2="24" stroke="#455064" stroke-width="1.4" marker-end="url(#d)"/>
+      <line x1="330" y1="65" x2="398" y2="65" stroke="#455064" stroke-width="1.4" marker-end="url(#d)"/>
+      <line x1="330" y1="72" x2="398" y2="106" stroke="#455064" stroke-width="1.4" marker-end="url(#d)"/>
+    </svg>
+    <figcaption>Figure 4.1: One publish, three kinds of delivery. The last 20 deliveries (and failures) show on the topic.</figcaption>
+  </figure>
+  <p>Alarms can now <b>also publish to a topic</b> (pick it when you create the alarm), so a script listening on a queue can react to
+  an alarm. Web-address subscriptions may not point at HomeCloud's own containers or the laptop itself, so a message can never reach
+  the Docker guard.</p>
+</section>
+
+<section class="chapter">
+  <h2>5. AppConfig: flags rolled out gradually</h2>
+  <p>An <b>application</b> (e.g. <code>shop</code>) has <b>environments</b> (production, staging) and <b>profiles</b>: either any JSON,
+  or <b>feature flags</b> like <code>{"new-checkout": {"enabled": true}}</code>. Editing a profile saves a new version;
+  nothing changes for apps until you <b>deploy</b> that version to an environment.</p>
+  <figure>
+    <svg viewBox="0 0 680 120" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial" font-size="11">
+      <text x="8" y="18" font-weight="700">Deploy v2 with "25 % steps" (one step every 10 seconds)</text>
+      <g font-size="9.5">
+        <rect x="8" y="30" width="150" height="22" fill="#3b6fd6"/><rect x="158" y="30" width="450" height="22" fill="#dfe6f5"/><text x="618" y="45">25 %</text>
+        <rect x="8" y="58" width="300" height="22" fill="#3b6fd6"/><rect x="308" y="58" width="300" height="22" fill="#dfe6f5"/><text x="618" y="73">50 %</text>
+        <rect x="8" y="86" width="600" height="22" fill="#3b6fd6"/><text x="618" y="101">100 % ✓</text>
+      </g>
+    </svg>
+    <figcaption>Figure 5.1: The same clients stay on the same side during a rollout (by client id), so nobody flips back and forth.</figcaption>
+  </figure>
+  <ul>
+    <li><b>All at once</b> for small changes; <b>25 % steps</b> for risky ones. Only one rollout per environment at a time.</li>
+    <li><b>Roll back</b> at any moment: everyone gets the previous version again.</li>
+    <li>Apps read it at <code>http://appconfig.home.internal/applications/shop/environments/production/configurations/flags?client_id=web-1</code>
+    (inside an endpoint VPC); the answer carries a <code>Configuration-Version</code> header.</li>
+  </ul>
+</section>
+
+<section class="chapter">
+  <h2>6. VPC endpoints: reach services by name, no keys</h2>
+  <p>On AWS, an instance with a <b>role</b> can read its parameters without any password in its code. HomeCloud's version: turn on
+  <b>VPC endpoints</b> on a VPC's page.</p>
+  <figure>
+    <svg viewBox="0 0 680 200" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial" font-size="11">
+      <defs><marker id="e" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#455064"/></marker></defs>
+      <rect x="8" y="10" width="300" height="180" rx="10" fill="#eef3fc" stroke="#3b6fd6" stroke-width="1.4" stroke-dasharray="5 3"/><text x="20" y="30" font-weight="700" fill="#3b6fd6">VPC "shop" (endpoints on)</text>
+      <rect x="24" y="48" width="130" height="50" rx="8" fill="#fff" stroke="#8a94a6"/><text x="89" y="70" text-anchor="middle" font-weight="700">web-1</text><text x="89" y="86" text-anchor="middle" font-size="9" fill="#5c6779">10.50.1.12</text>
+      <rect x="176" y="48" width="118" height="128" rx="8" fill="#fff7ea" stroke="#e8820c" stroke-width="1.4"/><text x="235" y="70" text-anchor="middle" font-weight="700" fill="#b8650a">hc-lb</text>
+      <text x="235" y="90" text-anchor="middle" font-size="8.6">ssm.home.internal</text><text x="235" y="104" text-anchor="middle" font-size="8.6">secretsmanager.…</text><text x="235" y="118" text-anchor="middle" font-size="8.6">sqs.home.internal</text><text x="235" y="132" text-anchor="middle" font-size="8.6">sns.home.internal</text><text x="235" y="146" text-anchor="middle" font-size="8.6">appconfig.…</text><text x="235" y="164" text-anchor="middle" font-size="8.6" fill="#5c6779">port 80</text>
+      <line x1="154" y1="73" x2="174" y2="90" stroke="#455064" stroke-width="1.5" marker-end="url(#e)"/>
+      <rect x="380" y="60" width="170" height="80" rx="10" fill="#ede7f6" stroke="#6a4fd3" stroke-width="1.4"/><text x="465" y="84" text-anchor="middle" font-weight="700" fill="#4c35a8">hc-api /vpce/*</text>
+      <text x="465" y="102" text-anchor="middle" font-size="9.5" fill="#5c6779">checks hc-lb's secret header</text><text x="465" y="117" text-anchor="middle" font-size="9.5" fill="#5c6779">caller IP → VPC → endpoints on?</text>
+      <line x1="294" y1="100" x2="378" y2="100" stroke="#455064" stroke-width="1.6" marker-end="url(#e)"/>
+      <rect x="590" y="78" width="82" height="44" rx="8" fill="#eaf6e9" stroke="#3f9142"/><text x="631" y="105" text-anchor="middle" font-weight="700">answer</text>
+      <line x1="550" y1="100" x2="588" y2="100" stroke="#455064" stroke-width="1.6" marker-end="url(#e)"/>
+    </svg>
+    <figcaption>Figure 6.1: hc-lb joins the VPC's subnets under the service names; hc-api decides who is asking from the address.</figcaption>
+  </figure>
+  <table>
+    <tr><th style="width:50%">Inside an endpoint VPC you can</th><th>You can't (that needs an API key)</th></tr>
+    <tr><td>Read parameters (and decrypt), read secrets, read AppConfig, use queues, publish to topics</td><td>Create or change parameters and secrets</td></tr>
+  </table>
+  <div class="box blue"><b>Why it's safe:</b> only hc-lb knows the header secret (it's in a file only hc-api and hc-lb share), Traefik
+  overwrites any header a workload tries to fake, and VPCs never overlap, so an address belongs to exactly one VPC.</div>
+</section>
+
+<section class="chapter">
+  <h2>7. API keys, the hc CLI and the aws CLI</h2>
+  <p><b>Settings → API keys</b> makes an access key (shown once, then kept KMS-encrypted). Each key has <b>scopes</b>:</p>
+  <table>
+    <tr><th style="width:22%">Scope</th><th>Allows</th></tr>
+    <tr><td>stacks</td><td><code>hc stack …</code> and read-only lists (instances, services, VPCs, buckets, queues…)</td></tr>
+    <tr><td>ssm</td><td>Parameter Store through <code>aws ssm</code> / <code>hc ssm</code>, read and write</td></tr>
+    <tr><td>secretsmanager</td><td>Secrets through <code>aws secretsmanager</code> / <code>hc secret</code>, read and write</td></tr>
+    <tr><td>read</td><td>Read-only: lists, parameter values, secret values</td></tr>
+  </table>
+  <p>Requests are signed with <b>AWS Signature V4</b>, the same maths the real aws CLI uses (and that hc-api already used to talk to
+  Garage in Phase 4). The signature covers the method, path, headers and body, and expires after 15 minutes, so a captured request
+  can't be changed or replayed later.</p>
+<pre style="background:#1f2430;color:#e8ebf0;padding:3mm;border-radius:2mm;font-size:8.4pt;line-height:1.5;white-space:pre-wrap">hc configure --endpoint http://127.0.0.1:3001 --key-id HCAK… --secret …
+hc stack deploy web-demo -f templates/web-demo.yaml      # shows the change set, asks, then follows events
+hc stack list · hc stack events web-demo · hc stack delete web-demo
+hc instance ls · hc service ls · hc vpc ls · hc queue ls
+hc ssm get /web-demo/site-title · hc secret get web-demo/db-password
+
+aws ssm get-parameter --name /web/greeting --endpoint-url http://127.0.0.1:3001/aws --region home-1</pre>
+</section>
+
+<section class="chapter">
+  <h2>8. Stacks: one template builds it all</h2>
+  <p>A template is a YAML file in CloudFormation's shape. Resources point at each other with <code>!Ref</code> (the id),
+  <code>!GetAtt Name.Attr</code> (a property, e.g. <code>Web.DnsName</code>) and <code>!Sub "text ${Name}"</code>. From those
+  references HomeCloud works out the <b>order</b>: VPC before subnet before service.</p>
+  <figure>
+    <svg viewBox="0 0 680 150" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial" font-size="10.5">
+      <defs><marker id="f" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#455064"/></marker></defs>
+      <g text-anchor="middle">
+        <rect x="8" y="55" width="90" height="36" rx="7" fill="#eef3fc" stroke="#3b6fd6"/><text x="53" y="77">Vpc</text>
+        <rect x="128" y="55" width="90" height="36" rx="7" fill="#eef3fc" stroke="#3b6fd6"/><text x="173" y="77">Public subnet</text>
+        <rect x="248" y="8" width="100" height="32" rx="7" fill="#fff7ea" stroke="#e8820c"/><text x="298" y="28">DbPassword</text>
+        <rect x="248" y="57" width="100" height="32" rx="7" fill="#fff7ea" stroke="#e8820c"/><text x="298" y="77">SiteTitle</text>
+        <rect x="248" y="106" width="100" height="32" rx="7" fill="#fff7ea" stroke="#e8820c"/><text x="298" y="126">Jobs queue</text>
+        <rect x="400" y="55" width="100" height="36" rx="7" fill="#ede7f6" stroke="#6a4fd3" stroke-width="1.4"/><text x="450" y="77" font-weight="700">Web service</text>
+        <rect x="550" y="55" width="122" height="36" rx="7" fill="#eaf6e9" stroke="#3f9142"/><text x="611" y="77">Outputs: Url, Queue</text>
+      </g>
+      <line x1="98" y1="73" x2="126" y2="73" stroke="#455064" stroke-width="1.4" marker-end="url(#f)"/>
+      <line x1="218" y1="73" x2="398" y2="73" stroke="#455064" stroke-width="1.4" marker-end="url(#f)"/>
+      <line x1="348" y1="24" x2="398" y2="64" stroke="#455064" stroke-width="1.4" marker-end="url(#f)"/>
+      <line x1="348" y1="122" x2="398" y2="82" stroke="#455064" stroke-width="1.4" marker-end="url(#f)"/>
+      <line x1="500" y1="73" x2="548" y2="73" stroke="#455064" stroke-width="1.4" marker-end="url(#f)"/>
+    </svg>
+    <figcaption>Figure 8.1: templates/web-demo.yaml: the arrows are its !Ref / !GetAtt / !Sub references. Delete goes right to left.</figcaption>
+  </figure>
+  <table>
+    <tr><th style="width:20%">Step</th><th>What you see</th></tr>
+    <tr><td>Check</td><td>Every problem at once: unknown type, missing property, a reference to nothing, a loop (A → B → A), with the names</td></tr>
+    <tr><td>Change set</td><td><span class="ok">Add</span> · <b>Modify</b> (in place, e.g. copies 1 → 2) · <span class="no">Replace</span> (delete then create) · <span class="no">Remove</span></td></tr>
+    <tr><td>Deploy</td><td>Events per resource: CREATE_IN_PROGRESS → CREATE_COMPLETE, including waits like "Downloading image…"</td></tr>
+    <tr><td>Failure</td><td>New stack: everything it made is removed (ROLLBACK_COMPLETE). Update: the previous template is applied again (UPDATE_ROLLBACK_COMPLETE)</td></tr>
+    <tr><td>Delete</td><td>Newest first. A bucket that still holds files stops the delete with a clear reason: your files are never deleted in bulk</td></tr>
+  </table>
+  <p>13 resource types: <code>HC::EC2::VPC / Subnet / SecurityGroup / Instance</code>, <code>HC::ECS::Service</code>,
+  <code>HC::S3::Bucket</code>, <code>HC::EBS::Volume</code>, <code>HC::SSM::Parameter</code>, <code>HC::SecretsManager::Secret</code>,
+  <code>HC::SQS::Queue</code>, <code>HC::SNS::Topic</code>, <code>HC::CloudWatch::Alarm</code>, <code>HC::AppConfig::Application</code>.</p>
+  <div class="box green"><b>Same rules as the Console:</b> the stack engine calls hc-api's own routes, as you. A template can't do
+  anything the Console would refuse (quota, overlapping CIDRs, bad names), and every step is in the audit log under your name.</div>
+</section>
+
+<section class="chapter">
+  <h2>9. The GPU finally gets work</h2>
+  <p>Until now the GTX 1650 Ti sat idle while the Ryzen did everything. Phase 6 adds a GPU size:</p>
+  <table>
+    <tr><th style="width:18%">Size</th><th style="width:30%">Gets</th><th>Good for</th></tr>
+    <tr><td>g.small</td><td>2 CPU · 1.5 GB RAM · <b>the GPU</b></td><td>Local AI models (Ollama), video encoding (NVENC), CUDA jobs</td></tr>
+  </table>
+  <table>
+    <tr><th style="width:30%">New in the image catalog</th><th>What it is</th></tr>
+    <tr><td>Ollama 0.13.0 (GPU)</td><td>Runs small AI models on the card (3B models fit in 4 GB); API on port 11434; keep models on a volume at <code>/root/.ollama</code></td></tr>
+    <tr><td>GPU check (Ubuntu)</td><td>Ubuntu with the card attached: run <code>nvidia-smi</code> in it to see the GPU from a container</td></tr>
+  </table>
+  <ul>
+    <li>Picking a GPU image switches the size to g.small; a GPU image on a normal size is refused with "pick g.small".</li>
+    <li>At most <b>3 GPU workloads</b> at once, so the card's 4 GB isn't overbooked. The Metrics page gains <b>GPU busy</b> and
+    <b>GPU memory used</b>.</li>
+    <li>Docker needs the <b>NVIDIA Container Toolkit</b> once. Until it's installed, g.small shows "GPU: set up first" and the form
+    tells you the exact command.</li>
+  </ul>
+<pre style="background:#1f2430;color:#e8ebf0;padding:3mm;border-radius:2mm;font-size:8.4pt;line-height:1.5;white-space:pre-wrap">cd ~/homecloud/ansible && ansible-playbook site.yml -K --tags gpu     # once, asks for your WSL password
+docker run --rm --gpus all ubuntu:24.04 nvidia-smi                    # should print the GTX 1650 Ti</pre>
+</section>
+
+<section class="chapter">
+  <h2>10. How we proved it, and what you do next</h2>
+  <table>
+    <tr><th style="width:58%">Check</th><th>Result</th></tr>
+    <tr><td>Unit tests (whole repo)</td><td class="ok">65 / 65 pass</td></tr>
+    <tr><td>Envelope encryption: only ciphertext in SQLite; disabled key blocks reads</td><td class="ok">pass</td></tr>
+    <tr><td>Secrets: generate, rotate (CURRENT → PREVIOUS), JSON fields</td><td class="ok">pass</td></tr>
+    <tr><td>AppConfig: flag checks, ~25 % stable rollout, rollback</td><td class="ok">pass</td></tr>
+    <tr><td>SigV4: valid, changed body, wrong secret, 1 h old</td><td class="ok">pass (3 refusals)</td></tr>
+    <tr><td>/aws door: scoped key reads a SecureString; other key refused</td><td class="ok">pass</td></tr>
+    <tr><td>Stack: preview → create → modify → failed update rolls back → delete</td><td class="ok">pass</td></tr>
+    <tr><td>Real local-kms 3.12.0 (throwaway container)</td><td class="ok">7 / 7</td></tr>
+    <tr><td>Real ElasticMQ 1.6.15: DLQ, FIFO order, in-flight, queue file kept</td><td class="ok">11 / 11</td></tr>
+    <tr><td>Real Traefik 3.6.25: port 80 as non-root, forged header replaced</td><td class="ok">pass</td></tr>
+  </table>
+  <p>Two real-image differences were found and fixed this way: local-kms reports a disabled key as "does not exist", and ElasticMQ
+  calls a missing queue <code>QueueDoesNotExist</code>. Both now give the plain message.</p>
+  <h3>Your steps (in WSL, from a fresh pull of dev)</h3>
+  <ol class="steps">
+    <li><code>./scripts/phase1-secrets.sh</code> adds <code>HC_VPCE_TOKEN</code> and keeps everything else.</li>
+    <li><code>docker compose -f stacks/console.yml up -d --build --wait</code>. On start, hc-api updates its database
+    (migrations 6–7: new tables, and 4 new columns with defaults; nothing is deleted).</li>
+    <li>GPU, once: the two commands on the previous page.</li>
+    <li>Demo A: create secret <b>db-password</b> → launch <b>PostgreSQL 17.6</b> with a volume → it starts with that password.</li>
+    <li>Demo B: Settings → API keys (scope <b>stacks</b>) → <code>hc configure …</code> →
+    <code>hc stack deploy web-demo -f templates/web-demo.yaml</code> → open the Url output → <code>hc stack delete web-demo</code>.</li>
+  </ol>
+  <div class="box blue"><b>Next: Phase 7, Hybrid AWS.</b> The same template idea, but for real AWS stacks in ap-south-1 that you
+  switch on and off, with costs on a page and a budget alarm.</div>
+</section>
+</body>
+</html>

@@ -183,11 +183,45 @@ palette v2 tokens. A ready-made prompt is in [03-claude-design-batch2-prompt.md]
 - **Traefik v3** (Docker provider, labels): `svc-web.home.internal` (via `tailscale serve` path or a local DNS name).
 - **Demo:** launch `web-1` t.micro. Kill its container → back within 10 s. Scale `svc-web` 1 → 3 behind Traefik. A launch over the limit is refused with a clear message.
 
+### Phase 3 design (detailed 2026-12-09)
+| Piece | How it's built |
+|---|---|
+| Sizes | `packages/shared`: t.nano 0.25 CPU/128 MB · t.micro 0.5/256 · t.small 1/512 · t.medium 2/1024 → `NanoCpus`, `Memory` (= `MemorySwap`, no swap) |
+| Quota | Σ memory and CPU of everything that should run (instances wanted running + service copies) must fit the workload limit (Hardware page). Refused with numbers: "needs 256 MB, 128 MB of 2.5 GB free" |
+| Images | Curated pinned catalog (`nginx:1.27-alpine`, `traefik/whoami:v1.10.3`, `redis:7.4-alpine`, `busybox:1.37`, `ubuntu:24.04`) with port + default command; custom `repo:tag` allowed (explicit tag, never `latest`). Pulled on first use. Postgres waits for volumes (Phase 4) |
+| Instance | Container `hc-<i-id>` on its subnet's network, labels `hc.kind=instance hc.id hc.subnet hc.vpc`, aliases `<name>` and `<name>.home.internal`. No published ports, `no-new-privileges`, `NET_RAW` dropped, pids 256, logs capped 2×5 MB. Desired state `running/stopped/terminated` |
+| Reconciler | Every 3 s (and right after a change): start/recreate what should run, stop what shouldn't, remove terminated. Every fix is an audited event ("Restarted: container had exited (code 137)"). **Crash-loop guard:** 5 restarts in 5 min → `failed`, no more retries until you press Start |
+| Service | N copies (`hc.kind=task`, `hc.service`, `hc.rev`) of one revision (image + size). Alias `<name>` in its subnet (Docker DNS round-robin). Replace exited copies; replace a copy the load balancer has seen DOWN for 30 s. Guard: 10 replacements in 5 min → `failed` |
+| Rolling update | New revision: start one new copy (surge +1 if the quota allows, else stop one old first), wait until healthy, remove one old, repeat. Rollback = deploy the previous revision again |
+| Load balancer | `hc-lb` = Traefik v3.6.25 (read-only, non-root, 64 MB). File provider: hc-api writes `/lb/dynamic.yml` into a shared volume; no Docker socket for Traefik. Router per service on a **public** subnet: `Host(<name>.home.internal) \|\| PathPrefix(/svc/<name>)`, HTTP health check. The reconciler connects `hc-lb` to public subnets that have services. Published on `127.0.0.1:8088`; the phone gets it via `tailscale serve --https=8443` |
+| LB health API | Traefik's API on an internal entrypoint, allowed only from HomeCloud's Docker pool (`ipAllowList`), so workloads in subnets can't read it. hc-api reads server UP/DOWN from it |
+| DNS (lite) | Docker network aliases inside a subnet + a Console page listing `<name>.home.internal` records. Cross-subnet names come later (honest limit) |
+| Console | Instances (launch wizard with image and size cards + quota meter, detail with actions, events, logs tail), Services (copies with health, scale slider, deploy, rollback, URL), Images, DNS. Overview cards wired up |
+| Skipped for now | "Connect" web terminal (needs `EXEC` on the Docker guard; revisit with an ADR) |
+
+**Exit demo:** (1) launch `web-1` (nginx, t.micro, private) → running with an IP; (2) `docker kill` it → back within 10 s, event in the audit log;
+(3) service `web` (whoami, t.nano, public) 1 → 3 copies; refreshing `http://127.0.0.1:8088/svc/web/` shows 3 different hostnames;
+(4) deploy a new revision → rolls one copy at a time with no failed request; rollback works; (5) a launch over the limit is refused with a clear message.
+
 ## Phase 4: Storage (buckets, volumes)
 - **Garage** single node (re-check the project status first), admin API from hc-api, one access key per bucket owner.
 - Buckets: create/delete, quota, objects browser, upload with progress, presigned links (choose expiry). The `aws s3 --endpoint-url` helper card.
 - **Volumes:** Docker named volumes. Size limit is a **soft quota** (hc-api measures and alerts) because ext4 inside WSL can't enforce per-volume limits.
 - **Demo:** create `photos` (5 GB quota), upload in the UI, list with the `aws` CLI, share a presigned link to your phone.
+
+### Phase 4 design (detailed 2026-12-10)
+| Piece | How it's built |
+|---|---|
+| S3 server | **Garage v2.1.0**, single node (`replication_factor = 1`), data + metadata in Docker volumes. S3 API on `127.0.0.1:3900` (for the `aws` CLI on Windows), admin API only inside `hc-platform`. RPC secret + admin token in `secrets/hc.env` (`phase1-secrets.sh` adds missing keys). hc-api assigns the one-node layout on first start |
+| Buckets | hc-api → Garage admin API (create with a global name, quota = max size, delete only when empty). The object browser, upload and download go through hc-api with its own key; SigV4 signing in `node:crypto` (no SDK) |
+| Access keys | Per bucket: "Create access key" (secret shown once), list, delete. For the `aws s3 --endpoint-url http://127.0.0.1:3900` card |
+| Share links | Instead of S3 presigned URLs (they break behind `tailscale serve`'s Host rewrite): hc-api share tokens (random, expiry 1 h / 1 day / 7 days, revocable), served at `/share/<token>` through the Console's address, so the phone needs nothing new |
+| Upload | Browser → hc-api (streamed, up to 1 GB, real progress bar) → Garage |
+| Volumes | Docker named volumes `hc-vol-<id>` (Docker guard gains `VOLUMES`). Attach to a **stopped** instance at a path (e.g. `/data`); the next start mounts it. Size limit is a **soft quota**: measured every 60 s (`/system/df`), over-quota shown + alarm (Phase 5). Delete only when detached |
+| Skipped | Postgres image (needs one-time secret handling; next phase that needs a DB) |
+
+**Exit demo:** create bucket `photos` (5 GB quota) → upload from the Console → list it with `aws s3 ls` on Windows → share link opens on the phone;
+create volume `data` (1 GB) → attach to a stopped busybox instance at `/data` → write a file → terminate + relaunch with the volume → the file is still there.
 
 ## Phase 5: Monitoring (our CloudWatch)
 - VictoriaMetrics (scrapes hc-agent `/metrics` + hc-api's `docker stats` exporter), VictoriaLogs (Fluent Bit tails `/var/lib/docker/containers`,
@@ -196,10 +230,44 @@ palette v2 tokens. A ready-made prompt is in [03-claude-design-batch2-prompt.md]
 - Eco mode full behaviour (scrape 15 s → 60 s, pause retention jobs, stop `hc-labs-*`).
 - **Demo:** search logs of `svc-web`. Stop a copy → the "svc-web unhealthy" alarm hits your phone → Restart from the alarm → OK.
 
-## Phase 6: Templates + CLI (our CloudFormation)
+### Phase 5 design (detailed 2026-12-10)
+| Piece | How it's built |
+|---|---|
+| Metrics store | **VictoriaMetrics v1.130.0** (30 days). Scrapes hc-api `/metrics` every 15 s; the bearer token comes from `hc.env` via VM's `%{ENV}` placeholders |
+| Metrics source | hc-api `/metrics`: host (from hc-agent), per-container CPU/RAM (`docker stats`, every 15 s, 60 s on battery = eco mode), instance up, service healthy vs wanted copies, volume used, bucket size. No cAdvisor (ADR-0005) |
+| Logs | **Vector 0.51** reads container logs through the Docker guard (`docker_logs`, labels included) → **VictoriaLogs v1.40.0** (7 days). hc-api proxies LogsQL; the Console never talks to it directly |
+| Alarms | **hc-api evaluates them itself** every 30 s (MetricsQL instant query, threshold, "for N minutes", OK / ALARM / NO DATA) instead of vmalert + Alertmanager: two fewer containers, same result. Presets: service unhealthy, instance down, RAM high, disk high, battery low, volume/bucket over quota; or any metric |
+| Phone push | **ntfy v2.15.0** on `127.0.0.1:2586`, `tailscale serve --https=10443`. Unguessable topic, shown in Settings. Each push has a "Open in Console" button |
+| Console | Logs (resource picker, LogsQL, time range, histogram, live tail), Metrics (explorer + host/services dashboard), Alarms (create with a preview chart and threshold line), Audit log (filters, load older), bell = active alarms |
+| Skipped | Full eco-mode set (pausing retention jobs, `hc-labs-*`): only the stats interval drops on battery |
+
+**Exit demo:** search the logs of service `web`; set an alarm "web healthy copies < 3 for 1 min"; kill/stop copies → ALARM → push on the phone → open → recover → OK.
+
+## Phase 6: App services + Templates + CLI (our Parameter Store, Secrets Manager, KMS, SQS, SNS, AppConfig, CloudFormation)
+Folded in on 2026-12-10 (owner's choice). Decisions: [ADR-0007](../adr/0007-app-services-in-phase-6.md). Two parts, each ends demoable.
+
+### Part A: app services
+| Piece | How it's built |
+|---|---|
+| KMS | `local-kms` container (internal only, keys in a volume). Console: keys (create, alias, enable/disable, schedule deletion 7 days). hc-api uses envelope encryption: a data key per value, AES-256-GCM |
+| Parameter Store | hc-api: paths (`/web/db-url`), String / StringList / SecureString (KMS), versions + history, "by path" listing |
+| Secrets Manager | hc-api: JSON values, versions AWSCURRENT / AWSPREVIOUS, "generate a password", manual rotate; reveal is explicit and audited |
+| Use in workloads | env vars `ssm:/path` and `secret:name#key` on instances/services, resolved when the container starts; changing a value rolls the service |
+| SQS | ElasticMQ native on `127.0.0.1:9324` (`aws sqs` works). Console: queues (standard / FIFO), send, receive/peek, visibility timeout, dead-letter queue, depth metric for alarms |
+| SNS | hc-api topics; subscriptions: phone (ntfy), SQS queue, HTTP URL. Alarms can notify a topic |
+| AppConfig | hc-api applications → environments → configuration profiles (JSON or feature flags), versions, deployments (all at once / 25 % steps), rollback |
+| VPC endpoints | Per VPC toggle: hc-lb joins its subnets and serves `ssm. secretsmanager. sqs. sns. appconfig .home.internal`, so data subnets use them without internet |
+| Access keys (IAM-lite) | Settings → API keys, scoped per service, SigV4 verified by hc-api. Used by the `hc` CLI and the common `aws ssm` / `aws secretsmanager` calls |
+
+**Demo A:** put `/web/greeting` and secret `db-password`; an instance in a **data** subnet reads both through the endpoint (no internet);
+`aws sqs send-message` from Windows → receive it in the Console; an SNS topic fans out to the phone and a queue; flip an AppConfig flag →
+the app sees it within its poll time; an alarm on queue depth.
+
+### Part B: templates + CLI
 - YAML parser with `!Ref`, `!GetAtt`, `!Sub`; dependency graph; **change set** preview; events; rollback on failure; delete in reverse order.
-- `hc` CLI with API keys (create/revoke in Settings): `hc stack deploy|list|delete`, `hc instance ls`, …
-- **Demo:** `hc stack deploy web-demo -f templates/web-demo.yaml` builds VPC + subnet + service + bucket. `delete` removes all of it.
+- Resource types for everything so far, including Part A (`HC::SSM::Parameter`, `HC::SecretsManager::Secret`, `HC::SQS::Queue`, `HC::SNS::Topic`, `HC::AppConfig::*`).
+- `hc` CLI with the API keys from Part A: `hc stack deploy|list|delete`, `hc instance ls`, `hc ssm get`, …
+- **Demo B:** `hc stack deploy web-demo -f templates/web-demo.yaml` builds VPC + subnet + service + bucket + queue + secret. `delete` removes all of it.
 
 ## Phase 7: Hybrid AWS
 - `aws/cfn/` templates (ADR-0006), validated by `cfn-lint` in CI. hc-api AWS module (CloudFormation, EC2, Budgets, Cost Explorer once a day).

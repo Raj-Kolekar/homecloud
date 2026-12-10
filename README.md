@@ -12,10 +12,10 @@ Runs on **Windows 11 + WSL2** (Ubuntu 24.04 inside, Docker Engine), so there's n
 | 0 | Windows host: WSL2, Docker, Tailscale, power, boot task | ✅ done |
 | 1 | Console + Hardware (hc-agent, hc-api, login, Overview) | ✅ done |
 | 2 | Networks: VPCs, subnets, security groups | 🟡 built and tested; your demo pending |
-| 3 | Compute: instances, services, load balancer | ⚪ |
-| 4 | Storage: buckets, volumes | ⚪ |
-| 5 | Monitoring: logs, metrics, alarms, audit | ⚪ |
-| 6 | Templates (CloudFormation-style) + `hc` CLI | ⚪ |
+| 3 | Compute: instances, services, load balancer | ✅ accepted |
+| 4 | Storage: buckets, volumes | ✅ accepted |
+| 5 | Monitoring: logs, metrics, alarms, audit | ✅ accepted |
+| 6 | App services (Parameter Store, Secrets Manager, KMS, SQS, SNS, AppConfig) + templates + `hc` CLI + GPU workloads | 🟡 built and tested; your deploy + demo pending |
 | 7 | Hybrid AWS (on/off CloudFormation stacks, costs) | ⚪ |
 | 8 | Extras (K3s, functions, local AI, SnapVault…) | ⚪ |
 

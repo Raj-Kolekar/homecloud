@@ -1,6 +1,6 @@
 # 02 · Tasks & status (v2)
 
-**Current phase: 2 (Networks)** · Phase 0 ✅ 2026-12-08 · Phase 1 ✅ 2026-12-09 · Last updated: 2026-12-08
+**Current phase: 6 (App services + Templates + CLI)** · Phases 3–5 accepted 2026-12-10 · Phase 0 ✅ 2026-12-08 · Phase 1 ✅ 2026-12-09 · Phase 2 built 2026-12-09 (👤 demo open) · Last updated: 2026-12-10
 
 Legend: `[x]` done · `[ ]` todo · `[~]` in progress · 👤 = manual step (you) · 🤖 = repo/automation (Claude)
 How each phase is built: [v2/02-phase-plans.md](v2/02-phase-plans.md). Why: [v2/00-v2-plan.md](v2/00-v2-plan.md).
@@ -10,11 +10,11 @@ Decisions: ADR-0004 (v2), ADR-0005 (Windows + WSL2), ADR-0006 (hybrid AWS).
 |---|---|---|---|
 | 0 | Windows host: WSL2 Ubuntu, Docker, Tailscale, power, boot task | Smoke page on phone via Tailscale; survives a reboot | ✅ done 2026-12-08 |
 | 1 | hc-agent, hc-api, Console shell, Login, Overview, Hardware, Audit | Live hardware on phone; power-plan change audited | ✅ done 2026-12-09 |
-| 2 | VPCs, subnets, security groups, IPAM | `data` subnet has no internet; overlap rejected | 🟡 in progress |
-| 3 | Instances, services, Traefik, quotas | Killed container returns; scale 1→3 | ⚪ |
-| 4 | Buckets (Garage), volumes | Upload in UI, list with `aws` CLI | ⚪ |
-| 5 | Logs, metrics, alarms, audit, Eco mode | Alarm → phone → restart → OK | ⚪ |
-| 6 | Templates (stacks) + `hc` CLI | One YAML builds and deletes everything | ⚪ |
+| 2 | VPCs, subnets, security groups, IPAM | `data` subnet has no internet; overlap rejected | 🟢 built + tested (👤 demo open) |
+| 3 | Instances, services, Traefik, quotas, Settings | Killed container returns; scale 1→3 | 🟢 built + tested (👤 demo open) |
+| 4 | Buckets (Garage), volumes | Upload in UI, list with `aws` CLI | 🟢 built + tested (👤 demo open) |
+| 5 | Logs, metrics, alarms, audit, Eco mode | Alarm → phone → restart → OK | 🟢 built + tested (👤 demo open) |
+| 6 | App services (Parameter Store, Secrets Manager, KMS, SQS, SNS, AppConfig) + templates + `hc` CLI | Data subnet reads a secret via endpoint; one YAML builds and deletes everything | ⚪ planned |
 | 7 | Hybrid AWS (CloudFormation on/off, costs) | burst EC2 joins home network; Stop; cost shown | ⚪ |
 | 8 | Extras, one at a time | One demo per extra | ⚪ |
 
@@ -150,7 +150,84 @@ Plan: [v2/02-phase-plans.md › Phase 2](v2/02-phase-plans.md). Concepts: [expla
 - [x] Playwright regression suite (`npm run e2e`, 32 checks, laptop + phone) + CI job (allowed to fail)
 - [x] Phase 2 explainer PDF: [explainers/HomeCloud-Phase2-Explained.pdf](explainers/HomeCloud-Phase2-Explained.pdf) (13 pages)
 
-## Phases 3–8
+## Phase 3: Compute
+Plan: [v2/02-phase-plans.md › Phase 3](v2/02-phase-plans.md) (design table + exit demo).
+
+### 3.A Contracts + quota 🤖
+- [x] Sizes, image catalog, instance/service views, quota check in `packages/shared` + tests
+
+### 3.B Instances 🤖
+- [x] Migration 3, `/v1/instances` (launch, start, stop, reboot, terminate, logs, events), quota refusal in plain words
+- [x] Compute reconciler (3 s): create/start/stop/remove containers, background image pulls, recovery events, crash-loop guard
+
+### 3.C Services + load balancer 🤖
+- [x] `/v1/services` (create, scale, deploy revision, rollback, retry, delete), copies replaced when exited or DOWN
+- [x] Rolling update one copy at a time (surge if quota allows), drained from the LB before stopping: 0 failed requests
+- [x] `hc-lb` (Traefik v3.6.25): file provider written by hc-api, health checks, API only for HomeCloud's pool
+- [x] `setup-host.ps1` publishes services with `tailscale serve --https=8443` (+ verify checks)
+- [ ] 👤 Run `setup-host.ps1` once (or the one-line `tailscale serve` command) so the phone reaches services
+
+### 3.D Console 🤖
+- [x] Instances list + launch wizard (image/size cards, quota meter, "won't fit") + detail (actions, events, logs)
+- [x] Services list + detail (copies, scale, deploy, rollback, URL) · Images · DNS · Overview cards
+- [x] Settings (was marked P3 in the sidebar but missing from the plan): profile, change password (signs out other devices),
+  signed-in devices, workload limits, theme, versions; later-phase settings listed with their phase
+
+### 3.E Verify & demo
+- [x] Unit tests (43 total: 8 compute, account) + Playwright 60/60 (compute flows, Settings, 5 new pages, no storms, phone)
+- [x] Exit demo 1–5 on the real stack, scripted: 16/16 (kill → back in 2.9 s, 1 → 3 in 3 s, rolling update 243 requests / 0 failed, over-limit refused)
+- [ ] 👤 Your demo (Phase 3 explainer PDF, last chapter)
+- [x] Phase 3 explainer PDF: [explainers/HomeCloud-Phase3-Explained.pdf](explainers/HomeCloud-Phase3-Explained.pdf) (15 pages)
+
+## Phase 4: Storage
+Plan: [v2/02-phase-plans.md › Phase 4](v2/02-phase-plans.md).
+- [x] Garage v2.1.0 in the stack (secrets added by `phase1-secrets.sh`, one-node layout + own key bootstrapped by hc-api)
+- [x] `/v1/buckets`: create (quota), delete (empty), list objects, upload (streamed, progress), download, delete object, access keys (SigV4 in node:crypto, AWS test vector)
+- [x] Share links (`/share/<token>`, expiry, revoke, download count) through the Console's address
+- [x] `/v1/volumes`: create (soft quota), attach at launch or to a stopped instance, usage every 60 s, released on terminate, delete when detached
+- [x] Console: Buckets (list, objects browser, upload with progress, share, keys + `aws` CLI card, size limit), Volumes (list, attach, detach), launch + instance page show volumes
+- [x] Unit tests (storage, SigV4) · exit demo on the real stack (bucket, S3 listing, share link, volume survives terminate + relaunch)
+- [ ] 👤 Install the aws CLI (`winget install Amazon.AWSCLI`) and try the Access keys card · your demo
+- [x] Phase 4 explainer PDF
+
+## Phase 5: Monitoring
+Plan: [v2/02-phase-plans.md › Phase 5](v2/02-phase-plans.md).
+- [x] hc-api `/v1/agent/metrics` (host, containers via docker stats, services, volumes, buckets) + VictoriaMetrics scraping it
+- [x] Vector (docker_logs via the Docker guard) → VictoriaLogs; hc-api log query proxy
+- [x] Alarms: evaluator in hc-api (30 s), presets + custom, OK/PENDING/ALARM/NO DATA, history, audit + ntfy push with a Console link
+- [x] ntfy in the stack + `tailscale serve --https=10443` (setup-host.ps1 + verify)
+- [ ] 👤 Run the `tailscale serve --https=10443` line (or setup-host.ps1) and subscribe in the ntfy app (Settings → Alerts)
+- [x] Console: Logs (histogram, live tail), Metrics (dashboard + explorer), Alarms (preview chart, history), Audit log filters, bell, Settings → Alerts
+- [x] Unit tests (alarm state machine, evaluator, metrics text) · exit demo: metrics, logs, alarm → ntfy push → OK again
+- [ ] 👤 Your demo · Playwright for Phases 4–5 + Settings (when you ask)
+- [x] Phase 5 explainer PDF
+
+## Phase 6: App services + Templates + CLI (built 2026-12-10, 👤 deploy + demo open)
+Plan: [v2/02-phase-plans.md › Phase 6](v2/02-phase-plans.md). Decisions: [ADR-0007](adr/0007-app-services-in-phase-6.md).
+Explainer: [HomeCloud-Phase6-Explained.pdf](explainers/HomeCloud-Phase6-Explained.pdf).
+
+### 6.A App services 🤖
+- [x] KMS (`hc-kms` = local-kms 3.12.0, KMS keys page, envelope encryption: data key per value + AES-256-GCM)
+- [x] Parameter Store (paths, String/StringList/SecureString, 20 versions) · Secrets Manager (JSON fields, 10 versions, generate/rotate, audited reveal)
+- [x] `ssm:` / `secret:name#field` env vars for instances and services (checked at launch, resolved at start, 30 s back-off on failure)
+- [x] SQS (`hc-sqs` = ElasticMQ native 1.6.15, Console send/poll/delete, DLQ, purge) · SNS (topics → phone / SQS / HTTP; alarm target)
+- [x] AppConfig (apps, environments, JSON/flag profiles, all-at-once or 25 % steps every 10 s, rollback, stable client buckets)
+- [x] VPC endpoints (hc-lb joins the VPC's subnets as `ssm./secretsmanager./sqs./sns./appconfig.home.internal`, `vpce` entrypoint :80, shared header, caller IP → VPC)
+- [x] API keys (IAM-lite, scopes stacks/ssm/secretsmanager/read, SigV4 verify) · `/aws` door: ssm + secretsmanager JSON, SNS Publish
+- [x] Postgres 17.6 + Ollama 0.13 (GPU) + "GPU check" in the image catalog · `g.small` size (NVIDIA DeviceRequests, max 3 GPU workloads)
+- [x] Checked against the real images (throwaway containers): KMS 7/7, SQS 11/11, Traefik vpce route + :80 as non-root
+- [ ] 👤 Deploy Phase 6 (runs DB migrations 6–7: new tables + 4 `ADD COLUMN`; see below) and do Demo A
+- [ ] 👤 GPU: `cd ~/homecloud/ansible && ansible-playbook site.yml -K --tags gpu`, then `docker run --rm --gpus all ubuntu:24.04 nvidia-smi`
+
+### 6.B Templates + CLI 🤖
+- [x] Template parser (`!Ref`, `!GetAtt`, `!Sub`, long forms), all problems at once, dependency graph + cycle check
+- [x] Change sets (Add / Modify / Replace / Remove), events, rollback (create → remove all, update → re-apply old template), reverse delete, restart recovery
+- [x] 13 resource types (VPC, Subnet, SecurityGroup, Instance, Service, Bucket, Volume, Parameter, Secret, Queue, Topic, Alarm, AppConfig app); providers call hc-api's own routes in-process
+- [x] Stacks Console page (create/update with preview, resources, events, outputs, template) · `hc` CLI (`apps/hc-cli`) · `templates/web-demo.yaml`
+- [ ] 👤 Demo B: `hc stack deploy web-demo -f templates/web-demo.yaml`, then `hc stack delete web-demo`
+- [x] Phase 6 explainer PDF
+
+## Phases 7–8
 Broken down when each phase starts (outline in [v2/02-phase-plans.md](v2/02-phase-plans.md)).
 
 ---
