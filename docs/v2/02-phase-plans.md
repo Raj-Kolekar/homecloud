@@ -270,11 +270,35 @@ the app sees it within its poll time; an alarm on queue depth.
 - **Demo B:** `hc stack deploy web-demo -f templates/web-demo.yaml` builds VPC + subnet + service + bucket + queue + secret. `delete` removes all of it.
 
 ## Phase 7: Hybrid AWS
-- `aws/cfn/` templates (ADR-0006), validated by `cfn-lint` in CI. hc-api AWS module (CloudFormation, EC2, Budgets, Cost Explorer once a day).
-- Tailscale auth key for burst EC2 stored in **SSM Parameter Store (SecureString)**, read by the instance role at boot (never in user data).
-- Auto-stop at 23:00 from hc-api **and** an EventBridge Scheduler rule inside AWS, so it stops even if the laptop is off.
-- **Demo:** Start `hc-burst` from the Console → it appears as `burst-1` (ap-south-1) → ping it from a home instance → Stop → the cost shows on the Costs page.
-- 👤 **Do now, not in Phase 7:** turn on root MFA and create one $10 budget alert by hand in the AWS console.
+Decisions: [ADR-0006](../adr/0006-hybrid-aws-cloudformation.md) (owner, 2026-12-10: **personal account only**, a **scoped IAM user key**).
+
+### Pieces
+| Piece | What it does |
+|---|---|
+| `aws/cfn/hc-guardrails.yaml` | Deployed **once by the owner** in the AWS console: $10 budget (50/80/100 % actual + 100 % forecast e-mails), IAM user `homecloud`, and the CloudFormation execution role `hc-cfn-exec`. |
+| `aws/cfn/hc-network.yaml` | VPC `10.20.0.0/16`, public `10.20.1.0/24`, private `10.20.2.0/24`, IGW, routes. No NAT Gateway. Exports for the other stacks. |
+| `aws/cfn/hc-backup.yaml` | S3 bucket: versioning, block public access, TLS only, SSE, lifecycle (Glacier IR after 30 days, old versions gone after 90). `DeletionPolicy: Retain`. |
+| `aws/cfn/hc-burst.yaml` | One EC2 (spot by default, stops instead of terminating), IMDSv2, SG with **no inbound**, role that may read only `/homecloud/tailscale-authkey`; user data joins the tailnet as `burst-1` and advertises `10.20.0.0/16`. EventBridge Scheduler stops it at 23:00 (Asia/Kolkata) even when the laptop is off. |
+| `aws/cfn/hc-labs-lambda.yaml` | Example lab: one Lambda function, create → try → delete. |
+| hc-api `src/aws/` | AWS SDK v3 behind a small interface (fake in tests). Account guard, stacks (change sets, events, delete), burst start/stop + 23:00 auto-stop, Tailscale key → SSM, costs once a day. |
+| Console | **AWS** page (connection, stacks, burst) and **Costs** page (month to date, forecast, budget, by service, by day); Overview cards; `burst-1` in the instance list under ap-south-1. |
+
+### Least privilege
+- `homecloud` user: CloudFormation only on stacks named `hc-*` (plus read/validate), `iam:PassRole` for `hc-cfn-exec` only,
+  EC2 describe + start/stop **only for instances tagged `project=homecloud`**, `ssm:PutParameter` only for
+  `/homecloud/*`, budgets view, Cost Explorer reads, `sts:GetCallerIdentity`. It can't create anything outside a stack.
+- `hc-cfn-exec` (assumed by CloudFormation): the services the templates use (EC2/VPC, S3, IAM roles under `/homecloud/`,
+  SSM, Scheduler, Lambda, Logs). Nothing else.
+- **Account guard**: hc-api reads `HC_AWS_ACCOUNT_ID`; if the key belongs to another account, every AWS call is refused.
+- Keys live in `secrets/aws.env` (gitignored), written by `scripts/aws-credentials.sh` with hidden input.
+
+### Cost rules
+No NAT Gateway, no idle public IPv4 (burst only while running), no always-on ALB. Burst auto-stops at 23:00 twice over.
+Cost Explorer is read at most once a day (each request costs $0.01); "Refresh now" at most once an hour.
+
+### Demo
+Deploy `hc-network` → set the Tailscale key → deploy `hc-burst` → **Start** → `burst-1` (ap-south-1) appears →
+ping it from a home instance → **Stop** → the cost shows on the Costs page next day.
 
 ## Phase 8: Extras (pick one at a time)
 Functions (Lambda-lite) · Queues (NATS / Valkey streams) · K3s (EKS-lite) · Local AI on the GTX 1650 Ti (Ollama, small models, `g.small`) ·

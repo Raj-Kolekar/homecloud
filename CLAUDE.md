@@ -29,7 +29,8 @@ Each phase must end **demoable** (MVP first, grow later).
   links, volumes · `src/monitoring/` = /metrics, alarm evaluator, VictoriaMetrics/Logs/ntfy clients ·
   `src/appsvc/` = KMS (envelope encryption), Parameter Store, Secrets Manager, SQS (ElasticMQ), SNS, AppConfig, API keys,
   the `/aws` and `/vpce/*` doors · `src/stacks/` = templates, change sets, engine (providers call hc-api's own routes
-  in-process) · `apps/hc-cli` (`hc`, SigV4 with an API key; signer in `@homecloud/shared/sigv4`, Node only) ·
+  in-process) · `src/aws/` = Phase 7 real AWS (SDK v3 behind `AwsApi`, account guard, stacks from `aws/cfn`, burst,
+  costs) · `aws/cfn/` = CloudFormation templates (cfn-lint in CI) · `apps/hc-cli` (`hc`, SigV4 with an API key; signer in `@homecloud/shared/sigv4`, Node only) ·
   `apps/hc-netd` (host-network container, NET_ADMIN: applies hc-api's ruleset to iptables) · `hc-lb` (Traefik, config file from hc-api) ·
   `apps/console` (React + Tailwind v4, nginx) · `stacks/console.yml`
 - Subnet bridges use `gateway_mode_ipv4=nat-unprotected` (Docker 28 raw-table drops would block same-VPC traffic);
@@ -37,6 +38,8 @@ Each phase must end **demoable** (MVP first, grow later).
 - Secure values (SecureString, secrets, API-key secrets) never reach SQLite in plain text: always through `Kms.seal/open`
 - Phase 6 auth doors: Console session, SigV4 API keys (only `/v1/stacks` + read-only lists, `/aws`), in-process
   `x-hc-internal` (stack engine), `/vpce/*` (hc-lb header). Don't widen a door without an ADR
+- Real AWS (Phase 7): personal account only, never the work account; nothing calls AWS unless the key's account equals
+  `HC_AWS_ACCOUNT_ID`. Never run deploys against real AWS yourself: the owner presses Deploy. Tests use `fakeAwsCloud`
 - Every reconcile loop needs a guard: crash-loop limits (instances 5, services 10 per 5 min → `failed`) and no endless
   retries on errors. A failing DB/Docker call must not repeat every few seconds forever
 - `npm test` · `npm run typecheck` · Node 26 runs `.ts` directly: **erasable syntax only** (no enums/parameter properties)

@@ -1,6 +1,6 @@
 # 02 · Tasks & status (v2)
 
-**Current phase: 6 (App services + Templates + CLI)** · Phases 3–5 accepted 2026-12-10 · Phase 0 ✅ 2026-12-08 · Phase 1 ✅ 2026-12-09 · Phase 2 built 2026-12-09 (👤 demo open) · Last updated: 2026-12-10
+**Current phase: 7 (Hybrid AWS)** · Phase 6 built 2026-12-10 · Phases 3–5 accepted 2026-12-10 · Phase 0 ✅ 2026-12-08 · Phase 1 ✅ 2026-12-09 · Phase 2 built 2026-12-09 (👤 demo open) · Last updated: 2026-12-10
 
 Legend: `[x]` done · `[ ]` todo · `[~]` in progress · 👤 = manual step (you) · 🤖 = repo/automation (Claude)
 How each phase is built: [v2/02-phase-plans.md](v2/02-phase-plans.md). Why: [v2/00-v2-plan.md](v2/00-v2-plan.md).
@@ -227,8 +227,18 @@ Explainer: [HomeCloud-Phase6-Explained.pdf](explainers/HomeCloud-Phase6-Explaine
 - [ ] 👤 Demo B: `hc stack deploy web-demo -f templates/web-demo.yaml`, then `hc stack delete web-demo`
 - [x] Phase 6 explainer PDF
 
-## Phases 7–8
-Broken down when each phase starts (outline in [v2/02-phase-plans.md](v2/02-phase-plans.md)).
+## Phase 7: Hybrid AWS (built 2026-12-10, 👤 account setup + demo open)
+Plan: [v2/02-phase-plans.md › Phase 7](v2/02-phase-plans.md). Decisions: [ADR-0006](adr/0006-hybrid-aws-cloudformation.md).
+Explainer: [HomeCloud-Phase7-Explained.pdf](explainers/HomeCloud-Phase7-Explained.pdf).
+- [x] CloudFormation templates `aws/cfn/` (guardrails, network, backup, burst, labs-lambda), cfn-lint 1.62 clean for ap-south-1, CI job
+- [x] hc-api `src/aws/`: account guard, stacks with change sets + events + delete (dependency order, guardrails read only), burst start/stop + 23:00 auto-stop, Tailscale key → SSM, costs once a day (refresh ≤ 1/hour); no DB migration
+- [x] Console: AWS page, Costs page, Overview cards, `burst-1` in Instances (ap-south-1); checked in the browser on the test stack
+- [x] Tests (fake AWS account, 5 new; 70/70), hc-api image build checked, docs, Phase 7 explainer PDF
+- [ ] 👤 Personal account: root MFA; deploy `hc-guardrails` in the console; create the `homecloud` access key; `scripts/aws-credentials.sh`
+- [ ] 👤 Demo: network → Tailscale key → burst → Start → ping → Stop → Costs
+
+## Phase 8
+Broken down when it starts (outline in [v2/02-phase-plans.md](v2/02-phase-plans.md)).
 
 ---
 

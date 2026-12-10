@@ -16,7 +16,7 @@ Runs on **Windows 11 + WSL2** (Ubuntu 24.04 inside, Docker Engine), so there's n
 | 4 | Storage: buckets, volumes | ✅ accepted |
 | 5 | Monitoring: logs, metrics, alarms, audit | ✅ accepted |
 | 6 | App services (Parameter Store, Secrets Manager, KMS, SQS, SNS, AppConfig) + templates + `hc` CLI + GPU workloads | 🟡 built and tested; your deploy + demo pending |
-| 7 | Hybrid AWS (on/off CloudFormation stacks, costs) | ⚪ |
+| 7 | Hybrid AWS (on/off CloudFormation stacks, burst EC2 on the tailnet, costs and budget) | 🟡 built and tested; your account setup + demo pending |
 | 8 | Extras (K3s, functions, local AI, SnapVault…) | ⚪ |
 
 ## Docs
