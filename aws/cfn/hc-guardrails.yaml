@@ -226,6 +226,20 @@ Resources:
             Effect: Allow
             Action: ssm:DescribeParameters
             Resource: "*"
+          - Sid: BackupObjects
+            Effect: Allow
+            Action:
+              - s3:PutObject
+              - s3:GetObject
+              - s3:DeleteObject
+              - s3:AbortMultipartUpload
+            Resource: arn:aws:s3:::hc-backup-*/homecloud/*
+          - Sid: BackupList
+            Effect: Allow
+            Action: s3:ListBucket
+            Resource: arn:aws:s3:::hc-backup-*
+            Condition:
+              StringLike: { "s3:prefix": ["homecloud/*"] }
           - Sid: CostsRead
             Effect: Allow
             Action:
