@@ -1,6 +1,6 @@
 // Hardware (design screen B), adapted for Windows 11 + WSL2 (docs/v2/02-phase-plans.md > Design changes).
 import { useEffect, useRef, useState } from 'react';
-import { activeCls, Maximized, MoveHandle, PanelButtons, PanelGrid, ResetLayout, ResizeHandle, usePanelSize } from '../components/panel.tsx';
+import { activeCls, contentMinHeight, Maximized, MoveHandle, PanelButtons, PanelGrid, ResetLayout, ResizeHandle, usePanelSize } from '../components/panel.tsx';
 import { AlertTriangle, BatteryCharging, BatteryFull, BatteryWarning, CheckCircle2, Cpu, HardDrive, RefreshCw, Zap } from 'lucide-react';
 import { PLATFORM_SERVICES, type CleanupPreview, type Limits, type PowerProfile } from '@homecloud/shared';
 import { api } from '../api.ts';
@@ -131,7 +131,7 @@ export function Hardware() {
 
       <PanelGrid id="hardware:tiles" min={340}>
         <Tile title="CPU" value={`${Math.round(s.cpu.total)}%`} right={s.cpu.tempC !== null ? <span style={{ color: s.cpu.tempC > 70 ? 'var(--amber)' : undefined }}>{s.cpu.tempC} °C</span> : <span className="text-faint" title="Install LibreHardwareMonitor to show CPU temperature">temp —</span>}>
-          <div className="grid gap-1 h-14 items-end" style={{ gridTemplateColumns: `repeat(${s.cpu.perCore.length}, 1fr)` }}>
+          <div className="grid gap-1 flex-1 min-h-14 items-end" style={{ gridTemplateColumns: `repeat(${s.cpu.perCore.length}, 1fr)` }}>
             {s.cpu.perCore.map((c, i) => (
               <div key={i} className="h-full bg-surface3 rounded flex items-end overflow-hidden" title={`thread ${i}: ${c}%`}>
                 <div className="w-full rounded transition-[height] duration-[600ms]" style={{ height: `${Math.max(3, c)}%`, background: c > 60 ? 'var(--amber)' : 'var(--accent)' }} />
@@ -186,9 +186,9 @@ export function Hardware() {
         </Tile>
 
         <Tile title="Network" value={bitsPerSec(s.network.rxBps + s.network.txBps)} right={<span className="font-mono text-[11.5px]">{s.network.tailscaleIp ? `Tailscale ${s.network.tailscaleIp}` : 'Tailscale off'}</span>}>
-          <div className="grid grid-cols-2 gap-3">
-            <div><div className="text-[11.5px] text-faint">In · <span className="font-mono">{bitsPerSec(s.network.rxBps)}</span></div><Sparkline data={net.rx} color="var(--blue)" /></div>
-            <div><div className="text-[11.5px] text-faint">Out · <span className="font-mono">{bitsPerSec(s.network.txBps)}</span></div><Sparkline data={net.tx} color="var(--purple)" /></div>
+          <div className="grid grid-cols-2 gap-3 flex-1 min-h-[58px]">
+            <div className="flex flex-col min-h-0"><div className="text-[11.5px] text-faint">In · <span className="font-mono">{bitsPerSec(s.network.rxBps)}</span></div><div className="relative flex-1 min-h-10"><div className="absolute inset-0"><Sparkline data={net.rx} color="var(--blue)" height="100%" /></div></div></div>
+            <div className="flex flex-col min-h-0"><div className="text-[11.5px] text-faint">Out · <span className="font-mono">{bitsPerSec(s.network.txBps)}</span></div><div className="relative flex-1 min-h-10"><div className="absolute inset-0"><Sparkline data={net.tx} color="var(--purple)" height="100%" /></div></div></div>
           </div>
         </Tile>
 
@@ -292,9 +292,10 @@ function Tile({ title, value, right, children, valueTone, warn }: { title: React
           <PanelButtons collapsed={collapsed} onToggle={toggle} onMaximize={() => setMax(true)} title={typeof title === 'string' ? title : 'tile'} />
         </span>
       </div>
-      {!collapsed && <div ref={bodyRef} className={`flex flex-col gap-2.5 min-h-0 pb-3 ${size.size.h ? 'overflow-auto' : ''}`} style={size.size.h ? { height: size.size.h } : undefined}>{body(false)}</div>}
+      {/* Taller = the graphic grows; never shorter than the content (min-content), so nothing hides behind a scrollbar. */}
+      {!collapsed && <div ref={bodyRef} className="flex flex-col gap-2.5 pb-3" style={size.size.h ? { height: size.size.h, minHeight: 'min-content' } : undefined}>{body(false)}</div>}
       </div>
-      {!collapsed && <ResizeHandle title={typeof title === 'string' ? title : 'tile'} panel={size} bodyRef={bodyRef} defaultH={140} />}
+      {!collapsed && <ResizeHandle title={typeof title === 'string' ? title : 'tile'} panel={size} bodyRef={bodyRef} defaultH={140} minH={() => contentMinHeight(bodyRef.current)} />}
       {max && <Maximized title={title} onClose={() => setMax(false)}>{() => <div className="max-w-[1100px] mx-auto grid gap-4">{body(true)}</div>}</Maximized>}
     </div>
   );

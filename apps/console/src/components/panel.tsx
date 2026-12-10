@@ -197,12 +197,26 @@ export function MoveHandle({ title, panel }: { title: string; panel: ReturnType<
   );
 }
 
+/** The smallest height `el` can have without hiding content (its min-content height), measured in place. */
+export function contentMinHeight(el: HTMLElement | null): number {
+  if (!el) return 0;
+  const { height, minHeight, overflow } = el.style;
+  el.style.minHeight = '0';
+  el.style.overflow = 'visible';
+  el.style.height = 'min-content';
+  const h = el.offsetHeight;
+  el.style.height = height; el.style.minHeight = minHeight; el.style.overflow = overflow;
+  return h;
+}
+
 /** The corner grip: drag (or arrow keys) to resize, double-click to go back to the default size. */
-export function ResizeHandle({ title, panel, bodyRef, defaultH }: {
+export function ResizeHandle({ title, panel, bodyRef, defaultH, minH }: {
   title: string; panel: ReturnType<typeof usePanelSize>; bodyRef: React.RefObject<HTMLDivElement | null>; defaultH: number;
+  /** Smallest body height that still shows the content; measured when a resize starts. */ minH?: () => number;
 }) {
   const { ref, size, save, cols, span, setActive } = panel;
   const curH = () => size.h ?? bodyRef.current?.clientHeight ?? defaultH;
+  const floor = () => Math.max(MIN_H, Math.ceil(minH?.() ?? 0));
   const onDown = (e: ReactPointerEvent<HTMLButtonElement>) => {
     if (e.button !== 0) return;
     e.preventDefault();
@@ -210,7 +224,8 @@ export function ResizeHandle({ title, panel, bodyRef, defaultH }: {
     if (!box) return;
     const g = gridOf(box);
     const startW = box.getBoundingClientRect().width;
-    const startH = curH();
+    const lo = floor();
+    const startH = Math.max(lo, curH());
     const x0 = e.clientX, y0 = e.clientY;
     const colW = g.cols > 1 ? (g.width - g.gap * (g.cols - 1)) / g.cols : 0;
     const target = e.currentTarget;
@@ -219,7 +234,7 @@ export function ResizeHandle({ title, panel, bodyRef, defaultH }: {
     setActive(true);
     let last: Size = { ...size };
     const move = (ev: PointerEvent) => {
-      const next: Size = { h: clampH(startH + ev.clientY - y0) };
+      const next: Size = { h: Math.max(lo, clampH(startH + ev.clientY - y0)) };
       if (g.cols > 1) next.span = Math.min(g.cols, Math.max(1, Math.round((startW + ev.clientX - x0 + g.gap) / (colW + g.gap))));
       if (next.span !== last.span || next.h !== last.h) { last = next; save(next); }
     };
@@ -239,7 +254,7 @@ export function ResizeHandle({ title, panel, bodyRef, defaultH }: {
     if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(k)) return;
     e.preventDefault();
     const step = e.shiftKey ? 80 : 20;
-    if (k === 'ArrowUp' || k === 'ArrowDown') save({ ...size, h: clampH(curH() + (k === 'ArrowDown' ? step : -step)) });
+    if (k === 'ArrowUp' || k === 'ArrowDown') save({ ...size, h: Math.max(floor(), clampH(curH() + (k === 'ArrowDown' ? step : -step))) });
     else save({ ...size, span: Math.min(cols, Math.max(1, span + (k === 'ArrowRight' ? 1 : -1))) });
   };
   return (
@@ -331,7 +346,7 @@ export function Panel({ id, title, label: labelProp, actions, children, classNam
           </div>
         )}
       </div>
-      {!collapsed && resizable && <ResizeHandle title={label} panel={size} bodyRef={bodyRef} defaultH={height + 16} />}
+      {!collapsed && resizable && <ResizeHandle title={label} panel={size} bodyRef={bodyRef} defaultH={height + 16} minH={fn ? undefined : () => Math.min(200, contentMinHeight(bodyRef.current))} />}
       {max && <Maximized title={title} onClose={() => setMax(false)}>{(mh) => render(true, mh)}</Maximized>}
     </section>
   );

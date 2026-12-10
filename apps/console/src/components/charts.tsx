@@ -57,7 +57,7 @@ export function AreaChart({ data, max, color, height = 96, hover, onHover, label
   );
 }
 
-export function Sparkline({ data, color, height = 40 }: { data: number[]; color: string; height?: number }) {
+export function Sparkline({ data, color, height = 40 }: { data: number[]; color: string; /** px, or '100%' to fill a sized parent */ height?: number | string }) {
   const W = 120;
   const H = 40;
   const max = Math.max(1, ...data);
