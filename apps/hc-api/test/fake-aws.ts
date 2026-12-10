@@ -102,6 +102,7 @@ export async function fakeSqs() {
 // Phase 7: an in-memory "AWS account" behind the AwsApi interface (src/aws/client.ts). Stacks take ~1 s to create or
 // delete, the burst instance starts/stops instantly, Cost Explorer calls are counted (they cost money for real).
 import type { AwsApi, StackInfo } from '../src/aws/client.ts';
+import { Readable } from 'node:stream';
 
 export function fakeAwsCloud(opts: { account?: string; opMs?: number } = {}) {
   const account = opts.account ?? '123456789012';
@@ -111,7 +112,8 @@ export function fakeAwsCloud(opts: { account?: string; opMs?: number } = {}) {
   const sets = new Map<string, { stack: string; body: string; params: Record<string, string>; create: boolean; status: string; reason: string | null; changes: ReturnType<typeof changesOf> }>();
   const instances = new Map<string, { state: string; type: string }>();
   const params = new Map<string, { value: string; at: number }>();
-  const calls = { costs: 0, forecast: 0, budget: 0, start: 0, stop: 0, executes: [] as string[], deletes: [] as string[] };
+  const s3 = new Map<string, Buffer>();
+  const calls = { puts: 0, costs: 0, forecast: 0, budget: 0, start: 0, stop: 0, executes: [] as string[], deletes: [] as string[] };
   let seq = 0;
   const resources = (body: string) => [...body.slice(Math.max(0, body.indexOf('\nResources:'))).split(/\nOutputs:/)[0]!.matchAll(/^ {2}([A-Za-z0-9]+):\n {4}Type: (\S+)/gm)].map((m) => ({ id: m[1]!, type: m[2]! }));
   const changesOf = (body: string, action: string) => resources(body).map((r) => ({ action, logicalId: r.id, type: r.type, replacement: action === 'Add' ? null : 'False', details: [] as string[] }));
@@ -126,6 +128,7 @@ export function fakeAwsCloud(opts: { account?: string; opMs?: number } = {}) {
           instances.set(id, { state: 'running', type: s.parameters.InstanceType ?? 't3.small' });
           s.outputs = { InstanceId: id, TailnetName: s.parameters.BurstName ?? 'burst-1', PrivateIp: '10.20.1.25' };
         }
+        if (s.name === 'hc-backup') s.outputs = { BucketName: `hc-backup-${s.parameters.BucketSuffix ?? 'test'}`, BucketArn: `arn:aws:s3:::hc-backup-${s.parameters.BucketSuffix ?? 'test'}` };
         if (s.name === 'hc-network') s.outputs = { VpcId: 'vpc-0fake', VpcCidr: '10.20.0.0/16', PublicSubnetId: 'subnet-0pub', PrivateSubnetId: 'subnet-0priv' };
       }
     }
@@ -178,6 +181,13 @@ export function fakeAwsCloud(opts: { account?: string; opMs?: number } = {}) {
       return { currency: 'USD', byService: [{ service: 'Amazon Elastic Compute Cloud - Compute', amount: 1.21 }, { service: 'Amazon Virtual Private Cloud', amount: 0.48 }, { service: 'Amazon Simple Storage Service', amount: 0.15 }], daily: days };
     },
     forecast: async () => { calls.forecast++; return 2.4; },
+    s3Put: async (bucket, key, body) => {
+      const buf = Buffer.isBuffer(body) ? body : Buffer.concat(await body.toArray() as Buffer[]);
+      s3.set(`${bucket}/${key}`, buf); calls.puts++;
+    },
+    s3Get: async (bucket, key) => { const b = s3.get(`${bucket}/${key}`); return b ? Readable.from([b]) : null; },
+    s3List: async (bucket, prefix) => [...s3].filter(([k]) => k.startsWith(`${bucket}/${prefix}`)).map(([k, v]) => ({ key: k.slice(bucket.length + 1), size: v.length })),
+    s3Delete: async (bucket, keys) => { for (const k of keys) s3.delete(`${bucket}/${k}`); },
   };
-  return { api, account, stacks, instances, params, calls };
+  return { api, account, stacks, instances, params, calls, s3 };
 }

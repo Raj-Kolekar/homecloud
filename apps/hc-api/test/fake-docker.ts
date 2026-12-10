@@ -54,7 +54,20 @@ export function fakeDocker(opts: { images?: string[]; age?: number } = {}) {
     },
     startContainer: async (id: string) => { const c = containers.get(id); if (!c) throw new Error('404'); c.state = 'running'; c.exitCode = null; },
     stopContainer: async (id: string) => { const c = containers.get(id); if (c) { c.state = 'exited'; c.exitCode = 0; } },
-    removeContainer: async (id: string) => { containers.delete(id); },
+    removeContainer: async (id: string) => { containers.delete(id); d.helpers.delete(id); },
+    // ---- Phase 8.1 backups: a tiny tar per path, helper containers for volumes
+    helpers: new Map<string, string>(),
+    archives: [] as string[],
+    helper: async (name: string, volume: string) => { const id = `helper-${name}`; d.helpers.set(id, volume); return id; },
+    archive: async (container: string, path: string) => {
+      d.archives.push(`${container}:${path}`);
+      const what = d.helpers.get(container) ?? container;
+      const header = Buffer.alloc(512);
+      header.write(`${path.slice(1)}/data.txt`, 0);
+      header.write('ustar', 257);
+      const body = Buffer.from(`contents of ${what}${path}\n`.padEnd(512, ' '));
+      return new ReadableStream<Uint8Array>({ start(c) { c.enqueue(header); c.enqueue(body); c.enqueue(Buffer.alloc(1024)); c.close(); } });
+    },
     logs: async (id: string) => `log line from ${containers.get(id)?.name ?? id}\n`,
     containerNetworks: async (name: string) => (name === 'hc-lb' ? [...lbNets] : null),
     lbAliases: new Map<string, string[]>(),

@@ -139,6 +139,22 @@ export class Garage {
     return { objects, prefixes, next };
   }
 
+  /** Every object in a bucket, all levels (Phase 8.1 backups). */
+  async listAll(bucket: string): Promise<GObject[]> {
+    const out: GObject[] = [];
+    let token: string | null = null;
+    do {
+      const q: Record<string, string> = { 'list-type': '2', 'max-keys': '1000' };
+      if (token) q['continuation-token'] = token;
+      const xml = await (await this.s('GET', bucket, '', { query: q })).text();
+      for (const m of xml.matchAll(/<Contents>([\s\S]*?)<\/Contents>/g)) {
+        out.push({ key: unxml(/<Key>([\s\S]*?)<\/Key>/.exec(m[1]!)?.[1] ?? ''), size: Number(/<Size>(\d+)<\/Size>/.exec(m[1]!)?.[1] ?? 0), lastModified: /<LastModified>([^<]+)<\/LastModified>/.exec(m[1]!)?.[1] ?? '' });
+      }
+      token = /<NextContinuationToken>([^<]+)<\/NextContinuationToken>/.exec(xml)?.[1] ?? null;
+    } while (token);
+    return out;
+  }
+
   async put(bucket: string, key: string, body: Readable, size: number, contentType: string): Promise<void> {
     const r = await this.s('PUT', bucket, key, { body, headers: { 'content-length': String(size), 'content-type': contentType || 'application/octet-stream' }, timeoutMs: 30 * 60_000 });
     if (!r.ok) throw new GarageError(r.status, 'PutFailed', 'upload failed');

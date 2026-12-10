@@ -39,6 +39,8 @@ import { parseAuth, verify } from './storage/sigv4.ts';
 import { Readable } from 'node:stream';
 import { SdkAws, type AwsApi } from './aws/client.ts';
 import { registerAwsRoutes } from './aws/routes.ts';
+import { registerBackupRoutes } from './backup/routes.ts';
+import { volumeName } from './storage/store.ts';
 
 export interface Deps { config: Config; db: Db; store: HostStore; docker: Docker; /** Phase 7: tests pass a fake AWS and a clock. */ aws?: AwsApi; awsClock?: () => Date }
 
@@ -47,7 +49,7 @@ interface SessionRow { id_hash: string; user_id: number; totp_ok: number; create
 
 declare module 'fastify' {
   interface FastifyRequest { user?: UserRow; session?: SessionRow; sigv4?: boolean; rawBody?: string; apiKey?: string }
-  interface FastifyInstance { netReconciler: NetReconciler; computeReconciler: ComputeReconciler; storage: { start: () => void; stop: () => void }; monitoring: { start: () => void; stop: () => void }; appsvc: AppSvc; stacks: StackEngine; awsSide: { start: () => void; stop: () => void; tick: () => Promise<void> } }
+  interface FastifyInstance { netReconciler: NetReconciler; computeReconciler: ComputeReconciler; storage: { start: () => void; stop: () => void }; monitoring: { start: () => void; stop: () => void }; appsvc: AppSvc; stacks: StackEngine; backups: ReturnType<typeof registerBackupRoutes>; awsSide: { start: () => void; stop: () => void; tick: () => Promise<void> } }
 }
 
 const COOKIE = 'hc_session';
@@ -521,6 +523,7 @@ export function buildApp({ config, db, store, docker, aws, awsClock }: Deps): Fa
   app.decorate('netReconciler', netReconciler);
   // ------------------------------------------------------------ Phase 3: compute
   const storageStore = new StorageStore(db);
+  const garage = config.garage ? new Garage(config.garage) : null;
   // The WSL VM's threads (what workloads share). Not availableParallelism(): inside this container it reports
   // hc-api's own 1-CPU limit, which made the workload CPU limit look like 1 CPU.
   const threads = osCpus().length || 1;
@@ -528,7 +531,8 @@ export function buildApp({ config, db, store, docker, aws, awsClock }: Deps): Fa
     threads: () => threads,
     limit: () => { const l = limits(); return { memBytes: l.workloadRamBytes, cpus: +((threads * l.workloadCpuPct) / 100).toFixed(2) }; },
   });
-  let appsvc: AppSvc | null = null; // Phase 6, created below (it needs the reconciler too)
+  let appsvc: AppSvc | null = null;
+  let backups: ReturnType<typeof registerBackupRoutes> | null = null; // Phase 8.1, created further down // Phase 6, created below (it needs the reconciler too)
   const computeReconciler = new ComputeReconciler({
     store: computeStore, net: netStore, docker, log: app.log,
     audit: (actor, action, resource, result, detail) => audit(null, actor, action, resource, result, detail),
@@ -546,7 +550,7 @@ export function buildApp({ config, db, store, docker, aws, awsClock }: Deps): Fa
 
   // ------------------------------------------------------------ Phase 4: storage
   const storage = registerStorageRoutes(app, {
-    store: storageStore, garage: config.garage ? new Garage(config.garage) : null, docker, compute: computeStore, computeReconciler,
+    store: storageStore, garage, docker, compute: computeStore, computeReconciler,
     audit, log: app.log, s3Endpoint: config.s3PublicEndpoint,
   });
   app.decorate('storage', storage);
@@ -572,6 +576,7 @@ export function buildApp({ config, db, store, docker, aws, awsClock }: Deps): Fa
       const buckets = await storage.buckets().catch(() => []);
       return renderMetrics({
         snapshot: store.latest, snapshotAgeSec: store.ageSec(), wsl: { totalBytes: mem.totalBytes, availableBytes: mem.availableBytes },
+        backupLastSuccessAt: backups?.lastSuccessAt() ?? null,
         containers: stats.samples,
         instances: computeStore.instanceRows().filter((i) => i.desired === 'running').map((i) => ({ id: i.id, name: i.name, running: i.state === 'running' })),
         services: computeStore.serviceRows().filter((s) => !s.deleting).map((s) => ({ id: s.id, name: s.name, desired: s.desired_count, healthy: (computeStore.tasks.get(s.id) ?? []).filter((t) => t.state === 'healthy').length })),
@@ -596,6 +601,22 @@ export function buildApp({ config, db, store, docker, aws, awsClock }: Deps): Fa
     stopAt: config.aws.stopAt, timeZone: config.aws.timeZone, now: awsClock,
   });
   app.get('/v1/aws/summary', () => awsSide.summary());
+
+  // ------------------------------------------------------------ Phase 8.1: backups to hc-backup
+  backups = registerBackupRoutes(app, {
+    db, audit, log: app.log, kms: config.kmsUrl ? new Kms(config.kmsUrl) : null, timeZone: config.aws.timeZone, now: awsClock,
+    target: () => awsSide.backupTarget(),
+    notify: async (title, message) => {
+      const topic = getSetting<string | null>(db, 'ntfyTopic', null);
+      if (ntfy && topic) await ntfy.push(topic, { title, message, priority: 'high', tags: ['floppy_disk'] });
+    },
+    engine: {
+      dataDir: config.dataDir, dbExec: (sql) => db.exec(sql), docker, garage, kmsContainer: config.kmsUrl ? (process.env.KMS_CONTAINER || 'hc-kms') : null,
+      volumeName, volumeExists: (id) => storageStore.volumeRows().some((v) => v.id === id),
+      volumeLabel: (id) => storageStore.volumeRows().find((v) => v.id === id)?.name ?? id,
+    },
+  });
+  app.decorate('backups', backups);
   app.decorate('awsSide', { start: awsSide.start, stop: awsSide.stop, tick: awsSide.tick });
 
   // ------------------------------------------------------------ Phase 6 Part B: stacks

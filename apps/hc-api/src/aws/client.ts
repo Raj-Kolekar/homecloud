@@ -10,6 +10,9 @@ import { BudgetsClient, DescribeBudgetCommand } from '@aws-sdk/client-budgets';
 import { CostExplorerClient, GetCostAndUsageCommand, GetCostForecastCommand } from '@aws-sdk/client-cost-explorer';
 import { DescribeParametersCommand, PutParameterCommand, SSMClient } from '@aws-sdk/client-ssm';
 import { GetCallerIdentityCommand, STSClient } from '@aws-sdk/client-sts';
+import { DeleteObjectsCommand, GetObjectCommand, ListObjectsV2Command, S3Client } from '@aws-sdk/client-s3';
+import { Upload } from '@aws-sdk/lib-storage';
+import { Readable } from 'node:stream';
 import type { AwsChange, AwsEventView } from '@homecloud/shared';
 
 export interface StackInfo { name: string; status: string; reason: string | null; updatedAt: number; outputs: Record<string, string>; parameters: Record<string, string> }
@@ -33,6 +36,11 @@ export interface AwsApi {
   budget(name: string): Promise<{ limit: number; actual: number; forecast: number | null } | null>;
   costs(start: string, end: string): Promise<{ currency: string; byService: { service: string; amount: number }[]; daily: { day: string; amount: number }[] }>;
   forecast(start: string, end: string): Promise<number | null>;
+  // Phase 8.1 backups (only under the homecloud/ prefix of hc-backup-*)
+  s3Put(bucket: string, key: string, body: Readable | Buffer): Promise<void>;
+  s3Get(bucket: string, key: string): Promise<Readable | null>;
+  s3List(bucket: string, prefix: string): Promise<{ key: string; size: number }[]>;
+  s3Delete(bucket: string, keys: string[]): Promise<void>;
 }
 
 const t = (d: Date | undefined) => (d ? d.getTime() : 0);
@@ -46,6 +54,7 @@ export class SdkAws implements AwsApi {
   private budgets: BudgetsClient;
   private ce: CostExplorerClient;
   private account: string | null = null;
+  private s3: S3Client;
 
   constructor(region: string) {
     this.region = region;
@@ -56,6 +65,7 @@ export class SdkAws implements AwsApi {
     this.sts = new STSClient(common);
     this.budgets = new BudgetsClient({ ...common, region: 'us-east-1' }); // Budgets and Cost Explorer are global (us-east-1)
     this.ce = new CostExplorerClient({ ...common, region: 'us-east-1' });
+    this.s3 = new S3Client(common);
   }
 
   async whoami() {
@@ -172,6 +182,32 @@ export class SdkAws implements AwsApi {
       const r = await this.ce.send(new GetCostForecastCommand({ TimePeriod: { Start: start, End: end }, Granularity: 'MONTHLY', Metric: 'UNBLENDED_COST' }));
       return r.Total?.Amount ? +Number(r.Total.Amount).toFixed(2) : null;
     } catch { return null; } // new accounts have no history to forecast from
+  }
+
+  async s3Put(bucket: string, key: string, body: Readable | Buffer) {
+    // Multipart for big streams (volumes); one request for small buffers.
+    await new Upload({ client: this.s3, params: { Bucket: bucket, Key: key, Body: body, ServerSideEncryption: 'AES256' }, queueSize: 2, partSize: 8 * 1024 * 1024 }).done();
+  }
+  async s3Get(bucket: string, key: string) {
+    try {
+      const r = await this.s3.send(new GetObjectCommand({ Bucket: bucket, Key: key }));
+      return r.Body as Readable;
+    } catch (e) { if ((e as { name?: string }).name === 'NoSuchKey') return null; throw e; }
+  }
+  async s3List(bucket: string, prefix: string) {
+    const out: { key: string; size: number }[] = [];
+    let token: string | undefined;
+    do {
+      const r = await this.s3.send(new ListObjectsV2Command({ Bucket: bucket, Prefix: prefix, ContinuationToken: token }));
+      for (const o of r.Contents ?? []) out.push({ key: o.Key ?? '', size: Number(o.Size ?? 0) });
+      token = r.IsTruncated ? r.NextContinuationToken : undefined;
+    } while (token);
+    return out;
+  }
+  async s3Delete(bucket: string, keys: string[]) {
+    for (let i = 0; i < keys.length; i += 1000) {
+      await this.s3.send(new DeleteObjectsCommand({ Bucket: bucket, Delete: { Objects: keys.slice(i, i + 1000).map((Key) => ({ Key })), Quiet: true } }));
+    }
   }
 
   get regionName() { return this.region; }

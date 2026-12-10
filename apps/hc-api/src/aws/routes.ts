@@ -72,7 +72,7 @@ function localParts(d: Date, timeZone: string): { day: string; minutes: number }
   return { day: `${p.year}-${p.month}-${p.day}`, minutes: (Number(p.hour) % 24) * 60 + Number(p.minute) };
 }
 
-export function registerAwsRoutes(app: FastifyInstance, d: AwsDeps): { start: () => void; stop: () => void; tick: () => Promise<void>; summary: () => Promise<{ connected: boolean; running: number; monthToDate: number | null; currency: string }> } {
+export function registerAwsRoutes(app: FastifyInstance, d: AwsDeps): { start: () => void; stop: () => void; tick: () => Promise<void>; backupTarget: () => Promise<{ api: AwsApi; bucket: string } | string>; summary: () => Promise<{ connected: boolean; running: number; monthToDate: number | null; currency: string }> } {
   const now = d.now ?? (() => new Date());
   const who = (req: FastifyRequest) => req.user!.username;
   const templates = loadTemplates(d.templateDir);
@@ -330,6 +330,17 @@ export function registerAwsRoutes(app: FastifyInstance, d: AwsDeps): { start: ()
     },
     stop: () => { if (timer) clearInterval(timer); },
     tick: async () => { await autoStop(); await dailyCosts(); },
+    /** Phase 8.1: the hc-backup bucket, or why it can't be used yet. */
+    backupTarget: async () => {
+      const s = await status();
+      if (s.state !== 'ok') return s.state === 'off' ? 'Connect your AWS account first (AWS stacks page).' : s.message;
+      const find = (l: StackInfo[]) => l.find((x) => x.name === 'hc-backup' && isUp(x.status));
+      let b = find(await stacksLive().catch(() => [] as StackInfo[]));
+      // just deployed? look again rather than wait out the 10 s cache
+      if (!b && live && Date.now() - live.at > 2_000) b = find(await stacksLive(true).catch(() => [] as StackInfo[]));
+      if (!b?.outputs.BucketName) return 'Deploy hc-backup on the AWS stacks page first.';
+      return { api: d.api!, bucket: b.outputs.BucketName };
+    },
     summary: async () => {
       const s = await status().catch(() => null);
       const costs = getSetting<CostsView | null>(d.db, 'awsCosts', null);

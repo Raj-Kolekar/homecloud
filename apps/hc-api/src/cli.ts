@@ -2,6 +2,7 @@
 //   docker compose -f stacks/console.yml exec -it hc-api node src/cli.ts create-admin --username admin
 //   docker compose -f stacks/console.yml exec -it hc-api node src/cli.ts reset-totp --username admin
 //   ... list-users | delete-user --username <name> | reset-password --username <name>
+//   ... backup-list | backup-restore --run <id>   (Phase 8.1: restores into /data/restore/<id>/, never over live data)
 // The password is typed interactively (never on the command line, so it stays out of shell history).
 import { createInterface } from 'node:readline';
 import { openDb } from './db.ts';
@@ -57,8 +58,46 @@ if (cmd === 'create-admin') {
   for (const u of db.prepare('SELECT username, totp_enrolled, created_at FROM users').all() as { username: string; totp_enrolled: number; created_at: number }[]) {
     console.log(`${u.username}	2FA ${u.totp_enrolled ? 'on' : 'not set up'}	created ${new Date(u.created_at).toISOString()}`);
   }
+} else if (cmd === 'backup-list' || cmd === 'backup-restore') {
+  // Works on a fresh laptop too: needs only the homecloud AWS key (secrets/aws.env) and the backup passphrase.
+  const { SdkAws } = await import('./aws/client.ts');
+  const { listRunIds, readRunJson, restoreTo, ROOT } = await import('./backup/engine.ts');
+  const expected = process.env.HC_AWS_ACCOUNT_ID ?? '';
+  if (!process.env.AWS_ACCESS_KEY_ID || !/^\d{12}$/.test(expected)) { console.error('Needs secrets/aws.env (scripts/aws-credentials.sh) with HC_AWS_ACCOUNT_ID.'); process.exit(1); }
+  const api = new SdkAws(process.env.AWS_REGION || 'ap-south-1');
+  const me = await api.whoami();
+  if (me.account !== expected) { console.error(`The key belongs to ${me.account}, not ${expected}. Refusing.`); process.exit(1); }
+  const bucket = arg('bucket') ?? (await api.stacks()).find((x) => x.name === 'hc-backup')?.outputs.BucketName;
+  if (!bucket) { console.error('No hc-backup stack found; pass --bucket hc-backup-<suffix>.'); process.exit(1); }
+  const t = { api, bucket };
+  if (cmd === 'backup-list') {
+    for (const id of (await listRunIds(t)).reverse()) {
+      const r = await readRunJson(t, id);
+      if (r) console.log(`${id}\t${new Date(r.startedAt).toISOString()}\t${Math.round(r.bytes / 1024)} KB\t${r.items.map((i) => i.name).join(', ')}`);
+    }
+  } else {
+    const run = arg('run');
+    if (!run) { console.error('Pass --run <id> (see backup-list).'); process.exit(1); }
+    const out = `${process.env.DATA_DIR ?? './data'}/restore/${run}`;
+    const pass = await askHidden('Backup passphrase: ');
+    console.log(`Restoring s3://${bucket}/${ROOT}/runs/${run} into ${out} (live data is not touched):`);
+    try { await restoreTo(t, pass, run, out, (l) => console.log(l)); }
+    catch (e) { console.error(`Restore failed: ${(e as Error).message}`); process.exit(1); }
+    const r = `/data/restore/${run}`;
+    console.log(`
+Done. To put it in place (on the laptop, in WSL, from ~/homecloud), stop what uses the data first:
+  docker compose -f stacks/console.yml stop hc-api hc-kms
+  # database (keeps the current one as hc.db.before-restore)
+  docker run --rm -v hc-api-data:/data ${'busybox:1.37'} sh -c 'cp /data/hc.db /data/hc.db.before-restore && cp ${r}/hc.db /data/hc.db && rm -f /data/hc.db-wal /data/hc.db-shm'
+  # KMS keys (the current ones are kept in hc-api-data:/data/kms.before-restore)
+  docker run --rm -v hc-kms-data:/k -v hc-api-data:/data busybox:1.37 sh -c 'mkdir -p /data/kms.before-restore && cp -a /k/. /data/kms.before-restore/ && rm -rf /k/* && tar -xf ${r}/kms-data.tar -C /k --strip-components=1'
+  # each volume: docker run --rm -v hc-<vol-id>:/v -v hc-api-data:/data busybox:1.37 sh -c 'tar -xf ${r}/volumes/<vol-id>.tar -C /v --strip-components=1'
+  # buckets: the files are in ${r}/buckets/<bucket>/ (upload them in the Console or with the aws CLI)
+  docker compose -f stacks/console.yml up -d
+Then delete ${r} when you're happy.`);
+  }
 } else {
-  console.log('Usage: node src/cli.ts <create-admin|reset-password|reset-totp|delete-user|list-users> [--username admin]');
+  console.log('Usage: node src/cli.ts <create-admin|reset-password|reset-totp|delete-user|list-users|backup-list|backup-restore> [--username admin] [--run <id>]');
   process.exit(cmd ? 1 : 0);
 }
 db.close();

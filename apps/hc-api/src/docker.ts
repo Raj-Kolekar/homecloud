@@ -186,6 +186,22 @@ export class Docker {
     return c.Id;
   }
 
+  /** Phase 8.1: a tar stream of a path inside a container (also works for created, not-running containers). */
+  async archive(container: string, path: string): Promise<ReadableStream<Uint8Array>> {
+    const res = await fetch(`${this.base}/containers/${encodeURIComponent(container)}/archive?path=${encodeURIComponent(path)}`, { signal: AbortSignal.timeout(60 * 60_000) });
+    if (!res.ok || !res.body) throw new DockerError(res.status, `docker archive ${container}:${path}: HTTP ${res.status} ${(await res.text()).slice(0, 200)}`);
+    return res.body;
+  }
+
+  /** Phase 8.1: a stopped helper container with one volume mounted read-only at /v (for archive), or a volume to write into. */
+  async helper(name: string, volume: string, image: string, readOnly = true): Promise<string> {
+    const c = await this.req<{ Id: string }>('POST', `/containers/create?name=${encodeURIComponent(name)}`, 30_000, {
+      Image: image, Cmd: ['true'], Labels: { 'hc.kind': 'backup-helper' }, NetworkDisabled: true,
+      HostConfig: { Mounts: [{ Type: 'volume', Source: volume, Target: '/v', ReadOnly: readOnly }], NetworkMode: 'none' },
+    });
+    return c.Id;
+  }
+
   /** True when Docker has the NVIDIA runtime (NVIDIA Container Toolkit, ansible --tags gpu). */
   async gpuRuntime(): Promise<boolean> {
     try { const i = await this.req<{ Runtimes?: Record<string, unknown> }>('GET', '/info'); return !!i.Runtimes && 'nvidia' in i.Runtimes; } catch { return false; }

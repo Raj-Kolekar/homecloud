@@ -95,6 +95,8 @@ export interface MetricsInput {
   services: { id: string; name: string; desired: number; healthy: number }[];
   volumes: { id: string; name: string; usedBytes: number | null; quotaBytes: number }[];
   buckets: { name: string; bytes: number; objects: number; quotaBytes: number | null }[];
+  /** Phase 8.1: when the last backup finished OK (ms), if ever. */
+  backupLastSuccessAt?: number | null;
 }
 
 export function renderMetrics(i: MetricsInput): string {
@@ -117,6 +119,7 @@ export function renderMetrics(i: MetricsInput): string {
       m.add('hc_host_gpu_memory_total_bytes', 'GPU memory size', s.gpu.memTotalMB * 1024 * 1024);
     }
   }
+  if (i.backupLastSuccessAt) m.add('hc_backup_last_success_timestamp', 'When the last backup to hc-backup finished OK (unix seconds)', Math.round(i.backupLastSuccessAt / 1000));
   m.add('hc_agent_snapshot_age_seconds', 'Seconds since hc-agent last reported', i.snapshotAgeSec);
   m.add('hc_wsl_memory_used_bytes', 'WSL2 VM memory in use', i.wsl.totalBytes - i.wsl.availableBytes);
   m.add('hc_wsl_memory_total_bytes', 'WSL2 VM memory size', i.wsl.totalBytes);
