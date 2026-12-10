@@ -260,17 +260,17 @@ export function CostsPage({ go }: { go: Go }) {
       {s && s.state !== 'ok' && <Card className="!py-3 text-[12.5px]">{s.message} <Button small onClick={() => go('aws')}>Open AWS page</Button></Card>}
       {!c ? <Skeleton className="h-40" /> : (
         <>
-          <PanelGrid id="costs:tiles" min={240}>
-            <Panel id="costs:mtd" title="This month so far" resizable={false}><div className="font-mono text-[26px] font-semibold">{usd(c.monthToDate)}</div><div className="text-faint text-[12px]">{c.currency}</div></Panel>
-            <Panel id="costs:forecast" title="Forecast for the month" resizable={false}><div className="font-mono text-[26px] font-semibold">{usd(c.forecastMonthEnd)}</div><div className="text-faint text-[12px]">{c.forecastMonthEnd === null ? 'needs a few days of history' : 'Cost Explorer forecast'}</div></Panel>
-            <Panel id="costs:budget" title="Budget (homecloud-monthly)" resizable={false}>
+          <PanelGrid id="costs:tiles" min={250}>
+            <Panel id="costs:mtd" title="This month so far"><div className="font-mono text-[26px] font-semibold">{usd(c.monthToDate)}</div><div className="text-faint text-[12px]">{c.currency}</div></Panel>
+            <Panel id="costs:forecast" title="Month-end forecast"><div className="font-mono text-[26px] font-semibold">{usd(c.forecastMonthEnd)}</div><div className="text-faint text-[12px]">{c.forecastMonthEnd === null ? 'needs a few days of history' : 'Cost Explorer forecast'}</div></Panel>
+            <Panel id="costs:budget" title="Budget">
               {c.budget ? <>
                 <div className="font-mono text-[18px] font-semibold">{usd(c.budget.actual)} <span className="text-faint text-[12px] font-normal">of {usd(c.budget.limit)}</span></div>
                 <div className="h-2 rounded-full bg-surface3 overflow-hidden mt-2"><div className="h-full" style={{ width: `${budgetPct}%`, background: budgetPct > 90 ? 'var(--red)' : budgetPct > 75 ? 'var(--amber)' : 'var(--accent)' }} /></div>
-                <div className="text-faint text-[11.5px] mt-1">E-mails at 50 / 80 / 100 % and at a forecast over 100 %.</div>
+                <div className="text-faint text-[11.5px] mt-1"><span className="font-mono">homecloud-monthly</span> · e-mails at 50 / 80 / 100 % and at a forecast over 100 %.</div>
               </> : <div className="text-faint text-[12.5px]">No budget found: hc-guardrails creates it.</div>}
             </Panel>
-            <Panel id="costs:now" title="Running right now" resizable={false}>
+            <Panel id="costs:now" title="Running right now">
               <div className="font-mono text-[18px] font-semibold">{burst?.state === 'running' ? `${usd(burst.usdPerHour, 4)}/h` : '$0/h'}</div>
               <div className="text-faint text-[11.5px]">{burst?.state === 'running' ? `${burst.tailnetName} is running (stops at ${burst.autoStopAt})` : 'Nothing billed by the hour is running.'}</div>
             </Panel>
