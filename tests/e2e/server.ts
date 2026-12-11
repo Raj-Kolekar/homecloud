@@ -17,6 +17,7 @@ import { hashPassword } from '../../apps/hc-api/src/auth/crypto.ts';
 import type { Config } from '../../apps/hc-api/src/config.ts';
 import { asDocker, fakeDocker } from '../../apps/hc-api/test/fake-docker.ts';
 import { fakeAwsCloud, fakeKms, fakeSqs } from '../../apps/hc-api/test/fake-aws.ts';
+import { fakeGarage } from './fake-garage.ts';
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'node:http';
 
@@ -91,11 +92,13 @@ const logStore = createServer((req, res) => {
   res.writeHead(404); res.end();
 });
 await new Promise<void>((r) => logStore.listen(0, '127.0.0.1', r));
+// Fake Garage (bucket storage), so buckets, uploads and share links work on the throwaway stack.
+const garageFake = await fakeGarage();
 const sqs = await fakeSqs();
 const agentToken = randomBytes(24).toString('hex'); // random per run, only lives in this process
 const config: Config = {
   port: API_PORT, host: '127.0.0.1', dataDir: dir, agentToken, dockerUrl: 'http://fake', consoleHealthUrl: null,
-  sessionIdleMin: 240, cookieSecure: false, defaultWorkloadRamGiB: 2.5, reservedCidrs: ['192.168.1.0/24'], lbDir: null, lbApiUrl: null, lbContainer: null, garage: null, s3PublicEndpoint: 'http://127.0.0.1:3900', vmUrl: `http://127.0.0.1:${(vmStore.address() as AddressInfo).port}`, vlUrl: `http://127.0.0.1:${(logStore.address() as AddressInfo).port}`, ntfyUrl: null, kmsUrl: kms.url, sqsUrl: sqs.url, vpceToken: randomBytes(32).toString('hex'),
+  sessionIdleMin: 240, cookieSecure: false, defaultWorkloadRamGiB: 2.5, reservedCidrs: ['192.168.1.0/24'], lbDir: null, lbApiUrl: null, lbContainer: null, garage: { adminUrl: garageFake.adminUrl, s3Url: garageFake.s3Url, adminToken: randomBytes(24).toString('hex'), keyId: `GK${randomBytes(12).toString('hex')}`, secret: randomBytes(32).toString('hex') }, s3PublicEndpoint: 'http://127.0.0.1:3900', vmUrl: `http://127.0.0.1:${(vmStore.address() as AddressInfo).port}`, vlUrl: `http://127.0.0.1:${(logStore.address() as AddressInfo).port}`, ntfyUrl: null, kmsUrl: kms.url, sqsUrl: sqs.url, vpceToken: randomBytes(32).toString('hex'),
   updater: { url: `http://127.0.0.1:${(updater.address() as import('node:net').AddressInfo).port}`, token: UPD_TOKEN },
   // Phase 7: a fake AWS account (in memory; no real AWS calls)
   aws: { enabled: true, region: 'ap-south-1', accountId: '123456789012', templateDir: fileURLToPath(new URL('../../aws/cfn', import.meta.url)), stopAt: '23:00', timeZone: 'Asia/Kolkata' },
@@ -115,14 +118,27 @@ const store = new HostStore();
 const app = buildApp({ config, db, store, docker: asDocker(fakeDockerApi), aws: fakeAwsCloud({ opMs: 1500 }).api });
 
 // Test-only user and session (throwaway DB, deleted on exit).
-db.prepare('INSERT INTO users (username, pass_hash, created_at) VALUES (?, ?, ?)').run('e2e', hashPassword(randomBytes(12).toString('hex')), Date.now());
-const user = db.prepare("SELECT id FROM users WHERE username = 'e2e'").get() as { id: number };
+// HC_DEMO=1 (tests/demo, the recorded walkthrough): friendlier names and a host that moves. Still all fake.
+const DEMO = process.env.HC_DEMO === '1';
+const USERNAME = DEMO ? 'raj' : 'e2e';
+db.prepare('INSERT INTO users (username, pass_hash, created_at) VALUES (?, ?, ?)').run(USERNAME, hashPassword(randomBytes(12).toString('hex')), Date.now());
+const user = db.prepare('SELECT id FROM users WHERE username = ?').get(USERNAME) as { id: number };
 const token = randomBytes(32).toString('base64url');
 db.prepare('INSERT INTO sessions (id_hash, user_id, totp_ok, created_at, last_seen) VALUES (?, ?, 1, ?, ?)')
   .run(createHash('sha256').update(token).digest('hex'), user.id, Date.now(), Date.now());
 writeFileSync(TOKEN_FILE, token);
 
-const snapshot = (): HostSnapshot => ({
+const started = Date.now();
+const jitter = (base: number, spread: number) => Math.max(1, Math.min(99, Math.round(base + (Math.random() - 0.5) * spread)));
+const snapshot = (): HostSnapshot => DEMO ? ({
+  ts: Date.now(), agentVersion: '0.1.0', host: { name: 'hp-pavilion', os: 'Windows 11 Home', uptimeSec: 52 * 3600 + Math.round((Date.now() - started) / 1000) },
+  cpu: { model: 'AMD Ryzen 5 4600H with Radeon Graphics', cores: 6, perCore: Array.from({ length: 12 }, (_, i) => jitter(12 + (i % 4) * 9, 18)), total: jitter(24, 10), speedMhz: 3000, tempC: jitter(58, 6) },
+  memory: { totalBytes: 7.4e9, usedBytes: 4.9e9 + Math.random() * 3e8, wslVmBytes: null },
+  disk: { mount: 'C:', totalBytes: 4.77e11, freeBytes: 2.1e11, wslVhdxBytes: 6.2e10, ssdModel: 'NVMe SSD', ssdHealth: 'Healthy' },
+  battery: { present: true, percent: 80, charging: false, onBattery: false, minutesLeft: null },
+  network: { rxBps: 8_000 + Math.random() * 60_000, txBps: 3_000 + Math.random() * 20_000, tailscaleIp: '100.64.0.10' },
+  gpu: { name: 'NVIDIA GeForce GTX 1650 Ti', utilPct: jitter(8, 10), memUsedMB: 600, memTotalMB: 4096, tempC: 51 }, power: { profile: 'balanced', scheme: 'Balanced' },
+}) : ({
   ts: Date.now(), agentVersion: '0.1.0-e2e', host: { name: 'e2e-host', os: 'Windows 11', uptimeSec: 3600 },
   cpu: { model: 'Test CPU', cores: 6, perCore: Array.from({ length: 12 }, (_, i) => 10 + i * 3), total: 25, speedMhz: 3000, tempC: null },
   memory: { totalBytes: 7.4e9, usedBytes: 5.2e9, wslVmBytes: null },
