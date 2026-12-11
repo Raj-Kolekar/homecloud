@@ -3,7 +3,7 @@
 // are fetched from hc-api by long-polling, so nothing new is exposed on the laptop.
 import { appendFileSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
 import { AgentCommand, type CommandResult } from '@homecloud/shared';
 import { Collector } from './collect.ts';
@@ -34,6 +34,45 @@ function log(level: 'info' | 'warn' | 'error', msg: string, extra: Record<string
     try { appendFileSync(LOG_FILE, `${line}\n`); } catch { /* keep running even if the log file is locked */ }
   }
 }
+
+// ------------------------------------------------------------------ watchdog
+// Task Scheduler only retries a task that fails to *start*; if the agent dies later, nothing brings it back
+// (2026-12-11: the Hardware page went blank for hours). So the scheduled process is a tiny supervisor that runs
+// the real agent as a child and restarts it: after 5 s normally, after 5 min when it crashed 5 times in 5 min.
+const WORKER = process.env.HC_AGENT_WORKER === '1';
+if (!WORKER) await supervise();
+
+async function supervise(): Promise<never> {
+  const crashes: number[] = [];
+  let child: ReturnType<typeof spawn> | null = null;
+  process.on('SIGINT', () => { child?.kill(); process.exit(0); });
+  for (;;) {
+    child = spawn(process.execPath, [...process.execArgv, ...process.argv.slice(1)], {
+      env: { ...process.env, HC_AGENT_WORKER: '1' }, stdio: 'inherit', windowsHide: true,
+    });
+    const [code, signal] = await new Promise<[number | null, string | null]>((r) => {
+      child!.once('exit', (c, s) => r([c, s]));
+      child!.once('error', () => r([null, 'spawn failed']));
+    });
+    const now = Date.now();
+    crashes.push(now);
+    while (crashes.length && crashes[0]! < now - 5 * 60_000) crashes.shift();
+    const backoff = crashes.length >= 5 ? 5 * 60_000 : 5000;
+    log('error', 'hc-agent stopped; restarting', { code, signal, inSec: backoff / 1000, recentCrashes: crashes.length });
+    await sleep(backoff);
+  }
+}
+
+// ------------------------------------------------------------------ the agent (worker)
+// Anything that escapes is logged with its reason before exiting, so the watchdog's restart is never a mystery.
+for (const ev of ['uncaughtException', 'unhandledRejection'] as const) {
+  process.on(ev, (e: unknown) => {
+    log('error', `hc-agent crashed (${ev})`, { error: e instanceof Error ? e.stack ?? e.message : String(e) });
+    process.exit(1);
+  });
+}
+// If the supervisor is gone (task stopped), don't linger as an orphan that would double up on the next start.
+setInterval(() => { try { process.kill(process.ppid, 0); } catch { process.exit(0); } }, 10_000).unref();
 
 function readToken(): string {
   const t = readFileSync(TOKEN_FILE, 'utf8').trim();

@@ -38,15 +38,26 @@ export class PowerShellSession {
     p.stdout.setEncoding('utf8');
     p.stdout.on('data', (d: string) => this.onData(d));
     p.stderr.on('data', () => { /* errors are reported through the JSON envelope */ });
-    p.on('exit', () => {
-      this.proc = null;
-      const cur = this.queue.shift();
-      if (cur) { clearTimeout(cur.timer); cur.reject(new Error('powershell exited')); }
-      this.busy = false;
-      this.pump();
-    });
+    // Without these listeners a failed spawn, or a write into a PowerShell that is dying (e.g. just killed after a
+    // timeout), is an uncaught 'error' event and takes the whole agent down (seen 2026-12-11 under memory pressure).
+    // Any of them only costs the current query; the next one starts a fresh session.
+    p.on('exit', () => this.died(p, 'powershell exited'));
+    p.on('error', (e) => this.died(p, `powershell failed: ${e.message}`));
+    p.stdin.on('error', (e) => this.died(p, `powershell stdin: ${e.message}`));
     p.stdin.write(oneLine(PRELUDE));
     return p;
+  }
+
+  /** Called once per process (exit, spawn error or broken stdin, whichever comes first). */
+  private died(p: ChildProcessWithoutNullStreams, why: string): void {
+    if (this.proc !== p) return;
+    this.proc = null;
+    this.buffer = '';
+    if (p.exitCode === null) p.kill();
+    const cur = this.queue.shift();
+    if (cur) { clearTimeout(cur.timer); cur.reject(new Error(why)); }
+    this.busy = false;
+    this.pump();
   }
 
   /** Runs a script whose last output is a JSON string; returns the parsed value. */
@@ -70,10 +81,11 @@ export class PowerShellSession {
     this.proc ??= this.start();
     const cur = this.queue[0]!;
     // The clock starts when the script is actually sent, not while it waits in the queue.
+    const proc = this.proc;
     cur.timer = setTimeout(() => {
       // A stuck command poisons the session; kill it and let the next call start a fresh one.
       cur.reject(new Error(`powershell timed out after ${cur.timeoutMs} ms`));
-      this.proc?.kill();
+      this.died(proc, 'powershell timed out');
     }, cur.timeoutMs);
     this.proc.stdin.write(oneLine(cur.script) + `Write-Output '${MARK}'\n`);
   }
