@@ -60,3 +60,18 @@ container starts (values never stored in container labels or logs).
   workloads so the 4 GB card isn't overbooked; needs the NVIDIA Container Toolkit (`ansible --tags gpu`, run by the owner).
 - **Stacks** call hc-api's own routes in-process (`app.inject` with a per-process token), so templates get exactly the
   Console's checks, audit entries and reconciler kicks. Rollback = apply the previous template (or nothing).
+
+## Update 2026-12-12: which routes an API key can use (as built)
+API keys are for the `hc` CLI and the `aws` CLI. They sign requests with AWS Signature V4 (the body is signed too) and
+are checked against an **exact list of routes**, never URL prefixes:
+- **`stacks` scope**: everything under `/v1/stacks` (validate, preview, create, update, delete templates), plus the
+  read-only lists below.
+- **`read` scope**: only these `GET` lists and details: instances, services (and their events), VPCs, subnets,
+  security groups, buckets and object listings, volumes, queues, topics, alarms, AppConfig applications.
+- **`ssm` / `secretsmanager` scopes**: the AWS-compatible door `POST /aws` (Parameter Store and Secrets Manager
+  actions, as the `aws` CLI sends them); `read` there allows only the read actions.
+- **Never with a key** (Console only): file downloads, container logs, AppConfig contents, users and invites, backups,
+  updates, real AWS stacks, settings. Anything else answers `403` "API keys can use /v1/stacks and read-only lists".
+- A key can't do more than its owner can now (ADR-0011): a disabled owner's keys stop working; a Read-only owner's
+  keys are read-only.
+

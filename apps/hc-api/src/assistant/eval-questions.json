@@ -70,17 +70,6 @@
       ]
     },
     {
-      "q": "What happens when an instance keeps crashing?",
-      "source": [
-        "Project rules",
-        "Tasks and status",
-        "Phase plans"
-      ],
-      "facts": [
-        "5"
-      ]
-    },
-    {
       "q": "Why does the Assistant run on the GPU instead of a cloud API?",
       "source": "ADR-0010",
       "facts": [
