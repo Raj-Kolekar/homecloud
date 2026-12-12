@@ -61,7 +61,7 @@ test('assistant: setup pulls the models and reads the docs; answers cite sources
   writeFileSync(join(dir, 'docs/adr/0008-backups.md'), `# ADR-0008: Backups\n\n## Decision\nBackups are encrypted on the laptop with AES-256-GCM before they go to the S3 bucket hc-backup. The passphrase is never stored. Restores go to a new folder and never overwrite live data.\n`);
   const ollama = await fakeOllama();
   try {
-    const { app, h, ask } = await stack({ url: ollama.url, chatModel: 'qwen2.5:3b', embedModel: 'nomic-embed-text', knowledgeDir: dir });
+    const { app, h, ask } = await stack({ url: ollama.url, chatModel: 'qwen2.5:3b', embedModel: 'nomic-embed-text', knowledgeDir: dir, gate: 0.5 }); // the fake's word-count scores are lower than nomic's
     const status = async () => (await app.inject({ url: '/v1/assistant/status', headers: h })).json();
     assert.equal((await status()).state, 'setup');
     assert.equal((await ask('why WSL2?')).status, 409, 'no docs read yet');

@@ -63,6 +63,7 @@ services:
       SQS_URL: http://hc-sqs:9324
       UPDATER_URL: http://hc-updater:8080      # Phase 8.2 (HC_UPDATER_TOKEN comes from hc.env)
       AI_URL: http://hc-ai:11434               # Phase 9 assistant (hc-ai runs only with the `ai` profile)
+      AI_GATE: "0.61"                          # off-topic cut-off, from `cli.ts assistant-eval` on nomic-embed-text (2026-12-12)
       AWS_REGION: ap-south-1                   # Phase 7 (ADR-0006)
       HC_TZ: Asia/Kolkata                      # the 23:00 burst stop is in this time zone
     user: node
@@ -100,7 +101,7 @@ services:
       resources:
         reservations:
           devices: [{ driver: nvidia, count: 1, capabilities: [gpu] }]
-    mem_limit: 1536m                  # weights live in VRAM; this is the runtime and model loading
+    mem_limit: 1800m                  # weights live in VRAM; measured 1.27 GB with both models loaded (unloads when idle)
     cpus: 1.0
     healthcheck:
       test: ["CMD", "ollama", "list"]

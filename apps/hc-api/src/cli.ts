@@ -119,7 +119,7 @@ Then delete ${r} when you're happy.`);
   const k = new Knowledge(db, ollama, ai.embedModel, ai.knowledgeDir);
   if (!k.size.chunks) throw new Error('The docs are not indexed yet (Console → Assistant → Set up).');
   const gate = ai.gate ?? GATE;
-  const set = JSON.parse((await import('node:fs')).readFileSync(new URL('./assistant/eval-questions.json', import.meta.url), 'utf8')) as { questions: { q: string; source?: string; facts?: string[]; live?: boolean; offTopic?: boolean }[] };
+  const set = JSON.parse((await import('node:fs')).readFileSync(new URL('./assistant/eval-questions.json', import.meta.url), 'utf8')) as { questions: { q: string; source?: string | string[]; facts?: string[]; live?: boolean; offTopic?: boolean }[] };
   const answers = process.argv.includes('--answers');
   const on: number[] = [], off: number[] = [];
   let hits = 0, withSource = 0, factsOk = 0, asked = 0;
@@ -128,8 +128,9 @@ Then delete ${r} when you're happy.`);
     const found = await k.search(x.q, 5);
     const best = found[0]?.score ?? 0;
     (x.offTopic ? off : x.live ? [] : on).push(best);
-    const hit = !x.source || found.some((f) => f.source.startsWith(x.source!));
-    if (x.source) { withSource++; if (hit) hits++; }
+    const want = x.source ? (Array.isArray(x.source) ? x.source : [x.source]) : [];
+    const hit = !want.length || found.some((f) => want.some((w) => f.source.startsWith(w)));
+    if (want.length) { withSource++; if (hit) hits++; }
     const pass = best >= gate;
     const ok = x.offTopic ? !pass : x.live ? true : pass && hit;
     let note = '';

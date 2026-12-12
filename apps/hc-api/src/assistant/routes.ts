@@ -19,7 +19,7 @@ export interface AssistantDeps {
 
 /** Below this similarity the question isn't about HomeCloud's docs: refuse without running the model (AI_GATE overrides;
  *  calibrate on the real embedding model with `node src/cli.ts assistant-eval`). */
-export const GATE = 0.5;
+export const GATE = 0.61; // measured 2026-12-12: weakest on-topic 0.652, strongest off-topic 0.565 (nomic-embed-text)
 /** Chunks weaker than this aren't shown or used even when the question passes. */
 const MIN_SOURCE = 0.4;
 /** Questions about live state may score low against the docs but are answered with tools. */
