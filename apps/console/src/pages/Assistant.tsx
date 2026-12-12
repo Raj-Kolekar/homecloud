@@ -1,77 +1,26 @@
 // Phase 9 (ADR-0010): the HomeCloud Assistant. Asks a local model on the laptop's GPU about HomeCloud; it answers from
 // HomeCloud's own docs (numbered sources under every answer) and can read live status through read-only tools.
 // Answers are shown as plain text (never HTML), so nothing a model writes can run in the page.
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Cpu, Download, FileText, Loader2, RotateCcw, Send, Sparkles, Square, Wrench } from 'lucide-react';
-import { ASSISTANT_LIMITS, ASSISTANT_STARTERS, formatSize, type AssistantEvent, type AssistantSource, type AssistantStatus } from '@homecloud/shared';
+import { useEffect, useRef, useState } from 'react';
+import { Cpu, Download, FileText, Loader2, RotateCcw, Sparkles } from 'lucide-react';
+import { ASSISTANT_STARTERS, formatSize, type AssistantStatus } from '@homecloud/shared';
 import { api } from '../api.ts';
 import { Button, Card, IconTile, PageHeader, Skeleton, StatusPill } from '../components/ui.tsx';
 import { useApp } from '../components/overlays.tsx';
+import { ChatBubble, ChatInput, useAssistantChat } from '../components/assistant-chat.tsx';
 import { usePoll } from '../poll.ts';
-
-interface Turn { role: 'user' | 'assistant'; content: string; sources?: AssistantSource[]; tools?: string[]; ms?: number; refused?: boolean; error?: string; streaming?: boolean }
-const KEY = 'hc-assistant-chat';
-const TOOL_WORDS: Record<string, string> = { platform_status: 'checked platform health', list_resources: 'listed your resources', host_summary: 'read the laptop’s stats' };
 
 export function AssistantPage() {
   const { toast } = useApp();
   const [st, setSt] = useState<AssistantStatus | null>(null);
-  const [turns, setTurns] = useState<Turn[]>(() => { try { return JSON.parse(sessionStorage.getItem(KEY) ?? '[]') as Turn[]; } catch { return []; } });
-  const [q, setQ] = useState('');
-  const [busy, setBusy] = useState(false);
-  const stop = useRef<AbortController | null>(null);
+  const chat = useAssistantChat();
+  const { turns, busy } = chat;
   const end = useRef<HTMLDivElement>(null);
   const settingUp = !!st?.pull || !!st?.index.indexing;
   const reload = usePoll(async (alive) => { const s = await api<AssistantStatus>('/v1/assistant/status').catch(() => null); if (alive() && s) setSt(s); }, settingUp ? 2000 : 30_000, [settingUp]);
-  useEffect(() => { sessionStorage.setItem(KEY, JSON.stringify(turns.filter((t) => !t.streaming).slice(-20))); }, [turns]);
   useEffect(() => { end.current?.scrollIntoView({ block: 'end', behavior: 'smooth' }); }, [turns]);
-
-  async function ask(text: string) {
-    const question = text.trim();
-    if (!question || busy) return;
-    const history = turns.filter((t) => !t.error && !t.refused).map((t) => ({ role: t.role, content: t.content })).slice(-ASSISTANT_LIMITS.historyMessages);
-    setQ('');
-    setBusy(true);
-    setTurns((t) => [...t, { role: 'user', content: question }, { role: 'assistant', content: '', streaming: true, tools: [] }]);
-    const patch = (f: (t: Turn) => Turn) => setTurns((all) => [...all.slice(0, -1), f(all.at(-1)!)]);
-    const ctrl = new AbortController();
-    stop.current = ctrl;
-    try {
-      const r = await fetch('/api/v1/assistant/chat', {
-        method: 'POST', signal: ctrl.signal, headers: { 'content-type': 'application/json', 'x-hc-csrf': '1' },
-        body: JSON.stringify({ messages: [...history, { role: 'user', content: question }] }),
-      });
-      if (!r.ok || !r.body) { const j = await r.json().catch(() => ({})) as { error?: string }; throw new Error(j.error ?? `HTTP ${r.status}`); }
-      const reader = r.body.getReader();
-      const dec = new TextDecoder();
-      let buf = '';
-      for (;;) {
-        const { value, done } = await reader.read();
-        if (done) break;
-        buf += dec.decode(value, { stream: true });
-        let i: number;
-        while ((i = buf.indexOf('\n\n')) >= 0) {
-          const line = buf.slice(0, i);
-          buf = buf.slice(i + 2);
-          if (!line.startsWith('data: ')) continue;
-          const e = JSON.parse(line.slice(6)) as AssistantEvent;
-          if (e.type === 'sources') patch((t) => ({ ...t, sources: e.sources }));
-          else if (e.type === 'token') patch((t) => ({ ...t, content: t.content + e.text }));
-          else if (e.type === 'tool') patch((t) => ({ ...t, tools: [...(t.tools ?? []), TOOL_WORDS[e.name] ?? e.name] }));
-          else if (e.type === 'done') patch((t) => ({ ...t, ms: e.ms, refused: e.refused, streaming: false }));
-          else if (e.type === 'error') patch((t) => ({ ...t, error: e.message, streaming: false }));
-        }
-      }
-      patch((t) => ({ ...t, streaming: false }));
-    } catch (e) {
-      const stopped = (e as Error).name === 'AbortError';
-      patch((t) => ({ ...t, streaming: false, error: stopped ? 'Stopped.' : (e as Error).message }));
-    } finally {
-      stop.current = null;
-      setBusy(false);
-      reload();
-    }
-  }
+  useEffect(() => { if (!busy) reload(); }, [busy, reload]);
+  const ask = (q: string) => void chat.ask(q);
 
   async function setup() {
     try { const r = await api<{ downloading: string[] }>('/v1/assistant/setup', { method: 'POST' }); toast(r.downloading.length ? `Downloading ${r.downloading.join(' and ')}` : 'Reading the docs'); reload(); }
@@ -82,7 +31,7 @@ export function AssistantPage() {
   return (
     <>
       <PageHeader title="Assistant" sub="Ask HomeCloud about itself: why it's built this way, how a feature works, or what's running now. A local model on the laptop's GPU answers from HomeCloud's own docs. AWS: Amazon Q"
-        actions={turns.length > 0 && <Button onClick={() => { stop.current?.abort(); setTurns([]); }}><RotateCcw size={14} />New chat</Button>} />
+        actions={turns.length > 0 && <Button onClick={chat.reset}><RotateCcw size={14} />New chat</Button>} />
       {!st ? <Skeleton className="h-40" /> : st.state === 'off' || st.state === 'down' ? (
         <Card className="grid gap-2">
           <div className="font-semibold">The Assistant isn't running</div>
@@ -125,57 +74,17 @@ export function AssistantPage() {
                   <IconTile size={44}><Sparkles size={20} /></IconTile>
                   <div className="text-[15px] font-semibold">Ask about HomeCloud</div>
                   <div className="flex flex-wrap justify-center gap-2 max-w-[720px]">
-                    {ASSISTANT_STARTERS.map((s) => <Button key={s} small onClick={() => void ask(s)}>{s}</Button>)}
+                    {ASSISTANT_STARTERS.map((s) => <Button key={s} small onClick={() => ask(s)}>{s}</Button>)}
                   </div>
                 </div>
               )}
-              {turns.map((t, i) => <Bubble key={i} t={t} />)}
+              {turns.map((t, i) => <ChatBubble key={i} t={t} />)}
               <div ref={end} />
             </div>
-            <form className="border-t border-line p-3 flex items-end gap-2" onSubmit={(e) => { e.preventDefault(); void ask(q); }}>
-              <div className="flex-1">
-                <textarea value={q} onChange={(e) => setQ(e.target.value.slice(0, ASSISTANT_LIMITS.questionChars))} rows={2} placeholder="Ask why HomeCloud does something, how a feature works, or what's running…"
-                  onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void ask(q); } }}
-                  className="w-full resize-none rounded-lg bg-surface2 border border-line2 px-3 py-2 text-fg outline-none focus:border-accent text-[13.5px]" />
-                <div className="text-[11px] text-faint flex justify-between"><span>Enter to send · Shift+Enter for a new line · answers can be wrong: check the sources</span><span>{q.length}/{ASSISTANT_LIMITS.questionChars}</span></div>
-              </div>
-              {busy ? <Button onClick={() => stop.current?.abort()}><Square size={14} />Stop</Button>
-                : <Button variant="primary" disabled={!q.trim()} type="submit"><Send size={14} />Ask</Button>}
-            </form>
+            <ChatInput busy={busy} onAsk={ask} onStop={chat.stop} placeholder="Ask why HomeCloud does something, how a feature works, or what's running…" />
           </Card>
         </>
       )}
     </>
-  );
-}
-
-/** Text with [n] citations shown as small badges. Plain text only: no HTML from the model is ever rendered. */
-function withCitations(text: string): ReactNode[] {
-  return text.split(/(\[\d+\])/g).map((part, i) => (/^\[\d+\]$/.test(part)
-    ? <sup key={i} className="mx-0.5 px-1 rounded bg-accent-bg text-accent text-[10.5px] font-semibold">{part.slice(1, -1)}</sup>
-    : <span key={i}>{part}</span>));
-}
-
-function Bubble({ t }: { t: Turn }) {
-  if (t.role === 'user') return <div className="justify-self-end max-w-[85%] rounded-2xl rounded-br-md bg-accent text-white px-3.5 py-2 text-[13.5px] whitespace-pre-wrap break-words">{t.content}</div>;
-  return (
-    <div className="max-w-[92%] grid gap-2">
-      {(t.tools?.length ?? 0) > 0 && <div className="flex flex-wrap gap-1.5">{t.tools!.map((x, i) => <span key={i} className="inline-flex items-center gap-1 text-[11.5px] text-muted bg-surface2 border border-line rounded-full px-2 py-0.5"><Wrench size={11} />{x}</span>)}</div>}
-      <div className={`rounded-2xl rounded-bl-md border px-3.5 py-2.5 text-[13.5px] leading-relaxed whitespace-pre-wrap break-words ${t.refused ? 'bg-surface2 border-line text-muted' : 'bg-surface border-line'}`}>
-        {t.content ? withCitations(t.content) : t.streaming ? <span className="inline-flex items-center gap-2 text-muted"><Loader2 size={14} className="animate-spin" />{t.sources ? 'Thinking on the GPU…' : 'Searching the docs…'}</span> : null}
-        {t.error && <div className="text-red text-[12.5px] mt-1">{t.error}</div>}
-      </div>
-      {(t.sources?.length ?? 0) > 0 && !t.streaming && (
-        <div className="grid gap-1">
-          {t.sources!.map((s) => (
-            <div key={s.n} className="text-[11.5px] text-muted flex items-start gap-1.5">
-              <span className="shrink-0 px-1 rounded bg-accent-bg text-accent font-semibold">{s.n}</span>
-              <span className="break-words">{s.source} › {s.heading} <span className="text-faint">· match {Math.round(s.score * 100)}%</span></span>
-            </div>
-          ))}
-        </div>
-      )}
-      {t.ms !== undefined && <div className="text-[11px] text-faint">{(t.ms / 1000).toFixed(1)} s{t.refused ? ' · not a HomeCloud question' : ''}</div>}
-    </div>
   );
 }

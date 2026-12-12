@@ -41,7 +41,7 @@ export function OverlayProvider({ children }: { children: ReactNode }) {
     <Ctx.Provider value={value}>
       {children}
       {spec && <ConfirmDialog spec={spec} onClose={() => setSpec(null)} toast={toast} />}
-      <div className="fixed right-4 bottom-4 max-[779px]:bottom-[84px] z-50 flex flex-col gap-2" aria-live="polite">
+      <div className="fixed right-4 bottom-[76px] max-[779px]:bottom-[144px] z-50 flex flex-col gap-2" aria-live="polite">
         {toasts.map((t) => {
           const Icon = t.kind === 'ok' ? CheckCircle2 : t.kind === 'warn' ? AlertTriangle : AlertCircle;
           const color = t.kind === 'ok' ? 'text-green' : t.kind === 'warn' ? 'text-amber' : 'text-red';

@@ -5,6 +5,7 @@ import { NAV, ALL_ITEMS } from '../nav.ts';
 import { useLive, useRam } from '../data.tsx';
 import { gb, meterTone } from '../format.ts';
 import { Bar, Learn, Segmented } from '../components/ui.tsx';
+import { HelpChat } from '../components/HelpChat.tsx';
 import { usePoll } from '../poll.ts';
 import { api } from '../api.ts';
 import type { AlarmView } from '@homecloud/shared';
@@ -73,6 +74,7 @@ export function Shell(p: ShellProps) {
         </main>
       </div>
       {mobile && <MobileTabs view={p.view} go={go} />}
+      {p.view !== 'assistant' && <HelpChat view={p.view} go={go} mobile={mobile} />}
       {palette && <CommandPalette close={() => setPalette(false)} go={go} setTheme={p.setTheme} theme={p.theme} />}
     </div>
   );
