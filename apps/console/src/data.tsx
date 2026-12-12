@@ -1,5 +1,5 @@
 // Live data: the host snapshot over Server-Sent Events, plus slower polls for health and the host view.
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { usePoll } from './poll.ts';
 import type { HostSnapshot, HostView, PlatformHealthItem } from '@homecloud/shared';
 import { api } from './api.ts';
@@ -53,7 +53,13 @@ export function LiveProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let es: EventSource | null = null;
     let retry: ReturnType<typeof setTimeout> | undefined;
+    // Like usePoll: a hidden tab closes the stream (no snapshot every 2 s nobody sees) and reopens it when shown.
+    const onVisible = () => {
+      if (document.hidden) { es?.close(); es = null; clearTimeout(retry); }
+      else if (!es) { clearTimeout(retry); connect(); }
+    };
     const connect = () => {
+      if (document.hidden) return;
       es = new EventSource('/api/v1/host/stream');
       es.addEventListener('snapshot', (ev) => {
         const s = JSON.parse((ev as MessageEvent<string>).data) as HostSnapshot;
@@ -63,12 +69,14 @@ export function LiveProvider({ children }: { children: ReactNode }) {
       });
       es.onerror = () => {
         es?.close();
+        es = null;
         failed();
         retry = setTimeout(connect, 3000);
       };
     };
     connect();
-    return () => { es?.close(); clearTimeout(retry); };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => { document.removeEventListener('visibilitychange', onVisible); es?.close(); clearTimeout(retry); };
   }, []);
 
   const setHealthOverride = useCallback((name: string, state: PlatformHealthItem['state'] | null) => {
@@ -77,7 +85,8 @@ export function LiveProvider({ children }: { children: ReactNode }) {
     setHealth((h) => h?.map((i) => (i.name === name ? { ...i, state: state ?? i.state } : i)) ?? h);
   }, []);
 
-  return <Ctx.Provider value={{ snapshot, view, health, apiDown, lastOkAt, net, refresh, setHealthOverride }}>{children}</Ctx.Provider>;
+  const value = useMemo(() => ({ snapshot, view, health, apiDown, lastOkAt, net, refresh, setHealthOverride }), [snapshot, view, health, apiDown, lastOkAt, net, refresh, setHealthOverride]);
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 
 /** RAM numbers the meter and tiles agree on: the WSL2 VM is where HomeCloud and its workloads live. */

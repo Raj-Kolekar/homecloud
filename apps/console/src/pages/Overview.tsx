@@ -1,6 +1,6 @@
 // Overview (design screen A). Phase 1: health strip, host charts and activity are real; resource cards
 // show their empty state until the phase that brings them.
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Bell, Cloud, Cpu, Database, DollarSign, Layers, Plus, Server, Share2, type LucideIcon } from 'lucide-react';
 import { formatMem, type AlarmView, type AuditEntry, type BucketView, type HistoryPoint, type InstanceView, type ServiceView, type SubnetView, type VpcView } from '@homecloud/shared';
 import { api } from '../api.ts';
@@ -20,6 +20,8 @@ export function Overview({ go, region }: { go: (k: string) => void; region: Regi
   const { view, snapshot } = useLive();
   const [range, setRange] = useState<Range>('1h');
   const [points, setPoints] = useState<HistoryPoint[] | null>(null);
+  const cpuData = useMemo(() => points?.map((p) => p.cpu) ?? [], [points]);
+  const ramData = useMemo(() => points?.map((p) => p.ramUsed) ?? [], [points]);
   const [hover, setHover] = useState<number | null>(null);
   const [activity, setActivity] = useState<AuditEntry[] | null>(null);
   const [net, setNet] = useState<{ vpcs: VpcView[]; subnets: SubnetView[] } | null>(null);
@@ -32,7 +34,7 @@ export function Overview({ go, region }: { go: (k: string) => void; region: Regi
   usePoll(async (alive) => {
     const r = await api<{ points: HistoryPoint[] }>(`/v1/host/history?range=${range}`);
     if (alive()) setPoints(r.points);
-  }, 10_000, [range]);
+  }, range === '24h' ? 60_000 : 10_000, [range]); // 24 h points are 4-minute averages: no need to ask every 10 s
   usePoll(async (alive) => {
     const [a, vpcs, subnets, instances, services] = await Promise.all([
       api<AuditEntry[]>('/v1/audit?limit=6').catch(() => null),
@@ -148,13 +150,13 @@ export function Overview({ go, region }: { go: (k: string) => void; region: Regi
           <PanelGrid id="overview:host" min={300} fit>
             <Panel id="overview:cpu" height={96} title="CPU" actions={<span><span className="font-mono text-[18px] font-semibold">{snapshot ? `${Math.round(snapshot.cpu.total)}%` : '—'}</span> <span className="text-faint text-[12px]">{snapshot ? `${snapshot.cpu.cores} threads` : ''}</span></span>}>
               {({ maximized, height }) => (<>
-                {points ? <AreaChart data={points.map((p) => p.cpu)} max={100} color="var(--accent)" height={height} hover={hover} onHover={setHover} label={(i) => label(i, 'cpu')} /> : <Skeleton className="h-24" />}
+                {points ? <AreaChart data={cpuData} max={100} color="var(--accent)" height={height} hover={hover} onHover={setHover} label={(i) => label(i, 'cpu')} /> : <Skeleton className="h-24" />}
                 <Axis range={range} />
               </>)}
             </Panel>
             <Panel id="overview:ram" height={96} title="Windows RAM" actions={<span><span className="font-mono text-[18px] font-semibold">{snapshot ? gb(snapshot.memory.usedBytes) : '—'}</span> <span className="text-faint text-[12px]">{snapshot ? `of ${gb(snapshot.memory.totalBytes)} GB` : ''}</span></span>}>
               {({ maximized, height }) => (<>
-                {points ? <AreaChart data={points.map((p) => p.ramUsed)} max={snapshot?.memory.totalBytes ?? 1} color="var(--purple)" height={height} hover={hover} onHover={setHover} label={(i) => label(i, 'ram')} /> : <Skeleton className="h-24" />}
+                {points ? <AreaChart data={ramData} max={snapshot?.memory.totalBytes ?? 1} color="var(--purple)" height={height} hover={hover} onHover={setHover} label={(i) => label(i, 'ram')} /> : <Skeleton className="h-24" />}
                 <Axis range={range} />
               </>)}
             </Panel>

@@ -15,6 +15,8 @@ export class NetReconciler {
   private audit: AuditFn;
   private log: Log;
   private timer: NodeJS.Timeout | null = null;
+  /** Subnets whose network could not be made: attempts so far and when to try again. */
+  private failures = new Map<string, { n: number; next: number }>();
   private running = false;
   private again = false;
   lastRunAt = 0;
@@ -68,6 +70,10 @@ export class NetReconciler {
         continue;
       }
       if (!net) {
+        // A failed create (e.g. Docker says the range overlaps) is usually permanent: retry with growing gaps
+        // (30 s, 1, 2, 4… up to 15 min) instead of every pass forever.
+        const backoff = this.failures.get(s.id);
+        if (s.state === 'failed' && backoff && Date.now() < backoff.next) continue;
         if (s.state === 'available') {
           this.store.setSubnetState(s.id, 'drifted', 'Its Docker network was removed outside HomeCloud. Repairing…');
           this.audit('reconciler', 'DetectDrift', s.id, 'OK', 'docker network missing');
@@ -120,14 +126,17 @@ export class NetReconciler {
         bridge: bridgeOf(s.id),
         labels: { 'hc.kind': 'subnet', 'hc.id': s.id, 'hc.vpc': s.vpc_id, 'hc.type': s.type, 'hc.name': s.name },
       });
+      this.failures.delete(s.id);
       this.store.setSubnetState(s.id, 'available', null, id);
       if (repair) this.audit('reconciler', 'RepairDrift', s.id, 'OK', 'docker network recreated');
     } catch (e) {
       const msg = String(e).includes('overlap')
         ? `Docker refused ${s.cidr}: another network already uses these addresses.`
         : `Docker refused the network: ${String(e).slice(0, 180)}`;
+      const n = (this.failures.get(s.id)?.n ?? 0) + 1;
+      this.failures.set(s.id, { n, next: Date.now() + Math.min(15 * 60_000, 30_000 * 2 ** (n - 1)) });
       this.store.setSubnetState(s.id, 'failed', msg);
-      this.audit('reconciler', repair ? 'RepairDrift' : 'CreateSubnetNetwork', s.id, 'FAILED', msg);
+      if (n === 1) this.audit('reconciler', repair ? 'RepairDrift' : 'CreateSubnetNetwork', s.id, 'FAILED', msg);
     }
   }
 

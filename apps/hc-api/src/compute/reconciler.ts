@@ -54,13 +54,19 @@ export class ComputeReconciler {
   lastError: string | null = null;
   private lastLoggedAt = 0;
   lbState: 'off' | 'ok' | 'missing' = 'off';
+  /** Image tags on the host, re-read every minute, after a pull, or after anything failed. */
+  private images: { at: number; v: Set<string> } | null = null;
+  /** Nothing to do last pass (all settled, nothing pulling or draining): the timer then only runs every 12 s. */
+  private steady = false;
 
   constructor(d: ComputeDeps) {
     this.d = d;
   }
 
+  // Every 3 s while something is happening; every 12 s when all is settled (~100 → ~25 Docker calls a minute).
+  // Changes made through the API call kick() at once, and a crashed container is still noticed within 12 s.
   start(intervalMs = 3000): void {
-    this.timer = setInterval(() => this.kick(), intervalMs);
+    this.timer = setInterval(() => { if (!this.steady || Date.now() - this.lastRunAt >= 12_000) this.kick(); }, intervalMs);
     this.kick();
   }
 
@@ -88,7 +94,12 @@ export class ComputeReconciler {
 
   async reconcile(): Promise<void> {
     const { docker, store } = this.d;
-    const [workloads, images, health] = await Promise.all([docker.workloads(), docker.imageTags(), lbHealth(this.d.lbApiUrl)]);
+    const hasServices = store.serviceRows().length > 0;
+    const [workloads, images, health] = await Promise.all([
+      docker.workloads(),
+      this.images && Date.now() - this.images.at < 60_000 ? this.images.v : docker.imageTags().then((v) => { this.images = { at: Date.now(), v }; return v; }),
+      hasServices ? lbHealth(this.d.lbApiUrl) : new Map<string, 'UP' | 'DOWN'>(),
+    ]);
     const now = Date.now();
 
     // ---------------- instances
@@ -98,7 +109,7 @@ export class ComputeReconciler {
     for (const w of workloads) if (w.labels['hc.kind'] === 'instance') byInstance.set(w.labels['hc.id']!, w);
     for (const r of rows) {
       try { await this.instance(r, byInstance.get(r.id), images, now); }
-      catch (e) { this.instanceTrouble(r, `Couldn't start: ${short(e)}`, now); }
+      catch (e) { this.images = null; this.instanceTrouble(r, `Couldn't start: ${short(e)}`, now); }
     }
     for (const [id, w] of byInstance) if (!known.has(id)) await docker.removeContainer(w.id); // orphans
     store.purgeTerminated();
@@ -109,13 +120,17 @@ export class ComputeReconciler {
     for (const s of services) {
       const tasks = workloads.filter((w) => w.labels['hc.kind'] === 'task' && w.labels['hc.service'] === s.id);
       try { await this.service(s, tasks, images, health, now); }
-      catch (e) { store.setServiceState(s.id, { state_detail: `Trouble: ${short(e)}` }); this.d.log.warn({ err: e, service: s.id }, 'service reconcile'); }
+      catch (e) { this.images = null; store.setServiceState(s.id, { state_detail: `Trouble: ${short(e)}` }); this.d.log.warn({ err: e, service: s.id }, 'service reconcile'); }
     }
     for (const w of workloads) if (w.labels['hc.kind'] === 'task' && !ids.has(w.labels['hc.service']!)) await docker.removeContainer(w.id);
     for (const id of store.tasks.keys()) if (!ids.has(id)) store.tasks.delete(id);
 
-    // ---------------- load balancer
-    await this.syncLb(await docker.workloads().catch(() => workloads));
+    // ---------------- load balancer (fresh IPs only matter when there are services behind it)
+    await this.syncLb(services.length ? await docker.workloads().catch(() => workloads) : workloads);
+
+    const settled = (r: InstanceRow) => r.state === 'terminated' || r.state === 'failed' || (r.desired === 'running' ? r.state === 'running' : r.state === 'stopped');
+    this.steady = store.instanceRows().every(settled) && store.serviceRows().every((s) => !s.deleting && (s.state === 'steady' || s.state === 'failed'))
+      && this.pulling.size === 0 && this.draining.size === 0 && this.downSince.size === 0;
   }
 
   // ================================================================ instances
@@ -230,7 +245,7 @@ export class ComputeReconciler {
       this.pulling.set(ref, this.d.docker.pullImage(ref)
         .then(() => { this.d.log.info({ image: ref }, 'image pulled'); })
         .catch((e) => { this.pullErrors.set(ref, { at: Date.now(), msg: short(e) }); })
-        .finally(() => { this.pulling.delete(ref); this.kick(); }));
+        .finally(() => { this.pulling.delete(ref); this.images = null; this.kick(); }));
     }
     report(`Downloading image ${ref}…`, false);
     return false;

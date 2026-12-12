@@ -49,9 +49,18 @@ export class HostStore {
     return age !== null && age <= 10;
   }
 
-  historySince(ms: number, now = Date.now()): HistoryPoint[] {
+  /** Points since `ms` ago, averaged into at most `max` points (24 h = 8,640 raw points, ~430 KB, is too much to poll). */
+  historySince(ms: number, now = Date.now(), max = 360): HistoryPoint[] {
     const from = now - ms;
-    return this.history.filter((p) => p.t >= from);
+    const raw = this.history.filter((p) => p.t >= from);
+    if (raw.length <= max) return raw;
+    const step = Math.ceil(raw.length / max);
+    const out: HistoryPoint[] = [];
+    for (let i = 0; i < raw.length; i += step) {
+      const g = raw.slice(i, i + step);
+      out.push({ t: g[0]!.t, cpu: Math.round((g.reduce((a, p) => a + p.cpu, 0) / g.length) * 10) / 10, ramUsed: Math.round(g.reduce((a, p) => a + p.ramUsed, 0) / g.length) });
+    }
+    return out;
   }
 
   subscribe(fn: (s: HostSnapshot) => void): () => void {

@@ -47,7 +47,7 @@ export class Collector {
     await Promise.allSettled([this.refreshOnce(), this.refreshSlow(), this.refreshGpu(), this.refreshDisk()]);
     this.timers.push(
       setInterval(() => void this.refreshSlow().catch((e) => log(`slow: ${e}`)), 10_000),
-      setInterval(() => void this.refreshGpu().catch((e) => log(`gpu: ${e}`)), 5_000),
+      setInterval(() => void this.refreshGpu().catch((e) => log(`gpu: ${e}`)), 15_000), // nvidia-smi wakes the GPU; 15 s is plenty
       setInterval(() => void this.refreshDisk().catch((e) => log(`disk: ${e}`)), 60_000),
     );
   }

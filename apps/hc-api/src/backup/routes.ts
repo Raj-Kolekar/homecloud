@@ -140,13 +140,15 @@ export function registerBackupRoutes(app: FastifyInstance, d: BackupDeps) {
   app.post('/v1/backups/run', async (req) => { await start('manual', req); return { started: true }; });
 
   app.get('/v1/backups/runs', async (): Promise<BackupRunView[]> => {
-    if (runsCache && Date.now() - runsCache.at < 60_000 && !running) return runsCache.list;
+    // Served from the cache also while a run is busy (the page polls every 3 s then; each miss is up to 61 S3 calls).
+    // The cache is dropped when a run ends, so the new run shows up right after.
+    if (runsCache && Date.now() - runsCache.at < 60_000) return runsCache.list;
     const t = await target();
     const ids = (await listRunIds(t)).reverse().slice(0, 60);
     const list: BackupRunView[] = [];
-    for (const id of ids) {
-      const r = await readRunJson(t, id).catch(() => null);
-      if (r) list.push({ id: r.runId, startedAt: r.startedAt, finishedAt: r.finishedAt, ok: true, error: null, bytes: r.bytes, items: r.items, trigger: r.trigger });
+    for (let i = 0; i < ids.length; i += 8) {
+      const batch = await Promise.all(ids.slice(i, i + 8).map((id) => readRunJson(t, id).catch(() => null)));
+      for (const r of batch) if (r) list.push({ id: r.runId, startedAt: r.startedAt, finishedAt: r.finishedAt, ok: true, error: null, bytes: r.bytes, items: r.items, trigger: r.trigger });
     }
     runsCache = { at: Date.now(), list };
     return list;

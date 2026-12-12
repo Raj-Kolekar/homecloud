@@ -232,9 +232,24 @@ export function registerAwsRoutes(app: FastifyInstance, d: AwsDeps): { start: ()
 
   // ------------------------------------------------------------ burst
   const burstId = async (): Promise<string | null> => (await stacksLive()).find((s) => s.name === 'hc-burst' && s.status !== 'DELETE_COMPLETE')?.outputs.InstanceId ?? null;
-  const keySet = async (api: AwsApi) => { try { return (await api.parameterSet(TS_PARAM)).set; } catch { return false; } };
+  // Whether the Tailscale key is stored only changes when it is set here: ask SSM once, not on every poll.
+  let keyKnown: boolean | null = null;
+  const keySet = async (api: AwsApi) => {
+    if (keyKnown !== null) return keyKnown;
+    try { keyKnown = (await api.parameterSet(TS_PARAM)).set; return keyKnown; } catch { return false; }
+  };
+  // The burst view costs an SSM and an EC2 call over the internet; two pages poll it. Cached 30 s (3 s while the
+  // instance is starting or stopping); any change made through /v1/aws drops it.
+  let burstCache: { at: number; ttl: number; v: BurstView } | null = null;
+  app.addHook('onResponse', async (req) => { if (req.method !== 'GET' && req.url.startsWith('/v1/aws')) burstCache = null; });
 
   app.get('/v1/aws/burst', async (): Promise<BurstView> => {
+    if (burstCache && Date.now() - burstCache.at < burstCache.ttl) return burstCache.v;
+    const v = await burstView();
+    burstCache = { at: Date.now(), ttl: v.state === 'pending' || v.state === 'stopping' ? 3000 : 30_000, v };
+    return v;
+  });
+  async function burstView(): Promise<BurstView> {
     const diskUsdPerMonth = +(16 * GP3_USD_PER_GB_MONTH).toFixed(2);
     const s = await status();
     const empty: BurstView = { exists: false, instanceId: null, state: null, type: null, market: null, publicIp: null, privateIp: null, tailnetName: null, launchedAt: null, usdPerHour: null, diskUsdPerMonth, autoStopAt: d.stopAt, tailscaleKeySet: false };
@@ -251,7 +266,7 @@ export function registerAwsRoutes(app: FastifyInstance, d: AwsDeps): { start: ()
       publicIp: i?.publicIp ?? null, privateIp: i?.privateIp ?? null, tailnetName: stack.outputs.TailnetName ?? null, launchedAt: i?.launchedAt ?? null,
       usdPerHour: burstUsdPerHour(i?.type ?? stack.parameters.InstanceType ?? '', market), diskUsdPerMonth, autoStopAt: d.stopAt, tailscaleKeySet,
     };
-  });
+  }
 
   for (const action of ['start', 'stop'] as const) {
     app.post(`/v1/aws/burst/${action}`, async (req) => {
@@ -269,6 +284,7 @@ export function registerAwsRoutes(app: FastifyInstance, d: AwsDeps): { start: ()
     const { key } = z.object({ key: z.string().max(200) }).parse(req.body);
     if (!/^tskey-auth-[A-Za-z0-9-]{10,}$/.test(key)) throw new HttpError(400, 'Key: a Tailscale auth key starts with tskey-auth- (Tailscale admin → Settings → Keys → Generate auth key).');
     try { await (await need()).putSecureParameter(TS_PARAM, key); } catch (e) { return friendly(e); }
+    keyKnown = true;
     audit(req, 'SetTailscaleKey', TS_PARAM, 'OK', 'stored as an SSM SecureString (value not logged)');
     return { ok: true };
   });

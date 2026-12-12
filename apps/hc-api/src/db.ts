@@ -235,6 +235,11 @@ const MIGRATIONS: string[] = [
      stack_id TEXT NOT NULL REFERENCES stacks(id) ON DELETE CASCADE, ts INTEGER NOT NULL, logical_id TEXT NOT NULL,
      type TEXT NOT NULL, status TEXT NOT NULL, reason TEXT NOT NULL DEFAULT ''
    );`,
+  // 8 · Indexes for the lists the Console polls (performance review 2026-12-12): an instance's/service's Events tab
+  // (every 5 s), a stack's events (every 1.5–10 s) and a topic's deliveries scanned whole tables before.
+  `CREATE INDEX IF NOT EXISTS audit_resource ON audit_log (resource, id DESC);
+   CREATE INDEX IF NOT EXISTS stack_events_stack ON stack_events (stack_id, ts DESC);
+   CREATE INDEX IF NOT EXISTS deliveries_topic ON deliveries (topic_id, ts DESC);`,
 ];
 /** How many migrations this version has (CI labels images with it; the updater compares it with the live DB). */
 export const MIGRATION_COUNT = MIGRATIONS.length;

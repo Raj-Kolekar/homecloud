@@ -1,5 +1,5 @@
 // AreaChart + Sparkline (design: 14 % area fill, 1.5 px non-scaling line, shared crosshair + tooltip).
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 
 export function AreaChart({ data, max, color, height = 96, hover, onHover, label }: {
   data: number[]; max: number; color: string; height?: number; hover: number | null; onHover: (f: number | null) => void; label: (i: number) => string;
@@ -9,9 +9,12 @@ export function AreaChart({ data, max, color, height = 96, hover, onHover, label
   const W = 300;
   const H = 80;
   const n = data.length;
-  const pts = data.map((v, i) => [n > 1 ? (i / (n - 1)) * W : 0, H - Math.min(1, v / (max || 1)) * (H - 2) - 1] as const);
-  const line = pts.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
-  const area = n ? `${line} L${W},${H} L0,${H} Z` : '';
+  // Built once per data change, not on every hover move or live-stream render.
+  const { pts, line, area } = useMemo(() => {
+    const pts = data.map((v, i) => [n > 1 ? (i / (n - 1)) * W : 0, H - Math.min(1, v / (max || 1)) * (H - 2) - 1] as const);
+    const l = pts.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
+    return { pts, line: l, area: n ? `${l} L${W},${H} L0,${H} Z` : '' };
+  }, [data, max, n]);
   const idx = hover !== null && n ? Math.round(hover * (n - 1)) : null;
 
   return (
