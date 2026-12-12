@@ -2,7 +2,7 @@
 import { Readable } from 'node:stream';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
-import { checkBucketName, formatMem, HIDDEN_PREFIX, SHARE_EXPIRY, VERSION_KEEP, type BucketView, type DeletedObjectView, type ObjectListView, type ObjectVersionView, type StorageStatus } from '@homecloud/shared';
+import { checkBucketName, formatMem, formatSize, HIDDEN_PREFIX, SHARE_EXPIRY, VERSION_KEEP, type BucketView, type DeletedObjectView, type ObjectListView, type ObjectVersionView, type StorageStatus } from '@homecloud/shared';
 import type { Docker } from '../docker.ts';
 import { HttpError } from '../net/store.ts';
 import type { ComputeStore } from '../compute/store.ts';
@@ -224,8 +224,12 @@ export function registerStorageRoutes(app: FastifyInstance, d: StorageDeps): { s
     for (const v of old) await g.del(name, `${vPrefix(key)}${v.id}`).catch(() => {});
     return true;
   }
-  const thumbKey = (key: string) => `${THUMBS}${key}.webp`;
-  const dropThumb = (name: string, key: string) => need().del(name, thumbKey(key)).catch(() => {});
+  const PREVIEWS = `${HIDDEN_PREFIX}previews/`;
+  const thumbKey = (key: string, kind: 'thumb' | 'preview' = 'thumb') => (kind === 'preview' ? `${PREVIEWS}${key}.jpg` : `${THUMBS}${key}.webp`);
+  const dropThumb = async (name: string, key: string) => {
+    await need().del(name, thumbKey(key)).catch(() => {});
+    await need().del(name, thumbKey(key, 'preview')).catch(() => {});
+  };
 
   app.get('/v1/buckets/:name/versions', async (req): Promise<ObjectVersionView[]> => {
     const { name } = z.object({ name: BucketName }).parse(req.params);
@@ -305,26 +309,29 @@ export function registerStorageRoutes(app: FastifyInstance, d: StorageDeps): { s
     return { removed: n };
   });
 
-  // ------------------------------------------------------------ thumbnails (made by the browser, stored here)
+  // ------------------------------------------------------------ thumbnails + previews (made by the browser, stored here)
   // The Console shrinks each photo itself (canvas → WebP, ~20 KB) and uploads it, so the laptop never resizes images.
-  app.put('/v1/buckets/:name/thumb', { bodyLimit: 300 * 1024 }, async (req) => {
+  // HEIC photos (Samsung, iPhone) also get a full-screen JPEG "preview", because most browsers can't show HEIC.
+  const Kind = z.enum(['thumb', 'preview']).default('thumb');
+  const LIMIT = { thumb: 300 * 1024, preview: 4 * 1024 * 1024 };
+  app.put('/v1/buckets/:name/thumb', { bodyLimit: LIMIT.preview }, async (req) => {
     const { name } = z.object({ name: BucketName }).parse(req.params);
-    const { key } = z.object({ key: z.string().min(1).max(1024) }).parse(req.query);
+    const { key, kind } = z.object({ key: z.string().min(1).max(1024), kind: Kind }).parse(req.query);
     if (key.startsWith(HIDDEN_PREFIX)) throw new HttpError(400, 'Not a file name.');
     const type = String(req.headers['x-file-type'] ?? '');
-    if (type !== 'image/webp' && type !== 'image/jpeg') throw new HttpError(400, 'Thumbnails are WebP or JPEG images.');
+    if (type !== 'image/webp' && type !== 'image/jpeg') throw new HttpError(400, 'Thumbnails and previews are WebP or JPEG images.');
     const size = Number(req.headers['content-length'] ?? NaN);
-    if (!Number.isFinite(size) || size > 300 * 1024) throw new HttpError(413, 'Thumbnails are at most 300 KB.');
+    if (!Number.isFinite(size) || size > LIMIT[kind]) throw new HttpError(413, `A ${kind} is at most ${formatSize(LIMIT[kind])}.`);
     await bucket(name);
-    try { await need().put(name, thumbKey(key), req.body as Readable, size, type); } catch (e) { throw friendly(e); }
+    try { await need().put(name, thumbKey(key, kind), req.body as Readable, size, type); } catch (e) { throw friendly(e); }
     return { ok: true };
   });
 
   app.get('/v1/buckets/:name/thumb', async (req, reply) => {
     const { name } = z.object({ name: BucketName }).parse(req.params);
-    const { key } = z.object({ key: z.string().min(1).max(1024), v: z.string().max(40).optional() }).parse(req.query);
+    const { key, kind } = z.object({ key: z.string().min(1).max(1024), kind: Kind, v: z.string().max(40).optional() }).parse(req.query);
     // The Console adds ?v=<last modified>, so a new photo gets a new address: safe to cache for a week.
-    return streamOut(name, thumbKey(key), reply, true, 'private, max-age=604800');
+    return streamOut(name, thumbKey(key, kind), reply, true, 'private, max-age=604800');
   });
 
   // ------------------------------------------------------------ access keys (for the aws CLI)

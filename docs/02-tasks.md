@@ -264,6 +264,7 @@ Menu: [v2/02-phase-plans.md › Phase 8](v2/02-phase-plans.md). Picked first (20
 - [x] `.hc/` is reserved: hidden from listings, refused as an upload name. Uploads straight from the aws CLI aren't versioned (Garage has no S3 versioning)
 - [x] Multi-file upload; full-size and thumbnail addresses carry the modified time, so caches never show an old photo
 - [x] Tests: versions, restore, recently deleted, thumbnail types/caching, hidden prefix, purge confirmation
+- [x] HEIC (Samsung/iPhone default format): decoded in the browser by libheif (LGPL-3.0, `libheif-js`, WebAssembly) in a Web Worker, loaded only when a HEIC photo is shown; stores a thumbnail + a 2048 px JPEG preview (`.hc/previews/`); download keeps the original. CSP allows `'wasm-unsafe-eval'` (WebAssembly only, no JS eval)
 - [ ] 👤 On the live Console: turn on versioning for `photos`, upload a few photos, replace one, restore it
 
 ### v1 plan (superseded by ADR-0004, kept for reference)

@@ -56,7 +56,9 @@ export function formatSize(b: number): string {
   return `${v >= 10 || i === 0 ? Math.round(v) : v.toFixed(1).replace(/\.0$/, "")} ${units[i]}`;
 }
 /** Photos the gallery shows (and the browser can turn into thumbnails). */
-export const isImageName = (name: string) => /\.(jpe?g|png|gif|webp|avif|bmp)$/i.test(name);
+export const isImageName = (name: string) => /\.(jpe?g|png|gif|webp|avif|bmp|heic|heif)$/i.test(name);
+/** Phone photos (Samsung, iPhone) most browsers can't show: the Console decodes them and stores a JPEG preview. */
+export const isHeicName = (name: string) => /\.hei[cf]$/i.test(name);
 export interface ObjectView { key: string; name: string; size: number; lastModified: number }
 export interface ObjectListView { prefix: string; folders: string[]; objects: ObjectView[]; next: string | null }
 export interface ShareLinkView { id: string; bucket: string; key: string; expiresAt: number; createdAt: number; downloads: number; path?: string }

@@ -1,37 +1,92 @@
 // Photos in a bucket, like Google Photos: a grid of thumbnails grouped by day, and a full-screen viewer (swipe,
 // arrow keys, download/share/versions/delete). Thumbnails are made HERE, in the browser (canvas → ~20 KB WebP), and
 // stored next to the photo (.hc/thumbs/), so the laptop serves small files and never resizes an image itself.
+// HEIC photos (Samsung/iPhone) also get a full-screen JPEG preview (.hc/previews/): most browsers can't show HEIC, so
+// a background worker decodes them once (heic.worker.ts) and everyone after that just sees JPEGs.
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronLeft, ChevronRight, Download, History, ImageOff, Link2, Loader2, Trash2, X } from 'lucide-react';
-import { formatSize, type ObjectView } from '@homecloud/shared';
+import { formatSize, isHeicName, type ObjectView } from '@homecloud/shared';
+import type { HeicJob, HeicReply } from './heic.worker.ts';
 
 const enc = encodeURIComponent;
 // `v` (the file's modified time) changes the address when the file changes: inline answers are cached for an hour.
 export const objectUrl = (bucket: string, key: string, inline = false, v?: number) => `/api/v1/buckets/${enc(bucket)}/object?key=${enc(key)}${inline ? '&inline=1' : ''}${v ? `&v=${v}` : ''}`;
-const thumbUrl = (bucket: string, o: ObjectView, bust = '') => `/api/v1/buckets/${enc(bucket)}/thumb?key=${enc(o.key)}&v=${o.lastModified}${bust}`;
+type Kind = 'thumb' | 'preview';
+const madeUrl = (bucket: string, o: ObjectView, kind: Kind, bust = '') => `/api/v1/buckets/${enc(bucket)}/thumb?key=${enc(o.key)}${kind === 'preview' ? '&kind=preview' : ''}&v=${o.lastModified}${bust}`;
+/** What the viewer shows: the photo itself, or for HEIC its JPEG preview. */
+const displayUrl = (bucket: string, o: ObjectView, bust = '') => (isHeicName(o.name) ? madeUrl(bucket, o, 'preview', bust) : objectUrl(bucket, o.key, true, o.lastModified));
 
-/** A small WebP (JPEG where the browser can't make WebP) of at most `max` px on the long side, or null. */
-export async function makeThumb(blob: Blob, max = 480): Promise<Blob | null> {
+const SIZES = { thumb: { max: 480, type: 'image/webp', quality: 0.8 }, preview: { max: 2048, type: 'image/jpeg', quality: 0.85 } };
+
+/** Resizes with the browser's own decoder (all common formats; HEIC only in Safari). Null if it can't read it. */
+async function resizeNative(blob: Blob, sizes: HeicJob['sizes']): Promise<Blob[] | null> {
   try {
     const bmp = await createImageBitmap(blob); // honours the photo's EXIF rotation
-    const k = Math.min(1, max / Math.max(bmp.width, bmp.height));
-    const c = document.createElement('canvas');
-    c.width = Math.max(1, Math.round(bmp.width * k));
-    c.height = Math.max(1, Math.round(bmp.height * k));
-    c.getContext('2d')!.drawImage(bmp, 0, 0, c.width, c.height);
+    const out: Blob[] = [];
+    for (const s of sizes) {
+      const k = Math.min(1, s.max / Math.max(bmp.width, bmp.height));
+      const c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(bmp.width * k));
+      c.height = Math.max(1, Math.round(bmp.height * k));
+      c.getContext('2d')!.drawImage(bmp, 0, 0, c.width, c.height);
+      let b = await new Promise<Blob | null>((r) => c.toBlob(r, s.type, s.quality));
+      if (b?.type !== s.type) b = await new Promise<Blob | null>((r) => c.toBlob(r, 'image/jpeg', s.quality)); // no WebP encoder
+      if (!b) return null;
+      out.push(b);
+    }
     bmp.close();
-    const webp = await new Promise<Blob | null>((r) => c.toBlob(r, 'image/webp', 0.8));
-    if (webp?.type === 'image/webp') return webp;
-    return await new Promise<Blob | null>((r) => c.toBlob(r, 'image/jpeg', 0.82));
+    return out;
   } catch { return null; }
 }
 
-export async function uploadThumb(bucket: string, key: string, thumb: Blob): Promise<boolean> {
-  const r = await fetch(`/api/v1/buckets/${enc(bucket)}/thumb?key=${enc(key)}`, {
-    method: 'PUT', body: thumb, headers: { 'x-hc-csrf': '1', 'content-type': 'application/octet-stream', 'x-file-type': thumb.type },
+// One decoder worker for the page, started the first time a HEIC photo needs it.
+let worker: Worker | null = null;
+let jobId = 0;
+const pending = new Map<number, (r: HeicReply) => void>();
+function decodeHeic(blob: Blob, sizes: HeicJob['sizes']): Promise<Blob[] | null> {
+  worker ??= (() => {
+    const w = new Worker(new URL('./heic.worker.ts', import.meta.url), { type: 'module' });
+    w.onmessage = (e: MessageEvent<HeicReply>) => { pending.get(e.data.id)?.(e.data); pending.delete(e.data.id); };
+    // The worker failed to load or crashed: answer everyone waiting now, and start a fresh one next time.
+    w.onerror = () => {
+      for (const [id, done] of pending) done({ id, error: 'the HEIC decoder failed' });
+      pending.clear();
+      w.terminate();
+      if (worker === w) worker = null;
+    };
+    return w;
+  })();
+  return blob.arrayBuffer().then((buf) => new Promise<Blob[] | null>((resolve) => {
+    const id = ++jobId;
+    const timer = setTimeout(() => { pending.delete(id); resolve(null); }, 60_000);
+    pending.set(id, (r) => { clearTimeout(timer); resolve('blobs' in r ? r.blobs : null); });
+    worker!.postMessage({ id, buf, sizes } satisfies HeicJob, [buf]);
+  }));
+}
+
+/** The thumbnail (and for HEIC the full-screen preview) for a photo, or null if it can't be read. */
+export async function makeImages(blob: Blob, name: string): Promise<{ thumb: Blob; preview: Blob | null } | null> {
+  const heic = isHeicName(name);
+  const sizes = heic ? [SIZES.thumb, SIZES.preview] : [SIZES.thumb];
+  const made = (await resizeNative(blob, sizes)) ?? (heic ? await decodeHeic(blob, sizes) : null);
+  return made?.[0] ? { thumb: made[0], preview: made[1] ?? null } : null;
+}
+
+export async function uploadThumb(bucket: string, key: string, img: Blob, kind: Kind = 'thumb'): Promise<boolean> {
+  const r = await fetch(`/api/v1/buckets/${enc(bucket)}/thumb?key=${enc(key)}${kind === 'preview' ? '&kind=preview' : ''}`, {
+    method: 'PUT', body: img, headers: { 'x-hc-csrf': '1', 'content-type': 'application/octet-stream', 'x-file-type': img.type },
   }).catch(() => null);
   return !!r?.ok;
+}
+
+/** Makes and stores a photo's thumbnail (+ preview for HEIC). */
+export async function storeImages(bucket: string, key: string, blob: Blob): Promise<boolean> {
+  const m = await makeImages(blob, key);
+  if (!m) return false;
+  const ok = await uploadThumb(bucket, key, m.thumb);
+  if (m.preview) await uploadThumb(bucket, key, m.preview, 'preview');
+  return ok;
 }
 
 // Photos uploaded before (or with the aws CLI) get their thumbnail the first time the gallery shows them: two at a
@@ -49,23 +104,31 @@ function enqueue(job: () => Promise<void>) {
   };
   next();
 }
-async function backfill(bucket: string, o: ObjectView): Promise<boolean> {
-  const r = await fetch(objectUrl(bucket, o.key, true, o.lastModified)).catch(() => null);
-  if (!r?.ok) return false;
-  const t = await makeThumb(await r.blob());
-  return !!t && uploadThumb(bucket, o.key, t);
+const filling = new Map<string, Promise<boolean>>();
+/** One backfill per photo version, shared by the grid and the viewer. */
+function backfill(bucket: string, o: ObjectView): Promise<boolean> {
+  const id = `${bucket}/${o.key}@${o.lastModified}`;
+  let p = filling.get(id);
+  if (!p) {
+    p = new Promise<boolean>((resolve) => enqueue(async () => {
+      const r = await fetch(objectUrl(bucket, o.key, !isHeicName(o.name), o.lastModified)).catch(() => null);
+      resolve(r?.ok ? await storeImages(bucket, o.key, await r.blob()) : false);
+    }));
+    filling.set(id, p);
+  }
+  return p;
 }
 
 function Thumb({ bucket, o, onOpen }: { bucket: string; o: ObjectView; onOpen: () => void }) {
-  const [src, setSrc] = useState(() => thumbUrl(bucket, o));
+  const [src, setSrc] = useState(() => madeUrl(bucket, o, 'thumb'));
   const [broken, setBroken] = useState(false);
   const tried = useRef(false);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => { setSrc(thumbUrl(bucket, o)); setBroken(false); tried.current = false; }, [bucket, o.key, o.lastModified]);
+  useEffect(() => { setSrc(madeUrl(bucket, o, 'thumb')); setBroken(false); tried.current = false; }, [bucket, o.key, o.lastModified]);
   const missing = () => {
     if (tried.current) { setBroken(true); return; }
     tried.current = true;
-    enqueue(async () => { if (await backfill(bucket, o)) setSrc(thumbUrl(bucket, o, `&t=${Date.now()}`)); else setBroken(true); });
+    void backfill(bucket, o).then((ok) => (ok ? setSrc(madeUrl(bucket, o, 'thumb', `&t=${Date.now()}`)) : setBroken(true)));
   };
   return (
     <button type="button" onClick={onOpen} aria-label={`Open ${o.name}`} title={o.name}
@@ -119,9 +182,20 @@ export function Viewer({ bucket, photos, index, onIndex, onClose, onShare, onVer
 }) {
   const o = photos[index];
   const [loaded, setLoaded] = useState(false);
+  const [bust, setBust] = useState('');
+  const [failed, setFailed] = useState(false);
+  const tried = useRef<string | null>(null);
   const start = useRef<{ x: number; y: number } | null>(null);
   const go = (d: -1 | 1) => { const j = index + d; if (j >= 0 && j < photos.length) onIndex(j); };
-  useEffect(() => { setLoaded(false); }, [o?.key]);
+  useEffect(() => { setLoaded(false); setFailed(false); setBust(''); }, [o?.key, o?.lastModified]);
+  // A HEIC photo without a preview yet: decode it now (once), then show it.
+  const missing = () => {
+    if (!o) return;
+    const id = `${o.key}@${o.lastModified}`;
+    if (!isHeicName(o.name) || tried.current === id) { setFailed(true); return; }
+    tried.current = id;
+    void backfill(bucket, o).then((ok) => (ok ? setBust(`&t=${Date.now()}`) : setFailed(true)));
+  };
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
@@ -135,7 +209,7 @@ export function Viewer({ bucket, photos, index, onIndex, onClose, onShare, onVer
   });
   // Load the neighbours ahead, so the next swipe shows the photo at once.
   useEffect(() => {
-    for (const j of [index - 1, index + 1]) if (photos[j]) new Image().src = objectUrl(bucket, photos[j]!.key, true, photos[j]!.lastModified);
+    for (const j of [index - 1, index + 1]) if (photos[j]) new Image().src = displayUrl(bucket, photos[j]!);
   }, [bucket, photos, index]);
   if (!o) return null;
   const down = (e: ReactPointerEvent) => { start.current = { x: e.clientX, y: e.clientY }; };
@@ -162,8 +236,14 @@ export function Viewer({ bucket, photos, index, onIndex, onClose, onShare, onVer
         <button type="button" className={btn} onClick={() => onDelete(o)} aria-label={`Delete ${o.name}`} title="Delete"><Trash2 size={18} /></button>
       </div>
       <div className="relative flex-1 min-h-0 touch-none" onPointerDown={down} onPointerUp={up}>
-        {!loaded && <Loader2 size={26} className="absolute left-1/2 top-1/2 -ml-[13px] -mt-[13px] animate-spin text-white/60" />}
-        <img key={`${o.key}@${o.lastModified}`} src={objectUrl(bucket, o.key, true, o.lastModified)} alt={o.name} draggable={false} onLoad={() => setLoaded(true)}
+        {!loaded && !failed && <Loader2 size={26} className="absolute left-1/2 top-1/2 -ml-[13px] -mt-[13px] animate-spin text-white/60" />}
+        {failed && (
+          <div className="absolute inset-0 grid place-items-center text-center px-6">
+            <div className="grid gap-3 justify-items-center text-white/80"><ImageOff size={28} /><div className="text-[13px]">This browser can't show {o.name}.</div>
+              <a href={objectUrl(bucket, o.key)} className="text-[13px] underline">Download the original</a></div>
+          </div>
+        )}
+        <img key={`${o.key}@${o.lastModified}${bust}`} src={displayUrl(bucket, o, bust)} alt={o.name} draggable={false} onLoad={() => setLoaded(true)} onError={missing}
           className={`absolute inset-0 m-auto max-w-full max-h-full object-contain transition-opacity duration-200 ${loaded ? 'opacity-100' : 'opacity-0'}`} />
         {index > 0 && <button type="button" onClick={() => go(-1)} aria-label="Previous photo" className="absolute left-2 top-1/2 -translate-y-1/2 size-11 grid place-items-center rounded-full bg-black/40 hover:bg-black/60 max-sm:hidden"><ChevronLeft size={24} /></button>}
         {index < photos.length - 1 && <button type="button" onClick={() => go(1)} aria-label="Next photo" className="absolute right-2 top-1/2 -translate-y-1/2 size-11 grid place-items-center rounded-full bg-black/40 hover:bg-black/60 max-sm:hidden"><ChevronRight size={24} /></button>}

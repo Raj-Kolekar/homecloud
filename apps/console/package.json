@@ -13,6 +13,7 @@
     "@fontsource/inter": "^5.2.0",
     "@fontsource/jetbrains-mono": "^5.2.0",
     "@homecloud/shared": "*",
+    "libheif-js": "1.23.7",
     "lucide-react": "^0.540.0",
     "qrcode-generator": "^2.0.0",
     "react": "^19.1.0",

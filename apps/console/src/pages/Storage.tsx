@@ -3,12 +3,12 @@
 import { useRef, useState } from 'react';
 import { Copy, Database, Download, FolderOpen, HardDrive, History, Images, KeyRound, Link2, List, Plus, RotateCcw, Trash2, Upload } from 'lucide-react';
 import {
-  checkBucketName, checkMountPath, checkName, formatMem, formatSize, isImageName, SHARE_EXPIRY, VERSION_KEEP,
+  checkBucketName, checkMountPath, checkName, formatMem, formatSize, isHeicName, isImageName, SHARE_EXPIRY, VERSION_KEEP,
   type BucketView, type DeletedObjectView, type InstanceView, type ObjectListView, type ObjectVersionView, type ObjectView, type ShareExpiry, type ShareLinkView, type StorageStatus, type VolumeView,
 } from '@homecloud/shared';
 import { api } from '../api.ts';
 import { Button, Card, IconTile, PageHeader, Segmented, Skeleton, StatusPill, Toggle } from '../components/ui.tsx';
-import { Gallery, makeThumb, objectUrl, uploadThumb, Viewer } from '../components/gallery.tsx';
+import { Gallery, objectUrl, storeImages, Viewer } from '../components/gallery.tsx';
 import { Field, FormFooter, SlideOver, fieldCls, firstProblem, inputCls } from '../components/forms.tsx';
 import { useApp } from '../components/overlays.tsx';
 import { usePoll } from '../poll.ts';
@@ -198,7 +198,7 @@ function Objects({ b, onChange }: { b: BucketView; onChange: () => void }) {
       if (!(await sendOne(f, i + 1, all.length))) continue;
       ok++;
       // The thumbnail is made from the file still in memory: no second download, no work for the laptop.
-      if (isImageName(f.name)) { const t = await makeThumb(f); if (t) await uploadThumb(b.name, prefix + f.name, t); }
+      if (isImageName(f.name)) await storeImages(b.name, prefix + f.name, f);
     }
     setUp(null);
     if (ok) toast(ok === 1 ? `Uploaded ${all.length === 1 ? all[0]!.name : '1 file'}` : `Uploaded ${ok} files`);
@@ -293,7 +293,7 @@ function Versions({ b, objectKey, onClose, onChange }: { b: BucketView; objectKe
       {!rows ? <Skeleton className="h-24" /> : rows.length === 0 ? <Card className="text-muted">No saved versions yet. One appears the next time this file is replaced.</Card> : (
         <div className="grid gap-2">{rows.map((v) => (
           <Card key={v.id} className="!p-3 flex flex-wrap items-center gap-2">
-            {isImageName(objectKey) && <a href={objectUrl(b.name, vKey(v.id), true)} target="_blank" rel="noreferrer" className="shrink-0"><img src={objectUrl(b.name, vKey(v.id), true)} alt="" loading="lazy" className="size-12 rounded-md object-cover bg-surface2" /></a>}
+            {isImageName(objectKey) && !isHeicName(objectKey) && <a href={objectUrl(b.name, vKey(v.id), true)} target="_blank" rel="noreferrer" className="shrink-0"><img src={objectUrl(b.name, vKey(v.id), true)} alt="" loading="lazy" className="size-12 rounded-md object-cover bg-surface2" /></a>}
             <div className="flex-1 min-w-[140px]"><div className="text-[13px]">{when(v.id)}</div><div className="text-[11.5px] text-faint">{mem(v.size)} · saved {ago(v.savedAt)}</div></div>
             <a href={objectUrl(b.name, vKey(v.id))} aria-label={`Download the version from ${when(v.id)}`}><Button small variant="ghost"><Download size={13} /></Button></a>
             <Button small onClick={() => confirm({

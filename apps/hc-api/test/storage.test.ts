@@ -197,7 +197,14 @@ test('photos: versioning keeps old copies, restores them, lists recently deleted
     assert.equal(t.statusCode, 200);
     assert.match(String(t.headers['cache-control']), /max-age=604800/);
     assert.match(String(t.headers['content-disposition']), /^inline/);
+    // HEIC previews: a bigger JPEG allowed (thumbnails stay small), dropped with the thumbnail when the photo changes.
+    const big = 'x'.repeat(400 * 1024);
+    const upMade = (kind: string) => app.inject({ method: 'PUT', url: `/v1/buckets/pics/thumb?key=dog.jpg${kind === 'preview' ? '&kind=preview' : ''}`, headers: { ...h, 'content-type': 'application/octet-stream', 'x-file-type': 'image/jpeg', 'content-length': String(big.length) }, payload: big });
+    assert.equal((await upMade('thumb')).statusCode, 413);
+    assert.equal((await upMade('preview')).statusCode, 200);
+    assert.equal((await app.inject({ url: '/v1/buckets/pics/thumb?key=dog.jpg&kind=preview&v=1', headers: h })).statusCode, 200);
     await put('dog.jpg', 'woof2');
+    assert.equal((await app.inject({ url: '/v1/buckets/pics/thumb?key=dog.jpg&kind=preview&v=2', headers: h })).statusCode, 404);
     const t2 = await app.inject({ url: '/v1/buckets/pics/thumb?key=dog.jpg&v=2', headers: h });
     assert.equal(t2.statusCode, 404);
     assert.equal(t2.headers['cache-control'], undefined, 'a missing thumbnail is never cached');
