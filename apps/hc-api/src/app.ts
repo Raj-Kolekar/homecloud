@@ -740,6 +740,10 @@ export function buildApp({ config, db, store, docker, aws, awsClock }: Deps): Fa
       if (r.statusCode >= 400) throw new Error(`${url}: HTTP ${r.statusCode}`);
       return JSON.parse(r.body) as unknown;
     },
+    ...(config.ai ? { aiContainer: {
+      status: async () => (await docker.containers().catch(() => [])).find((c) => c.name === 'hc-ai')?.status ?? null,
+      restart: () => docker.restart('hc-ai'),
+    } } : {}),
   });
   app.decorate('assistant', assistant);
 

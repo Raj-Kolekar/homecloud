@@ -7,11 +7,9 @@ export interface ToolSpec { type: 'function'; function: { name: string; descript
 export interface ChatChunk { message?: { content?: string; tool_calls?: ToolCall[] }; done?: boolean; eval_count?: number; error?: string }
 
 /**
- * Every call that can load a model asks for a memory-mapped load. Ollama's default copies the weights into process
- * memory: 1.6 GB of anonymous RAM per load in a 4.4 GB VM, which pushed WSL into swap and froze everything in it
- * (hc-agent's pushes timed out, so the Console said it had stopped). Mapped, the weights are file cache the kernel can
- * drop for free: measured 2026-12-12, 438 MB anon instead of 1 582 MB, no swap, 0.4 s of stalls instead of minutes,
- * 31 s to load instead of 42 s.
+ * Every call that can load a model asks for a memory-mapped load: measured with the GPU (2026-12-12), 384 MB of real
+ * memory instead of 623 MB, and a faster load. (The VM stalls that day came from hc-ai losing the GPU and running the
+ * model on the CPU; see the GPU watchdog in routes.ts and ADR-0010.)
  */
 const LOAD = { use_mmap: true } as const;
 /** How long a model stays loaded after its last use. Cheap now that it's mapped (ADR-0010 update). */

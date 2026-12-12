@@ -136,3 +136,27 @@ test('Phase 10 hybrid search: keywords find exact rules that meaning search blur
   assert.deepEqual(terms('crash-loop limits: instances 5, services 10'), ['crash', 'loop', 'limit', 'instance', 'service', '10']);
   assert.deepEqual(terms('it crashes, crashed and keeps crashing'), ['crash', 'crash', 'keep', 'crash']);
 });
+
+test('GPU watchdog: an unhealthy hc-ai (lost GPU) is restarted once, not again within 15 minutes, and audited', async () => {
+  const Fastify = (await import('fastify')).default;
+  const { registerAssistantRoutes } = await import('../src/assistant/routes.ts');
+  const { openDb } = await import('../src/db.ts');
+  let status = 'Up 2 hours (healthy)', restarts = 0, clock = 1_000_000;
+  const audits: string[] = [];
+  const a = registerAssistantRoutes(Fastify(), {
+    db: openDb(':memory:'), log: { info: () => {}, warn: () => {} }, ai: null, read: async () => null,
+    audit: (_r, _a, action, _res, result, detail) => audits.push(`${action} ${result} ${detail ?? ''}`),
+    aiContainer: { status: async () => status, restart: async () => { restarts++; }, now: () => clock },
+  } as Parameters<typeof registerAssistantRoutes>[1]);
+  assert.equal(await a.gpuWatch(), 'ok');
+  status = 'Up 3 hours (unhealthy)';
+  assert.equal(await a.gpuWatch(), 'restarted');
+  assert.equal(restarts, 1);
+  assert.match(audits.at(-1)!, /RestartModelServer OK GPU check failed/);
+  clock += 10 * 60_000;
+  assert.equal(await a.gpuWatch(), 'waiting', 'no restart loop');
+  clock += 6 * 60_000;
+  assert.equal(await a.gpuWatch(), 'restarted', 'may try again after 15 minutes');
+  status = 'Up 10 seconds (healthy)';
+  assert.equal(await a.gpuWatch(), 'ok');
+});

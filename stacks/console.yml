@@ -96,7 +96,7 @@ services:
     profiles: [ai]
     environment:
       OLLAMA_HOST: 0.0.0.0:11434
-      OLLAMA_KEEP_ALIVE: 10m          # unload from VRAM after 10 idle minutes
+      OLLAMA_KEEP_ALIVE: 30m          # unload after 30 idle minutes (hc-api asks for the same)
       OLLAMA_NUM_PARALLEL: "1"        # one question at a time
       OLLAMA_MAX_LOADED_MODELS: "2"   # chat (~1.9 GB) + embeddings (~0.3 GB) both fit in 4 GB VRAM
       OLLAMA_CONTEXT_LENGTH: "4096"
@@ -108,13 +108,17 @@ services:
       resources:
         reservations:
           devices: [{ driver: nvidia, count: 1, capabilities: [gpu] }]
-    mem_limit: 1800m                  # weights live in VRAM; measured 1.27 GB with both models loaded (unloads when idle)
+    # Weights live in VRAM; the 1.9 GB model file is memory-mapped while it loads. Measured 2026-12-12 with the GPU:
+    # 1.8 GB cap → ~2 min cold loads (the file can't stay cached); 3 GB → 33 s (11 s warm). Real use stays ~0.5 GB;
+    # the rest is page cache the VM reclaims when it needs it (no swap growth measured).
+    mem_limit: 3000m
     cpus: 1.0
-    healthcheck:
-      test: ["CMD", "ollama", "list"]
+    healthcheck:                      # also the GPU: WSL can cut a running container off it; hc-api restarts hc-ai then
+      test: ["CMD-SHELL", "ollama list >/dev/null && nvidia-smi -L >/dev/null"]
       interval: 30s
-      timeout: 5s
+      timeout: 10s
       retries: 3
+      start_period: 30s
     labels: { hc.platform: ai }
 
   # Phase 2: applies the VPC / security-group firewall rendered by hc-api. The only piece with NET_ADMIN.

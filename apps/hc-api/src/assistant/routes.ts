@@ -15,7 +15,12 @@ export interface AssistantDeps {
   ai: { url: string; chatModel: string; embedModel: string; knowledgeDir: string; gate?: number } | null;
   /** GET one of hc-api's own routes in-process, as `user` (the stack engine's door). */
   read: (user: string, url: string) => Promise<unknown>;
+  /** The hc-ai container: its Docker status line (with "(unhealthy)" when its GPU check fails) and a restart. */
+  aiContainer?: { status: () => Promise<string | null>; restart: () => Promise<void>; now?: () => number };
 }
+
+/** hc-ai lost the GPU (Windows reset or power-managed it): restart it, at most this often (no restart loop). */
+const GPU_RESTART_EVERY_MS = 15 * 60_000;
 
 /** Below this similarity the question isn't about HomeCloud's docs: it goes to the short general mode instead of the
  *  docs (AI_GATE overrides; calibrate on the real embedding model with `node src/cli.ts assistant-eval`). */
@@ -64,8 +69,28 @@ const FIELDS: Record<string, string[]> = {
   volumes: ['name', 'state', 'quotaBytes', 'instanceName'], alarms: ['name', 'state', 'comparison', 'threshold'],
 };
 
-export function registerAssistantRoutes(app: FastifyInstance, d: AssistantDeps): { start: () => void; stop: () => void } {
+export function registerAssistantRoutes(app: FastifyInstance, d: AssistantDeps): { start: () => void; stop: () => void; gpuWatch: () => Promise<'ok' | 'restarted' | 'waiting'> } {
   const ollama = d.ai ? new Ollama(d.ai.url) : null;
+  // ---------------------------------------------------------- GPU watchdog (found live 2026-12-12)
+  // Inside a WSL container the GPU can be cut off ("GPU access blocked by the operating system") while the container
+  // keeps running. Ollama then silently runs the model on the CPU in a 1-CPU, 3 GB box: minutes per answer, memory
+  // thrash that stalls the whole VM (hc-agent's pushes time out). hc-ai's healthcheck runs nvidia-smi, so it turns
+  // unhealthy; this restarts it, which gives it the GPU back. At most once per 15 minutes; audited.
+  let gpuLost = false, gpuTimer: NodeJS.Timeout | null = null, lastGpuRestart = 0;
+  const gpuWatch = async (): Promise<'ok' | 'restarted' | 'waiting'> => {
+    const c = d.aiContainer;
+    if (!c) return 'ok';
+    const status = await c.status();
+    gpuLost = !!status && /\(unhealthy\)/.test(status);
+    if (!gpuLost) return 'ok';
+    const now = c.now?.() ?? Date.now();
+    if (now - lastGpuRestart < GPU_RESTART_EVERY_MS) return 'waiting';
+    lastGpuRestart = now;
+    d.log.warn({ status }, 'assistant: hc-ai is unhealthy (GPU check failed); restarting it');
+    try { await c.restart(); d.audit(null, 'assistant', 'RestartModelServer', 'hc-ai', 'OK', 'GPU check failed (WSL GPU access lost); restarted to reconnect it'); }
+    catch (e) { d.audit(null, 'assistant', 'RestartModelServer', 'hc-ai', 'FAILED', (e as Error).message.slice(0, 200)); }
+    return 'restarted';
+  };
   const knowledge = d.ai && ollama ? new Knowledge(d.db, ollama, d.ai.embedModel, d.ai.knowledgeDir) : null;
   let pull: AssistantStatus['pull'] = null;
   let settingUp = false;
@@ -178,6 +203,7 @@ export function registerAssistantRoutes(app: FastifyInstance, d: AssistantDeps):
     const recent = (asked.get(user) ?? []).filter((t) => now - t < 600_000);
     if (recent.length >= ASSISTANT_LIMITS.perTenMinutes) throw new HttpError(429, `That's ${ASSISTANT_LIMITS.perTenMinutes} questions in 10 minutes; the laptop needs a breather. Try again in a few minutes.`);
     if (busy) throw new HttpError(409, 'The Assistant is answering another question. Try again in a moment.');
+    if (gpuLost) throw new HttpError(503, 'hc-ai has lost the GPU (Windows reset it). HomeCloud is restarting it; try again in a minute.');
     if (!k.size.chunks) throw new HttpError(409, 'The Assistant has not read the docs yet. Open Assistant → Set up.');
     busy = true;
     asked.set(user, [...recent, now]);
@@ -278,7 +304,12 @@ export function registerAssistantRoutes(app: FastifyInstance, d: AssistantDeps):
   return {
     // At start hc-ai may still be booting (deploys restart both): retry every 5 min until one sync succeeds, so changed
     // docs are never left unindexed. Never faster than that, and nothing at all once it worked.
-    start: () => { void index(); timer = setInterval(() => { if (!knowledge?.builtAt) void index(); }, 5 * 60_000); },
-    stop: () => { if (timer) clearInterval(timer); },
+    start: () => {
+      void index();
+      timer = setInterval(() => { if (!knowledge?.builtAt) void index(); }, 5 * 60_000);
+      if (d.aiContainer) gpuTimer = setInterval(() => { void gpuWatch().catch(() => {}); }, 60_000);
+    },
+    stop: () => { if (timer) clearInterval(timer); if (gpuTimer) clearInterval(gpuTimer); },
+    gpuWatch,
   };
 }

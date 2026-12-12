@@ -79,14 +79,19 @@ not *whether* anything does.
   meaning score (it was measured), and a passage is cited if it's close in meaning *or* the strongest keyword match.
 - Two crash-loop questions joined the evaluation set. No new table: the keyword index is rebuilt when the docs index loads.
 
-## Update 2026-12-12 (later): memory-mapped loads
-- Found live: sending a chat message made the Console say hc-agent had stopped. hc-agent was fine; the whole WSL VM was
-  stalling. Ollama's default load copies the weights into process memory: hc-ai held **1 582 MB of anonymous RAM**, so
-  each load pushed the 4.4 GB VM into swap (1.35 GB used, 131 s of full memory stalls since boot), hc-api answered
-  late and hc-agent's 5 s snapshot pushes timed out. Loading the search and chat models at once made it worse
-  (an embedding call took 2 minutes and failed).
-- Now every call that can load a model asks for `use_mmap: true`. Measured on the laptop: **438 MB anon + 1 344 MB
-  reclaimable file cache**, no change in swap, 0.4 s of stalls, 31 s to load (was 42 s).
-- Because a loaded model now costs ~0.4 GB of real memory, models stay loaded **30 minutes** after the last question
-  (was 10), so the ~30 s cold load happens less often.
-
+## Update 2026-12-12 (later): hc-ai lost the GPU; watchdog, 3 GB cap, mapped loads
+- Found live: sending a chat message made the Console say hc-agent had stopped. hc-agent kept running; the WSL VM was
+  stalling. Root cause: **hc-ai had lost the GPU** while running (`nvidia-smi` inside it: "GPU access blocked by the
+  operating system"; Ollama: "failed to initialize CUDA"), but Ollama still reported "100% GPU" and quietly ran the
+  3B model **on the CPU** in a 1-CPU, 1.8 GB container. Answers took minutes, the weights (1.6 GB) sat in RAM, the VM
+  swapped (1.35 GB, 131 s of full memory stalls), and hc-agent's 5 s pushes timed out. A restart of hc-ai gave the
+  GPU back (warm answer: 2.5 s). WSL can cut a running container off the GPU when Windows resets or power-manages it.
+- Now: hc-ai's healthcheck also runs `nvidia-smi -L`; hc-api checks hc-ai every minute and **restarts it when it's
+  unhealthy**, at most once per 15 minutes (audited as RestartModelServer); while it's unhealthy the chat answers 503
+  with a plain reason instead of crawling on the CPU.
+- Load speed: with the GPU working, a cold load took ~2 minutes because the 1.9 GB model file couldn't stay cached in
+  a 1.8 GB cap. Measured with a **3 GB cap: 33 s cold, 11 s warm**, no swap growth (the extra is reclaimable page cache;
+  real use stays ~0.5 GB).
+- Loads ask for `use_mmap: true` (measured with the GPU: 384 MB vs 623 MB of real memory, and faster). An earlier note
+  here credited mapped loads with fixing the stalls; that was measured while the GPU was already lost, so it was wrong.
+- Models stay loaded 30 minutes after the last question (was 10).
