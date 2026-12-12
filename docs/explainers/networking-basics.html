@@ -175,7 +175,7 @@
   <table>
     <tr><th style="width:28%">Address</th><th style="width:36%">Who</th><th>Where it came from</th></tr>
     <tr><td><code>192.168.1.7</code></td><td>Your laptop on home Wi-Fi</td><td>Given by your router (DHCP)</td></tr>
-    <tr><td><code>100.83.210.126</code></td><td>Your laptop on Tailscale</td><td>Given by Tailscale</td></tr>
+    <tr><td><code>100.101.102.103</code></td><td>Your laptop on Tailscale</td><td>Given by Tailscale</td></tr>
     <tr><td><code>172.18.0.x</code></td><td>Containers on <code>hc-platform</code></td><td>Given by Docker from our pool</td></tr>
     <tr><td><code>127.0.0.1</code></td><td>“This same computer”</td><td>Always the same, on every device (chapter 8)</td></tr>
   </table>
@@ -468,7 +468,7 @@
   <h2>10. DNS and NAT</h2>
   <h3 style="margin-top:0">10.1 DNS: the phone book</h3>
   <p>People remember names, computers need numbers. <b>DNS</b> turns one into the other:
-  <code>raj-kolekar.tail4bb4f1.ts.net</code> → <code>100.83.210.126</code>. Tailscale's <b>MagicDNS</b> does this for your devices.
+  <code>my-laptop.tail1a2b3c.ts.net</code> → <code>100.101.102.103</code>. Tailscale's <b>MagicDNS</b> does this for your devices.
   In Phase 3, HomeCloud adds names like <code>web-1.home.internal</code> so you never type container addresses.</p>
   <figure>
     <svg viewBox="0 0 680 80" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial" font-size="11">

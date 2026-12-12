@@ -1,32 +1,151 @@
 # HomeCloud
 
-**Your own mini-AWS on one always-on laptop.** HomeCloud is a small cloud you run yourself. Its Console looks
-like AWS, and from it you create VPCs and subnets, launch instances and services, make S3-style buckets, read logs
-and metrics, and watch the laptop's hardware. Anything too heavy for the laptop runs on real AWS as
-CloudFormation stacks that you switch on and off. There are no open inbound ports: your devices connect over Tailscale.
+**My own mini-AWS, running on an old gaming laptop.**
 
-Runs on **Windows 11 + WSL2** (Ubuntu 24.04 inside, Docker Engine), so there's no reinstall (ADR-0005).
+[![ci](https://github.com/Raj-Kolekar/homecloud/actions/workflows/ci.yml/badge.svg?branch=dev)](https://github.com/Raj-Kolekar/homecloud/actions/workflows/ci.yml)
+
+HomeCloud turns one always-on laptop into a small cloud with an AWS-style Console. From it you create VPCs and
+subnets, launch instances and load-balanced services, keep files in S3-compatible buckets, store secrets encrypted
+with KMS, watch metrics, logs and alarms, and deploy all of it from CloudFormation-style templates. When the laptop
+isn't enough, it switches real AWS resources on and off in my own account, behind a least-privilege IAM user and a
+budget guard. It has no open inbound ports: my devices reach it over Tailscale.
+
+<!-- Demo video: in GitHub's README editor, drag HomeCloud-demo.mp4 onto this line to embed it, or link the LinkedIn post. -->
+
+![Overview](docs/img/readme/overview.jpg)
+
+## What it does
+
+| AWS idea | In HomeCloud | Built with |
+|---|---|---|
+| VPC, subnets, security groups | Real isolated networks with firewall rules and a reachability checker | Docker bridge networks + iptables (applied by `hc-netd`) |
+| EC2, ECS + ALB | Instances from images and sizes; services with N copies, health checks, rolling updates, self-healing | Docker Engine API + Traefik |
+| S3, EBS | Buckets with quotas, access keys and expiring share links; volumes that outlive instances | Garage (S3-compatible) |
+| CloudWatch | Metrics, logs, custom dashboards, alarms that push to my phone | VictoriaMetrics, VictoriaLogs, Vector, ntfy |
+| KMS, Secrets Manager, Parameter Store | Envelope encryption; nothing secret is stored in plain text | local-kms + AES-256-GCM data keys |
+| SQS, SNS, AppConfig | Queues, topics with fan-out, versioned config | ElasticMQ + own API |
+| CloudFormation | Templates with `Ref`, `GetAtt`, `Sub`, change-set previews, rollback | Own stack engine |
+| IAM access keys, AWS CLI | API keys with scopes, signed exactly like AWS (SigV4); the `hc` CLI and `aws --endpoint-url` both work | Own SigV4 signer and verifier |
+| Hybrid cloud | On/off CloudFormation stacks in my real AWS account, burst EC2 that stops itself at 23:00, costs and budget | AWS SDK v3, Cost Explorer, Budgets |
+| Backup, CI/CD | Nightly encrypted backups to S3 with a restore drill; self-updates from CI with health checks and rollback | GitHub Actions, ghcr.io, `hc-updater` |
+
+## Screenshots
+
+| | |
+|---|---|
+| ![Hardware](docs/img/readme/hardware.jpg) | ![Create VPC](docs/img/readme/create-vpc.jpg) |
+| ![Photos bucket](docs/img/readme/photos-bucket.jpg) | ![Metrics](docs/img/readme/metrics.jpg) |
+| ![Create stack](docs/img/readme/create-stack.jpg) | ![AWS stacks](docs/img/readme/aws-stacks.jpg) |
+| ![Updates](docs/img/readme/updates.jpg) | |
+
+Screens are from the demo stack (sample data), recorded with the Playwright script in [tests/demo](tests/demo).
+
+## Architecture
+
+```mermaid
+flowchart LR
+  subgraph Devices["My devices (Tailscale)"]
+    B[Browser / phone]
+    CLI[hc CLI · aws CLI]
+  end
+  subgraph Laptop["Windows 11 laptop"]
+    AG[hc-agent<br/>real hardware]
+    subgraph WSL["WSL2 · Docker Engine"]
+      NG[Console<br/>React · nginx]
+      API[hc-api<br/>Fastify · SQLite]
+      NETD[hc-netd<br/>iptables]
+      LB[hc-lb<br/>Traefik]
+      ST[Garage S3 · VictoriaMetrics/Logs<br/>KMS · SQS · ntfy]
+      W[(My instances<br/>and services)]
+      UPD[hc-updater]
+    end
+  end
+  AWS[(My AWS account<br/>CloudFormation stacks)]
+  GH[GitHub Actions<br/>images on ghcr.io]
+  B --> NG --> API
+  CLI --> NG
+  AG -- snapshot every 2 s --> API
+  API --> NETD
+  API --> LB --> W
+  API --> ST
+  API -- least-privilege IAM --> AWS
+  GH --> UPD -- install, health check, rollback --> API
+```
+
+`hc-api` is the control plane: it stores the desired state in SQLite and reconcile loops make Docker, iptables,
+Traefik and Garage match it, the same pattern Kubernetes controllers use.
+
+## Engineering highlights
+
+- **Reconcile loops with guards.** Every loop has crash-loop limits (instances 5, services 10 restarts in 5 minutes,
+  then `failed`), backs off on errors instead of retrying forever, and slows down when nothing is changing.
+- **Security by design, then reviewed.**
+  - Four separate auth "doors": Console session with TOTP 2FA, SigV4 API keys with scopes, an in-process token for
+    the stack engine, and a header token for VPC endpoints.
+  - CSRF header, strict CSP, sandboxed downloads, and a timing-safe compare for every token.
+  - Secrets only ever touch disk encrypted, through KMS.
+  - A full security review fixed a login-limit bypass, stored XSS through shared files, a path-encoding auth bypass
+    and an iptables injection. Each one has a regression test.
+- **Safe operations.**
+  - Updates install only images CI built and tested; a failed health check rolls back automatically, and database
+    migrations wait for my click.
+  - Backups are encrypted on the laptop (AES-256-GCM) before they reach S3, and the passphrase is never stored.
+    Restores go to a separate folder; they never overwrite live data.
+- **Real AWS, carefully.** Nothing calls AWS unless the access key belongs to the expected account. The IAM user's
+  rights come from a guardrails stack (least privilege), behind a $10 budget alarm. Cost Explorer is read once a day
+  because each call costs money.
+- **Performance on 7 GB of RAM.** The whole platform fits in about 1.2 GB. All polling goes through one hook (fixed
+  interval, no overlap, pauses in hidden tabs) after I found and fixed a 70 requests/second storm.
+- **Tested.** 87 unit and API tests (`node --test`) run against fake Docker, AWS, Garage and metrics stores. 28
+  Playwright browser tests run at laptop and phone sizes, including request-storm and layout-overflow checks.
+- **Decisions written down.** [Nine ADRs](docs/adr/) record each major choice, for example why the laptop stays on
+  Windows with WSL2 instead of Linux, and why it uses Compose instead of Kubernetes.
+
+## Tech stack
+
+TypeScript everywhere (Node 26 runs it directly, no build step) · React 19 + Tailwind v4 · Fastify 5 + `node:sqlite` ·
+zod contracts shared by the API and the Console · Docker Engine on WSL2 · Traefik · Garage · VictoriaMetrics ·
+VictoriaLogs · Vector · ElasticMQ · ntfy · AWS SDK v3 + CloudFormation · GitHub Actions + ghcr.io · Playwright ·
+Tailscale
+
+## How I built it
+
+I designed it phase by phase (requirements → architecture → tasks → build → verify) and built it with an AI pair
+programmer, Claude Code. [CLAUDE.md](CLAUDE.md) is the brief it works from. I made the design decisions, reviewed
+the code, ran every phase on the real laptop and debugged it there: Docker 28's firewall changes, WSL2 networking,
+IAM policies that returned 403 at midnight.
+
+**What I learned:** <!-- In your own words, 3–4 lines. For example: -->
+- Networking finally made sense once I had to build VPC isolation myself with bridges and iptables.
+- Running things is mostly about the unhappy paths: crash loops, retries, rollbacks, restores.
+- IAM and least privilege are much clearer when your own resources hand you a 403.
+
+## Status
 
 | Phase | Scope | Status |
 |---|---|---|
-| 0 | Windows host: WSL2, Docker, Tailscale, power, boot task | ✅ done |
-| 1 | Console + Hardware (hc-agent, hc-api, login, Overview) | ✅ done |
-| 2 | Networks: VPCs, subnets, security groups | 🟡 built and tested; your demo pending |
-| 3 | Compute: instances, services, load balancer | ✅ accepted |
-| 4 | Storage: buckets, volumes | ✅ accepted |
-| 5 | Monitoring: logs, metrics, alarms, audit | ✅ accepted |
-| 6 | App services (Parameter Store, Secrets Manager, KMS, SQS, SNS, AppConfig) + templates + `hc` CLI + GPU workloads | 🟡 built and tested; your deploy + demo pending |
-| 7 | Hybrid AWS (on/off CloudFormation stacks, burst EC2 on the tailnet, costs and budget) | 🟡 built and tested; your account setup + demo pending |
-| 8 | Extras, one at a time: **8.1 Backups** (encrypted, nightly, to hc-backup) · **8.2 Updates from the Console** (CI images, rollback) 🟡 built, your setup pending · then K3s, functions, local AI, SnapVault… | 🟡 |
+| 0 | Windows host: WSL2, Docker, Tailscale, power, boot task | ✅ |
+| 1 | Console + hardware (hc-agent, hc-api, sign-in with 2FA, Overview) | ✅ |
+| 2 | Networking: VPCs, subnets, security groups, reachability | ✅ |
+| 3 | Compute: instances, services, load balancer | ✅ |
+| 4 | Storage: buckets, volumes, share links | ✅ |
+| 5 | Monitoring: metrics, logs, dashboards, alarms, audit log | ✅ |
+| 6 | App services (Parameter Store, Secrets Manager, KMS, SQS, SNS, AppConfig), templates, `hc` CLI | ✅ |
+| 7 | Hybrid AWS: on/off CloudFormation stacks, burst EC2, costs and budget | ✅ |
+| 8 | Encrypted backups with restore drill · self-update from CI with rollback | ✅ |
+| Next | Public apps through Cloudflare Tunnel · "what would this cost on AWS?" · local AI on the GPU | 🔜 |
 
 ## Docs
 - [Plan in plain words, with diagrams](docs/v2/00-v2-plan.md) · [all diagrams on one page](docs/v2/diagrams.html)
 - [Phase plans](docs/v2/02-phase-plans.md): how each phase is built
-- [Tasks & status](docs/02-tasks.md): **what to do next**
-- [ADRs](docs/adr/): decisions (v2: 0004 control plane, 0005 Windows + WSL2, 0006 hybrid AWS)
-- [Console UI design](design/console-batch1/README.md): Batch 1 handoff from Claude Design
+- [Tasks & status](docs/02-tasks.md)
+- [ADRs](docs/adr/): the decisions and their trade-offs
+- [Explainers](docs/explainers/): each phase explained for non-experts (HTML and PDF)
+- [Console UI design](design/console-batch1/README.md)
 
-## Quick start (Phase 0)
+## Run it yourself
+
+It needs Windows 11 with WSL2 (Ubuntu 24.04) and about 8 GB of RAM.
 
 **1. Windows** (PowerShell **as administrator**, in the repo folder):
 ```powershell
@@ -45,29 +164,16 @@ git clone "/mnt/c/Users/<you>/Desktop/Personal Project/homecloud" ~/homecloud &&
 cp ansible/inventory.example.ini ansible/inventory.ini
 (cd ansible && ansible-playbook site.yml -K)
 ./scripts/verify-host.sh
-docker compose -f stacks/smoke.yml up -d --wait   # → http://127.0.0.1:8080 in a Windows browser
-```
-
-**3. Windows again:** log in to Tailscale and turn on *Run unattended*. Then:
-```powershell
-tailscale serve --bg --https=443 http://127.0.0.1:8080   # smoke page on your phone
-.\scripts\windows\verify-host.ps1
-```
-
-## Phase 1: run the Console
-
-**Inside WSL** (`~/homecloud`, after `git pull`):
-```bash
 ./scripts/phase1-secrets.sh                                   # once: shared token for hc-agent
 docker compose -f stacks/console.yml up -d --build --wait
 docker compose -f stacks/console.yml exec -it hc-api node src/cli.ts create-admin --username <you>
 ```
 
-**On Windows** (PowerShell as administrator, in the repo folder):
+**3. Windows again:** sign in to Tailscale and turn on *Run unattended*, then:
 ```powershell
 .\scripts\windows\setup-host.ps1                              # registers the HomeCloud-Agent task
 Start-ScheduledTask HomeCloud-Agent
-tailscale serve reset; tailscale serve --bg --https=443 http://127.0.0.1:3000
+tailscale serve --bg --https=443 http://127.0.0.1:3000
 ```
 Open `https://<laptop>.<tailnet>.ts.net` on your phone, sign in, and scan the QR code with an authenticator app.
 
@@ -77,12 +183,10 @@ npm install                 # once, on Windows
 npm test                    # unit + API tests (node --test)
 npm run typecheck
 npm run dev:console         # Vite on 127.0.0.1:5173 (proxies /api to :3001)
+npm run e2e                 # Playwright, on its own throwaway stack
 ```
-hc-api and hc-agent run their TypeScript directly on Node 26 (type stripping): no build step, but only
-erasable syntax (no enums, namespaces or constructor parameter properties).
+hc-api and hc-agent run their TypeScript directly on Node 26 (type stripping): there's no build step, but only
+erasable syntax is allowed (no enums, namespaces or constructor parameter properties).
 
-## First push (run yourself)
-```bash
-git remote add origin https://github.com/<you>/homecloud.git
-git push -u origin main
-```
+---
+No license: you're welcome to read it and learn from it. Please ask before reusing it.
