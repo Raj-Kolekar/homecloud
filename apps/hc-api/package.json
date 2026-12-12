@@ -1,0 +1,25 @@
+{
+  "name": "@homecloud/hc-api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "HomeCloud control plane (ADR-0004). Runs with plain `node src/main.ts` (Node type stripping).",
+  "scripts": {
+    "start": "node src/main.ts",
+    "cli": "node src/cli.ts"
+  },
+  "dependencies": {
+    "@aws-sdk/client-budgets": "^3.1188.0",
+    "@aws-sdk/client-cloudformation": "^3.1188.0",
+    "@aws-sdk/client-cost-explorer": "^3.1188.0",
+    "@aws-sdk/client-ec2": "^3.1188.0",
+    "@aws-sdk/client-s3": "^3.1188.0",
+    "@aws-sdk/client-ssm": "^3.1188.0",
+    "@aws-sdk/client-sts": "^3.1188.0",
+    "@aws-sdk/lib-storage": "^3.1188.0",
+    "@homecloud/shared": "*",
+    "fastify": "^5.6.0",
+    "yaml": "^2.9.1",
+    "zod": "^4.1.0"
+  }
+}

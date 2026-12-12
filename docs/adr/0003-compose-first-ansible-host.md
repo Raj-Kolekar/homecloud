@@ -1,6 +1,6 @@
 # ADR-0003: Docker Compose first, host managed by Ansible
 
-- **Status:** Accepted; amended by ADR-0004 (workloads are created by hc-api through the Docker API) and ADR-0005 (Ansible runs inside WSL2)
+- **Status:** Accepted (v1), amended by ADR-0004 (workloads are created by hc-api through the Docker API) and ADR-0005 (Ansible runs inside WSL2). The planned move to K3s was dropped in v2
 - **Date:** 2026-11-26
 - **Phase:** 0
 

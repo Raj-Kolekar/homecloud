@@ -1,0 +1,29 @@
+{
+  "voice": "Ravi",
+  "rate": 1.12,
+  "lines": {
+    "HomeCloud": "Last week, I cleared my A W S Developer Associate exam. The certificate said, developer. My unused gaming laptop said, prove it. So, meet HomeCloud: my own mini A W S, running at home.",
+    "An AWS-style console for my home lab": "This is the console. V P Cs, E C 2, S 3, CloudWatch and CloudFormation. Same ideas as A W S, all on one laptop.",
+    "The laptop is the datacenter": "Here, the laptop is the data center. Live CPU, RAM and GPU, and the battery doubles as my U P S.",
+    "Boxes behave like AWS Console Home": "Every box can be resized, moved and maximized, just like the A W S console home page.",
+    "VPCs and subnets are real Docker networks + iptables": "V P Cs and subnets are real Docker networks, with real firewall rules.",
+    "Overlaps home-vpc? It says so, before anything breaks": "Pick an address range that overlaps, and the form tells you, before anything breaks. Fix it, and create.",
+    "EC2-style instances, launched like on AWS": "Launching an instance feels just like E C 2. Pick an image, pick a size, launch.",
+    "Running in seconds, with logs, metrics and a restart guard": "Running in seconds. If it crashes, HomeCloud brings it back, and gives up politely after five tries.",
+    "Services: 3 copies behind a load balancer": "Services run three copies behind a load balancer, like E C S with an A L B.",
+    "My own Google Photos: an S3 bucket on the laptop": "Now my favourite part. My own Google Photos: an S 3 bucket on the laptop. Storage plan? Whatever is left on the S S D.",
+    "Share a photo with a link that expires": "Sharing a photo gives a link that expires in seven days, and it only opens on my own devices.",
+    "Nightly backups to AWS S3, encrypted on the laptop first": "Every night, it backs up to real A W S S 3, encrypted on the laptop first. The passphrase never leaves home.",
+    "Secrets Manager + KMS": "Secrets are generated and encrypted with K M S. Nothing sensitive is ever stored in plain text.",
+    "CloudWatch-style metrics, logs and alarms": "Metrics, CloudWatch style. Hover any chart to see every series.",
+    "Custom dashboards in two clicks": "Custom dashboards take two clicks. Start from a template, and arrange it your way.",
+    "Alarms that ping my phone": "Alarms ping my phone. If the shop goes down at 2 A M, my phone knows before I do.",
+    "Logs from every container, searchable": "Logs from every container, searchable. Click a line to open it.",
+    "CloudFormation-style stacks with change sets": "Infrastructure as code, CloudFormation style. Write a template, preview the change set, and create the stack.",
+    "When the laptop is not enough: real AWS, safely": "When the laptop is not enough, it bursts to my real A W S account, through a least privilege I A M user, and a ten dollar budget guard. My wallet insisted.",
+    "Costs and budget at a glance": "Costs are read once a day, because every Cost Explorer call costs one cent. Yes, I checked.",
+    "It updates itself, with a safety net": "And it updates itself from GitHub, checks its own health, and rolls back if anything breaks.",
+    "Built on an unused laptop": "All of this, on a laptop that was collecting dust. Eighty plus unit tests, and a written decision for every choice.",
+    "What’s next?": "Next up: public apps, and a meter that tells me what all this would cost on A W S. Thanks for watching!"
+  }
+}

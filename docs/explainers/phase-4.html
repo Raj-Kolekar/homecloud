@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>HomeCloud: Phase 4 Explained</title>
+<style>
+  @page { size: A4; margin: 17mm 16mm 16mm 16mm;
+    @top-left  { content: "HomeCloud · Phase 4"; font: 700 8.5pt 'Segoe UI', Arial, sans-serif; color: #1f2430; vertical-align: bottom; padding-bottom: 3mm; border-bottom: 0.4pt solid #c9ced8; }
+    @top-right { content: "Storage · verified 2026-12-10"; font: 400 8pt 'Segoe UI', Arial, sans-serif; color: #7a8394; vertical-align: bottom; padding-bottom: 3mm; border-bottom: 0.4pt solid #c9ced8; }
+    @bottom-right { content: counter(page); font: 400 8pt 'Segoe UI', Arial, sans-serif; color: #7a8394; vertical-align: top; padding-top: 3mm; border-top: 0.4pt solid #c9ced8; }
+    @bottom-left { content: ""; border-top: 0.4pt solid #c9ced8; }
+  }
+  @page cover { margin: 0; @top-left { content: none; border: 0 } @top-right { content: none; border: 0 } @bottom-right { content: none; border: 0 } @bottom-left { content: none; border: 0 } }
+
+  * { box-sizing: border-box; }
+  html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body { margin: 0; font-family: 'Segoe UI', 'DejaVu Sans Condensed', Arial, sans-serif; font-size: 9.6pt; line-height: 1.42; color: #1f2430; }
+  code, .mono { font-family: Consolas, 'DejaVu Sans Mono', monospace; font-size: 0.95em; }
+
+  .cover { page: cover; height: 297mm; background: #1f2430; color: #fff; position: relative; break-after: page; }
+  .cover .stripe { position: absolute; top: 78mm; left: 0; right: 0; height: 3.2mm; background: #f39c12; }
+  .cover .inner { position: absolute; top: 92mm; left: 17mm; right: 17mm; }
+  .cover h1 { font-size: 30pt; margin: 0 0 3mm; letter-spacing: -0.3pt; }
+  .cover .sub { color: #f39c12; font-weight: 700; font-size: 13.5pt; margin-bottom: 3mm; }
+  .cover .tag { color: #aab2c0; font-size: 10pt; margin-bottom: 14mm; }
+  .cover ol { list-style: none; padding: 0; margin: 0; font-size: 9.6pt; color: #dfe3ea; }
+  .cover li { margin: 0 0 2.4mm; }
+  .cover li b { display: inline-block; width: 9mm; color: #f39c12; font-weight: 600; }
+  .cover .foot { position: absolute; bottom: 13mm; left: 17mm; color: #7d8696; font-style: italic; font-size: 8.4pt; }
+
+  h2 { font-size: 19pt; margin: 0 0 2.5mm; letter-spacing: -0.2pt; }
+  h3 { color: #c87a12; font-size: 12pt; margin: 5mm 0 1.5mm; break-after: avoid; }
+  p { margin: 0 0 2.4mm; }
+  .chapter { break-before: page; }
+  .lead { font-size: 10.2pt; }
+
+  table { width: 100%; border-collapse: collapse; margin: 1.5mm 0 3.5mm; font-size: 8.7pt; break-inside: avoid; }
+  th { background: #2b303b; color: #fff; text-align: left; font-weight: 600; padding: 1.4mm 2mm; }
+  td { padding: 1.3mm 2mm; border-bottom: 0.4pt solid #dde1e8; vertical-align: top; }
+  tr:nth-child(even) td { background: #f4f6f9; }
+  td:first-child { font-weight: 600; }
+
+  figure { margin: 2mm 0 4mm; break-inside: avoid; }
+  figure svg { width: 100%; height: auto; display: block; }
+  figure img { width: 100%; display: block; border: 0.5pt solid #c9ced8; border-radius: 2.5mm; }
+  figcaption { color: #7a8394; font-style: italic; font-size: 8.4pt; margin-top: 1.2mm; }
+
+  .box { border-left: 2.2mm solid #f39c12; background: #fff7ea; padding: 2.4mm 3.2mm; margin: 2mm 0 3.5mm; break-inside: avoid; }
+  .box.green { border-color: #3f9142; background: #eef8ee; }
+  .box.blue  { border-color: #3b6fd6; background: #eef3fc; }
+  .box b:first-child { margin-right: 1mm; }
+  .cols { display: flex; gap: 5mm; }
+  .cols > div { flex: 1; }
+  .ok { color: #2f7d32; font-weight: 700; }
+  .no { color: #c0392b; font-weight: 700; }
+  ol.steps { margin: 1mm 0 3mm; padding-left: 5mm; }
+  ol.steps li { margin-bottom: 1.4mm; }
+</style>
+</head>
+<body>
+<section class="cover">
+  <div class="stripe"></div>
+  <div class="inner">
+    <h1>HomeCloud: Phase 4 Explained</h1>
+    <div class="sub">Storage: buckets for files, volumes for instances</div>
+    <div class="tag">S3 with Garage · access keys · share links · volumes that outlive instances: plain words, lots of pictures</div>
+    <ol>
+      <li><b>1</b>The big idea in one picture</li>
+      <li><b>2</b>Buckets and objects</li>
+      <li><b>3</b>Talking S3: access keys and the aws command</li>
+      <li><b>4</b>Share links</li>
+      <li><b>5</b>Volumes: disks that outlive instances</li>
+      <li><b>6</b>Size limits</li>
+      <li><b>7</b>How we proved it works</li>
+      <li><b>8</b>Try it yourself, and what comes next</li>
+    </ol>
+  </div>
+  <div class="foot">Phase 4 built and tested · storage unit tests + an AWS signature test vector · live demo on the laptop</div>
+</section>
+
+<section>
+  <p style="border:1px solid #d97706;background:#fffbeb;color:#78350f;border-radius:8px;padding:10px 14px;font-size:13.5px"><b>Status note (2026-12-12):</b> this explainer is a snapshot written when Phase 4 was finished, so "what comes next" sections describe the plan at that time. Everything through Phase 9 is now built; for the current state see <code>docs/02-tasks.md</code> and the interview guide.</p>
+<h2>How to read this</h2>
+  <p class="lead">Until now, everything inside an instance disappeared when the instance was replaced, and there was nowhere
+  to keep files. Phase 4 adds the two kinds of storage every cloud has: <b>buckets</b> for files (like S3) and
+  <b>volumes</b> for disks you plug into instances (like EBS).</p>
+  <table>
+    <tr><th style="width:20%">Word</th><th style="width:52%">Plain meaning</th><th>Like in AWS…</th></tr>
+    <tr><td>Bucket</td><td>A named place for files, with an optional size limit</td><td>S3 bucket</td></tr>
+    <tr><td>Object</td><td>One file in a bucket. Its "name" (key) can contain folders: <code>holiday/cat.jpg</code></td><td>S3 object</td></tr>
+    <tr><td>Access key</td><td>A login for programs (id + secret), allowed to use one bucket</td><td>IAM access key</td></tr>
+    <tr><td>Share link</td><td>A web link that downloads one file until it expires</td><td>Presigned URL</td></tr>
+    <tr><td>Volume</td><td>A disk that appears as a folder inside an instance and keeps its data when the instance goes</td><td>EBS volume</td></tr>
+    <tr><td>Garage</td><td>The small open-source S3 server HomeCloud runs for buckets</td><td>(S3 itself)</td></tr>
+  </table>
+  <div class="box"><b>Same safety rule:</b> the S3 port (3900) is only on <code>127.0.0.1</code> for tools on the laptop.
+  Your phone reaches files only through share links on the Console's Tailscale address.</div>
+</section>
+
+<section class="chapter">
+  <h2>1. The big idea in one picture</h2>
+  <figure>
+    <svg viewBox="0 0 680 270" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial" font-size="11">
+      <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#455064"/></marker></defs>
+      <rect x="8" y="20" width="140" height="56" rx="8" fill="#eaf6e9" stroke="#3f9142" stroke-width="1.4"/><text x="78" y="44" text-anchor="middle" font-weight="700">Console</text><text x="78" y="61" text-anchor="middle" fill="#5c6779" font-size="9.5">upload · browse · share</text>
+      <rect x="190" y="20" width="150" height="56" rx="8" fill="#ede7f6" stroke="#6a4fd3" stroke-width="1.4"/><text x="265" y="44" text-anchor="middle" font-weight="700" fill="#4c35a8">hc-api</text><text x="265" y="61" text-anchor="middle" fill="#5c6779" font-size="9.5">checks names, limits; signs S3</text>
+      <rect x="382" y="20" width="150" height="56" rx="8" fill="#fff7ea" stroke="#e8820c" stroke-width="1.4"/><text x="457" y="44" text-anchor="middle" font-weight="700" fill="#b8650a">Garage</text><text x="457" y="61" text-anchor="middle" fill="#5c6779" font-size="9.5">buckets on the SSD</text>
+      <rect x="574" y="20" width="98" height="56" rx="8" fill="#eef3fc" stroke="#3b6fd6"/><text x="623" y="44" text-anchor="middle" font-weight="700" fill="#3b6fd6">aws CLI</text><text x="623" y="61" text-anchor="middle" fill="#5c6779" font-size="9.5">127.0.0.1:3900</text>
+      <line x1="148" y1="48" x2="188" y2="48" stroke="#455064" stroke-width="1.6" marker-end="url(#a)"/>
+      <line x1="340" y1="48" x2="380" y2="48" stroke="#455064" stroke-width="1.6" marker-end="url(#a)"/>
+      <line x1="572" y1="48" x2="534" y2="48" stroke="#455064" stroke-width="1.6" marker-end="url(#a)"/>
+      <rect x="8" y="120" width="664" height="140" rx="12" fill="#fbfcfe" stroke="#8a94a6" stroke-dasharray="5 4"/>
+      <text x="22" y="140" font-weight="700">Volumes: Docker disks plugged into instances</text>
+      <rect x="22" y="156" width="170" height="86" rx="8" fill="#fff" stroke="#8a94a6"/><text x="107" y="178" text-anchor="middle" font-weight="700">instance box-1</text><text x="107" y="196" text-anchor="middle" fill="#5c6779" font-size="9.5">writes /data/proof.txt</text><text x="107" y="214" text-anchor="middle" fill="#a8322a" font-size="9.5">then terminated</text>
+      <rect x="252" y="170" width="170" height="56" rx="8" fill="#ede7f6" stroke="#6a4fd3" stroke-width="1.4"/><text x="337" y="194" text-anchor="middle" font-weight="700" fill="#4c35a8">volume "data"</text><text x="337" y="211" text-anchor="middle" fill="#5c6779" font-size="9.5">the file stays here</text>
+      <rect x="482" y="156" width="170" height="86" rx="8" fill="#fff" stroke="#8a94a6"/><text x="567" y="178" text-anchor="middle" font-weight="700">instance box-2</text><text x="567" y="196" text-anchor="middle" fill="#5c6779" font-size="9.5">launched with "data"</text><text x="567" y="214" text-anchor="middle" fill="#2f7d32" font-size="9.5">reads /data/proof.txt ✓</text>
+      <line x1="192" y1="198" x2="250" y2="198" stroke="#455064" stroke-width="1.6" marker-end="url(#a)"/>
+      <line x1="422" y1="198" x2="480" y2="198" stroke="#455064" stroke-width="1.6" marker-end="url(#a)"/>
+    </svg>
+    <figcaption>Figure 1.1: Buckets hold files you reach by name; volumes hold an instance's data across replacements.</figcaption>
+  </figure>
+  <table>
+    <tr><th style="width:46%">From the Console you can…</th><th>Where</th></tr>
+    <tr><td>Create a bucket with a size limit; browse folders; upload (with progress) and download</td><td>Storage → Buckets</td></tr>
+    <tr><td>Make a share link that expires in 1 hour, 1 day or 7 days; revoke it</td><td>Bucket → link icon / Share links tab</td></tr>
+    <tr><td>Create an access key and copy ready-made <code>aws</code> commands</td><td>Bucket → Access keys</td></tr>
+    <tr><td>Create a volume, attach it to a stopped instance, or pick it when launching</td><td>Compute → Volumes, Launch instance</td></tr>
+  </table>
+</section>
+
+<section class="chapter">
+  <h2>2. Buckets and objects</h2>
+  <p>A bucket is a flat list of objects. "Folders" are just part of the object's name: uploading <code>holiday/cat.jpg</code>
+  makes a <code>holiday/</code> folder appear in the browser. Garage stores everything on the laptop's SSD, in a Docker volume.</p>
+  <table>
+    <tr><th style="width:30%">Rule</th><th>Why</th></tr>
+    <tr><td>Names: 3–63 lowercase letters, digits, dashes, dots</td><td>The S3 standard, so every S3 tool accepts them. "My Photos" gets the hint "Use my-photos"</td></tr>
+    <tr><td>Uploads from the Console: up to 1 GB per file</td><td>Bigger files belong to the <code>aws</code> CLI, which can resume</td></tr>
+    <tr><td>Delete a bucket only when it's empty</td><td>HomeCloud never deletes your files in bulk by accident</td></tr>
+  </table>
+  <h3>2.1 How an upload travels</h3>
+  <figure>
+    <svg viewBox="0 0 680 100" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial" font-size="11">
+      <defs><marker id="b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#455064"/></marker></defs>
+      <rect x="8" y="22" width="140" height="50" rx="8" fill="#eaf6e9" stroke="#3f9142"/><text x="78" y="45" text-anchor="middle" font-weight="700">your browser</text><text x="78" y="61" text-anchor="middle" fill="#5c6779" font-size="9.5">progress bar</text>
+      <rect x="196" y="22" width="140" height="50" rx="8" fill="#f6f7f9" stroke="#8a94a6"/><text x="266" y="45" text-anchor="middle" font-weight="700">Console (nginx)</text><text x="266" y="61" text-anchor="middle" fill="#5c6779" font-size="9.5">streams, no buffering</text>
+      <rect x="384" y="22" width="140" height="50" rx="8" fill="#ede7f6" stroke="#6a4fd3"/><text x="454" y="45" text-anchor="middle" font-weight="700" fill="#4c35a8">hc-api</text><text x="454" y="61" text-anchor="middle" fill="#5c6779" font-size="9.5">size + limit check, signs</text>
+      <rect x="572" y="22" width="100" height="50" rx="8" fill="#fff7ea" stroke="#e8820c"/><text x="622" y="51" text-anchor="middle" font-weight="700" fill="#b8650a">Garage</text>
+      <line x1="148" y1="47" x2="194" y2="47" stroke="#455064" stroke-width="1.6" marker-end="url(#b)"/>
+      <line x1="336" y1="47" x2="382" y2="47" stroke="#455064" stroke-width="1.6" marker-end="url(#b)"/>
+      <line x1="524" y1="47" x2="570" y2="47" stroke="#455064" stroke-width="1.6" marker-end="url(#b)"/>
+    </svg>
+    <figcaption>Figure 2.1: The file flows straight through; nothing keeps a full copy in memory.</figcaption>
+  </figure>
+  <div class="box blue"><b>The signature:</b> every S3 request must be signed with a secret key (AWS "Signature Version 4"). HomeCloud
+  does it with Node's built-in crypto, no extra library, and a test checks it against AWS's own published example.</div>
+</section>
+
+<section class="chapter">
+  <h2>3. Talking S3: access keys and the aws command</h2>
+  <p>Programs log in to S3 with an <b>access key</b>: an id (<code>GK…</code>) and a secret. On a bucket's <b>Access keys</b>
+  tab you create one; the Console shows the secret <b>once</b> together with these lines for PowerShell:</p>
+  <table>
+    <tr><th>Step</th><th>Command (example)</th></tr>
+    <tr><td>Save the key in a profile</td><td><code>aws configure set aws_access_key_id GK… --profile homecloud</code><br><code>aws configure set aws_secret_access_key … --profile homecloud</code><br><code>aws configure set region home-1 --profile homecloud</code></td></tr>
+    <tr><td>List the bucket</td><td><code>aws --profile homecloud --endpoint-url http://127.0.0.1:3900 s3 ls s3://photos/</code></td></tr>
+    <tr><td>Copy a file in</td><td><code>aws --profile homecloud --endpoint-url http://127.0.0.1:3900 s3 cp cat.jpg s3://photos/</code></td></tr>
+  </table>
+  <div class="box"><b>Secrets stay secret:</b> HomeCloud doesn't store the key's secret (only Garage knows it). Lost it? Delete the
+  key and make a new one. HomeCloud's own key comes from <code>secrets/hc.env</code>, like every other secret.</div>
+  <div class="box green"><b>Each key is limited to one bucket:</b> a leaked key can't read your other buckets. AWS calls this
+  "least privilege".</div>
+</section>
+
+<section class="chapter">
+  <h2>4. Share links</h2>
+  <p>Next to every file there is a link button. Pick how long the link should work (1 hour, 1 day or 7 days) and copy it. Anyone with
+  the link can download that <b>one file</b> until it expires, from any device on your Tailscale network, without a HomeCloud login.</p>
+  <figure>
+    <svg viewBox="0 0 680 120" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial" font-size="11">
+      <defs><marker id="c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#455064"/></marker></defs>
+      <rect x="8" y="30" width="150" height="56" rx="8" fill="#eef3fc" stroke="#3b6fd6"/><text x="83" y="54" text-anchor="middle" font-weight="700" fill="#3b6fd6">phone</text><text x="83" y="71" text-anchor="middle" fill="#5c6779" font-size="9.5">opens the link</text>
+      <rect x="200" y="30" width="200" height="56" rx="8" fill="#f6f7f9" stroke="#8a94a6"/><text x="300" y="54" text-anchor="middle" font-weight="700">…ts.net/share/&lt;random&gt;</text><text x="300" y="71" text-anchor="middle" fill="#5c6779" font-size="9.5">the Console's address</text>
+      <rect x="442" y="30" width="230" height="56" rx="8" fill="#ede7f6" stroke="#6a4fd3"/><text x="557" y="54" text-anchor="middle" font-weight="700" fill="#4c35a8">hc-api checks the token</text><text x="557" y="71" text-anchor="middle" fill="#5c6779" font-size="9.5">valid? stream the file · expired? "410 Gone"</text>
+      <line x1="158" y1="58" x2="198" y2="58" stroke="#455064" stroke-width="1.6" marker-end="url(#c)"/>
+      <line x1="400" y1="58" x2="440" y2="58" stroke="#455064" stroke-width="1.6" marker-end="url(#c)"/>
+    </svg>
+    <figcaption>Figure 4.1: The random part of the link is the key, like an S3 presigned URL.</figcaption>
+  </figure>
+  <table>
+    <tr><th style="width:36%">Detail</th><th>Why</th></tr>
+    <tr><td>Only a fingerprint (hash) of the link is stored</td><td>Even the database can't be used to rebuild a link</td></tr>
+    <tr><td>Links can be revoked at any time</td><td>The Share links tab lists active links with their download count</td></tr>
+    <tr><td>Not a real S3 presigned URL</td><td>Those break behind Tailscale's address rewriting; this works with what you already have</td></tr>
+  </table>
+  <div class="box"><b>Tip:</b> set your Console's Tailscale address once in <b>Settings → Alerts</b>. Then links you make on the laptop
+  also open on your phone.</div>
+</section>
+
+<section class="chapter">
+  <h2>5. Volumes: disks that outlive instances</h2>
+  <p>An instance's own files live inside its container, so they vanish when the container is replaced. A <b>volume</b> is a separate
+  disk. Attach it at a folder like <code>/data</code>, and what's written there stays on the volume.</p>
+  <table>
+    <tr><th style="width:34%">You do</th><th>HomeCloud does</th></tr>
+    <tr><td>Create volume "data", 1 GB</td><td>Creates a Docker volume <code>hc-vol-…</code></td></tr>
+    <tr><td>Attach it to a <b>stopped</b> instance at <code>/data</code></td><td>On the next start it makes a new container with the volume mounted (a container's disks are fixed when it's created)</td></tr>
+    <tr><td>Or pick it in <b>Launch instance</b></td><td>The instance starts with it already attached</td></tr>
+    <tr><td>Terminate the instance</td><td>The volume is set free; its data stays</td></tr>
+    <tr><td>Delete the volume</td><td>Only when it's not attached, and only after you type its name</td></tr>
+  </table>
+  <div class="box blue"><b>Why "stopped" first?</b> Pulling a disk out of a running machine can corrupt what it was writing. AWS has the
+  same rule for root volumes. HomeCloud says so in plain words if you try.</div>
+</section>
+
+<section class="chapter">
+  <h2>6. Size limits</h2>
+  <table>
+    <tr><th style="width:18%">Thing</th><th style="width:34%">Limit</th><th>How it's enforced</th></tr>
+    <tr><td>Bucket</td><td>Hard: Garage refuses writes past it</td><td>The Console warns before uploading: "Not enough room in photos: this file is 2 GB, but only 1.2 GB of its 5 GB limit is free."</td></tr>
+    <tr><td>Volume</td><td>Soft: measured every minute</td><td>Docker can't cap a plain volume, so HomeCloud measures it and marks it <b>over-quota</b> (and in Phase 5 an alarm can push to your phone)</td></tr>
+  </table>
+  <div class="box green"><b>The laptop's SSD is shared by everything.</b> Limits stop one bucket or volume from quietly filling the disk that Windows,
+  WSL and every other service need.</div>
+</section>
+
+<section class="chapter">
+  <h2>7. How we proved it works</h2>
+  <table>
+    <tr><th style="width:62%">Live demo step (real laptop, real Garage)</th><th>Result</th></tr>
+    <tr><td>Create bucket <code>p4-test-photos</code> with a 5 GB limit; "My Photos" refused with a fix</td><td class="ok">✓</td></tr>
+    <tr><td>Upload <code>holiday/cat.txt</code> through the Console API; the browser shows folder → file</td><td class="ok">✓</td></tr>
+    <tr><td>Create an access key; list the bucket with a standard S3 request on 127.0.0.1:3900 (what <code>aws s3 ls</code> sends)</td><td class="ok">✓</td></tr>
+    <tr><td>Share link downloads the exact file without signing in; after revoking: "410 Gone"</td><td class="ok">✓</td></tr>
+    <tr><td>Delete the bucket while it still has a file</td><td class="no">refused, with the reason</td></tr>
+    <tr><td>Volume: write <code>/data/proof.txt</code> on box-1 → terminate → launch box-2 with the volume → read it</td><td class="ok">file is still there</td></tr>
+    <tr><td>Detach from a running instance</td><td class="no">refused: "Stop p4-box-2 first"</td></tr>
+    <tr><td>Clean up: bucket, key, volume, instances</td><td class="ok">✓</td></tr>
+  </table>
+  <p>Plus automated tests: bucket names, folder paths, volume attach rules and mounting, share link expiry/revoke, and the S3 signature
+  against AWS's example.</p>
+  <h3>7.1 Bumps we hit</h3>
+  <table>
+    <tr><th style="width:36%">Bump</th><th>What we did</th></tr>
+    <tr><td>Garage 2's admin API is new</td><td>Probed every call on a throwaway Garage first, then wrote the client to match</td></tr>
+    <tr><td>The secrets script rewrote <code>hc.env</code> with only one key</td><td>It now keeps every existing value and only adds missing ones</td></tr>
+    <tr><td>nginx allows 1 MB uploads by default</td><td>Raised to 1 GB for uploads, streamed without buffering</td></tr>
+  </table>
+</section>
+
+<section class="chapter">
+  <h2>8. Try it yourself, and what comes next</h2>
+  <ol class="steps">
+    <li><b>Buckets → Create bucket</b> <code>photos</code>, 5 GB. Open it and <b>Upload file</b>: watch the progress bar.</li>
+    <li>Press the link icon next to the file, pick <b>1 day</b>, copy, and open it on your phone (set Settings → Alerts → Console address first).</li>
+    <li><b>Access keys → Create access key</b>. Install the aws CLI once (<code>winget install Amazon.AWSCLI</code>), paste the lines, and run the <code>s3 ls</code> line.</li>
+    <li><b>Volumes → Create volume</b> <code>data</code>, 1 GB. <b>Launch instance</b> (BusyBox) and pick the volume at <code>/data</code>.</li>
+    <li>In WSL: <code>docker exec hc-&lt;instance id&gt; sh -c 'echo hi &gt; /data/hello.txt'</code>. Terminate it, launch a new one with the same volume,
+      and <code>cat /data/hello.txt</code>: still there.</li>
+  </ol>
+  <h3>Next: Phase 5 (Monitoring)</h3>
+  <p>Logs, metrics, dashboards and alarms that push to your phone, including "volume over its size limit" and "bucket almost full" alarms
+  that use what Phase 4 measures. See the Phase 5 PDF.</p>
+</section>
+</body>
+</html>

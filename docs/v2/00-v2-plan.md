@@ -2,6 +2,25 @@
 
 > **Status:** Approved 2026-12-08 → ADR-0004 (v2), ADR-0005 (keep Windows + WSL2), ADR-0006 (hybrid AWS).
 > Build steps: [02-phase-plans.md](02-phase-plans.md) · checklist: [../02-tasks.md](../02-tasks.md) · UI design: `../../design/console-batch1/`.
+
+> **Plan vs. what was built (read this first).** This overview was written *before* building (2026-12-08). The ideas
+> hold, but some details changed during the build. Where this page and the code disagree, the code, the ADRs
+> (0004–0010) and [../02-tasks.md](../02-tasks.md) are right. The main differences:
+> - **Logs and alarms:** Vector ships logs (not Fluent Bit); hc-api evaluates alarms itself (not vmalert).
+>   VictoriaMetrics keeps **30 days**, VictoriaLogs **7 days**.
+> - **Subnets:** every subnet is a normal Docker bridge (`gateway_mode_ipv4=nat-unprotected`). A *data* subnet has
+>   no internet because hc-netd's `HC-VPC` chain drops anything leaving the VPC. Private subnets do have outbound internet.
+> - **Templates** use AWS-style type names: `HC::EC2::VPC`, `HC::EC2::Subnet`, `HC::ECS::Service`, `HC::S3::Bucket`…
+>   (see `templates/web-demo.yaml`).
+> - **S3 endpoint** is `http://127.0.0.1:3900`; share links are HomeCloud tokens at `/share/<token>`; volume sizes are
+>   soft quotas (checked every 60 s).
+> - **AWS:** hc-api deploys through change sets; auto-stop at 23:00 applies to the burst EC2 only; the labs stack is
+>   Lambda only.
+> - **Eco mode** switches the power plan and slows stats on battery (it doesn't pause services). "Updates" means
+>   HomeCloud's own updates (Phase 8.2), not OS updates.
+> - **Built after this plan:** 8.1 encrypted backups, 8.2 self-updates, 8.3 photos and versioning, and Phase 9 (the AI
+>   Assistant on the GPU, ADR-0010). Queues use ElasticMQ (SQS-compatible), not NATS/Valkey.
+
 > **Companion file:** [01-claude-design-prompt.md](01-claude-design-prompt.md), a ready-to-paste prompt for designing the Console UI.
 
 ---
@@ -95,10 +114,10 @@ This makes the Console feel like AWS and lets you filter and add up costs.
 |---|---|
 | VPC `10.10.0.0/16` | A record in hc-api. It reserves the block and refuses any new VPC that overlaps it (IPAM) |
 | Subnet `10.10.1.0/24` | A Docker bridge network created with exactly that subnet |
-| Private / data subnet | A Docker network marked `internal: true`, so it gets no internet |
-| Security group | Firewall rules (iptables `DOCKER-USER` chain) that hc-api writes for you |
+| Private / data subnet | A Docker bridge per subnet. Private subnets can reach out to the internet; a *data* subnet can't, because hc-netd's `HC-VPC` rule drops anything leaving the VPC |
+| Security group | Firewall rules that hc-api works out and hc-netd applies (iptables chains `HC-VPC` and `HC-SG-<subnet>`, jumped to from `DOCKER-USER`) |
 | Internet gateway / ELB | Traefik is the only door in. It's reachable on Tailscale, and later through Cloudflare if you want public apps |
-| Route 53 | Small local DNS, so `web-1.home.internal` points to the right container |
+| Route 53 | Names like `web-1.home.internal` that answer inside the subnet (Docker network aliases); the DNS page lists them |
 
 The plan avoids clashes on purpose: the laptop uses `10.10.x`, AWS uses `10.20.x`, and Tailscale joins
 them, so later an instance on the laptop can talk to an EC2 instance in AWS.
@@ -119,7 +138,7 @@ them, so later an instance on the laptop can talk to an EC2 instance in AWS.
 | `t.micro` | 0.5 core | 256 MB | small web apps |
 | `t.small` | 1 core | 512 MB | APIs, small DBs |
 | `t.medium` | 2 cores | 1 GB | heavier apps |
-| `g.small` | 2 cores + GPU | 1 GB | GTX 1650 Ti jobs (Phase 8) |
+| `g.small` | 2 cores + GPU | 1.5 GB | GTX 1650 Ti jobs |
 
 hc-api **refuses to launch** something that would break the RAM budget. That's your "service quota".
 
@@ -138,7 +157,7 @@ Console then shows K3s workloads next to services.
 
 - **Buckets** are served by **Garage**, a small S3-compatible server that stores files on the SSD.
   Anything that speaks S3 works with it, including the real `aws` CLI:
-  `aws s3 cp photo.jpg s3://photos/ --endpoint-url http://s3.home.internal`.
+  `aws s3 cp photo.jpg s3://photos/ --endpoint-url http://127.0.0.1:3900`.
 - The Console gets a **file browser** (upload, download, delete), **presigned share links** and a
   **size quota per bucket**.
 - **Volumes** are Docker volumes with a size limit. Attach one to an instance like an EBS disk.
@@ -160,11 +179,11 @@ Console then shows K3s workloads next to services.
 |---|---|---|
 | Log groups / streams | VictoriaLogs, one stream per instance or service | Console → **Logs**: search, filter, live tail |
 | Metrics | VictoriaMetrics + hc-agent (Windows host) + docker stats (containers) | Console → resource page → **Monitoring** tab |
-| Alarms | vmalert rules, e.g. "CPU > 80% for 5 min" or "disk > 85%" | Console → **Alarms**, plus a push to your phone (ntfy) |
+| Alarms | Rules hc-api checks every 30 s, e.g. "CPU > 80% for 5 min" or "disk > 85%" | Console → **Alarms**, plus a push to your phone (ntfy) |
 | Dashboards | Graphs built into the Console (Grafana optional) | Console → **Dashboards** |
 | CloudTrail | hc-api writes every action to an audit log | Console → **Audit log** |
 
-The stack keeps 7 days of data and uses ≈ 0.35 GB of RAM.
+Metrics are kept 30 days and logs 7 days; the monitoring containers are capped at about 0.55 GB of RAM together.
 
 ---
 
@@ -194,21 +213,21 @@ You describe a whole setup in one YAML file, using the **same syntax as CloudFor
 CloudFormation twice for the price of once.
 
 ```yaml
-# templates/web-demo.yaml
+# shortened from templates/web-demo.yaml (the real one also has a secret, a parameter, a queue and a flag)
 Description: Small web app with a bucket
 Resources:
   DemoVpc:
-    Type: HC::Network::VPC
-    Properties: { CidrBlock: 10.10.0.0/16 }
+    Type: HC::EC2::VPC
+    Properties: { Name: demo-vpc, CidrBlock: 10.50.0.0/16 }
   WebSubnet:
-    Type: HC::Network::Subnet
-    Properties: { VpcId: !Ref DemoVpc, CidrBlock: 10.10.1.0/24, Public: true }
+    Type: HC::EC2::Subnet
+    Properties: { VpcId: !Ref DemoVpc, Name: public, CidrBlock: 10.50.1.0/24, Type: public }
   Web:
-    Type: HC::Compute::Service
-    Properties: { Image: nginx:1.27-alpine, Size: t.micro, DesiredCount: 2, SubnetId: !Ref WebSubnet, Port: 80 }
+    Type: HC::ECS::Service
+    Properties: { Name: demo-web, Image: traefik/whoami:v1.10.3, Size: t.nano, DesiredCount: 2, SubnetId: !Ref WebSubnet, Port: 80 }
   Photos:
-    Type: HC::Storage::Bucket
-    Properties: { QuotaGB: 5 }
+    Type: HC::S3::Bucket
+    Properties: { BucketName: demo-files, QuotaGiB: 1 }
 Outputs:
   Url: { Value: !GetAtt Web.Url }
 ```
@@ -236,7 +255,7 @@ just like AWS.
 4. **The real VPC:** the same CIDR ideas from section 5, now with a real Internet Gateway and route tables.
 
 ### How the Console controls AWS
-- hc-api uses the AWS SDK to call **CloudFormation** (`CreateStack`, `UpdateStack`, `DeleteStack`) and
+- hc-api uses the AWS SDK to call **CloudFormation** (change sets: create, review, execute; `DeleteStack`) and
   **EC2** (`StartInstances` / `StopInstances`).
 - The templates live in `aws/cfn/*.yaml` in Git, so a new AWS account is one click (or one command) away.
 - **Least privilege:** a dedicated IAM role or user for HomeCloud that can only touch resources tagged
@@ -244,7 +263,7 @@ just like AWS.
 
 ### Money safety (set this up first)
 - **AWS Budgets** e-mails you at 50%, 80% and 100% of a monthly limit you choose. It's free.
-- **Auto-stop:** the Console stops every on-demand stack at 23:00 unless you tick "keep running".
+- **Auto-stop:** the burst EC2 instance is stopped at 23:00 (Asia/Kolkata) every night.
 - **Cost page** in the Console: this month's spend, the forecast, and what's running *right now* with its cost per hour.
   We cache the data once a day, because the Cost Explorer API charges per request.
 - **Cost traps** we avoid by design: NAT Gateway, EKS, idle public IPv4 addresses and forgotten load balancers.
@@ -270,7 +289,7 @@ just like AWS.
 | CLI | `hc`, a small TypeScript CLI that calls hc-api | Mirrors `aws` CLI habits |
 | Gateway / LB | Traefik v3 | Already in v1; discovers containers on its own |
 | S3 | Garage (ADR vs SeaweedFS / MinIO) | Light, S3-compatible |
-| Logs / metrics / alarms | VictoriaLogs, VictoriaMetrics, vmalert, Fluent Bit, hc-agent metrics, docker stats | Lowest RAM for the features |
+| Logs / metrics / alarms | VictoriaLogs, VictoriaMetrics, Vector, alarms evaluated by hc-api, hc-agent metrics, docker stats | Lowest RAM for the features |
 | Phone alerts | ntfy | Tiny, self-hosted push |
 | Access | Tailscale only + Console login with 2FA | Zero open ports, as in v1 |
 | Docker access | Only hc-api talks to Docker, through a socket proxy that allows only the API calls it needs | Whoever holds the Docker socket is root, so we keep it locked down |
@@ -293,7 +312,7 @@ changes how the code looks.
 | 3 · Compute | Launch instances and services and scale them | Kill a container and it comes back; scale 1 → 3 behind Traefik |
 | 4 · Storage | Create buckets and volumes with quotas | Upload in the UI, list with `aws s3 ls --endpoint-url …` |
 | 5 · Monitoring | Search logs, see graphs, set alarms, read the audit log | CPU alarm sends a push to your phone |
-| 6 · Templates + CLI | Build or remove whole setups from one YAML file | `hc stack deploy` / `delete` of `web-demo` |
+| 6 · App services + Templates + CLI | Parameter Store, Secrets Manager, KMS, SQS, SNS, AppConfig; build or remove whole setups from one YAML file | data subnet reads a secret via an endpoint; `hc stack deploy` / `delete` of `web-demo` |
 | 7 · Hybrid AWS | Run CloudFormation stacks from the Console with budget guards | Start burst EC2 → it joins `10.20.x` → ping from home → Stop → cost shown |
 | 8 · Extras | Pick one at a time (list below) | One demo per extra |
 

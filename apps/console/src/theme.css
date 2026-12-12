@@ -1,0 +1,101 @@
+/* Design tokens. Started from design/console-batch1/README.md; palette v2 (2026-12-09, owner feedback):
+   calmer slate surfaces + one indigo accent for actions and selection. Green / amber / red now mean
+   status only, green + orange stay the home-1 / AWS region colours. Dark is default; light via [data-theme="light"]. */
+@import "tailwindcss";
+@import "@fontsource/inter/400.css";
+@import "@fontsource/inter/500.css";
+@import "@fontsource/inter/600.css";
+@import "@fontsource/jetbrains-mono/400.css";
+@import "@fontsource/jetbrains-mono/500.css";
+@import "@fontsource/jetbrains-mono/600.css";
+
+:root {
+  --bg: #0b0f17; --surface: #111723; --surface2: #161e2c; --surface3: #1d2738;
+  --border: #212b3b; --border2: #2e3a4f;
+  --text: #e8edf5; --muted: #9ba7b9; --faint: #75839a;
+  --accent: #8ea2ff; --accent-bg: rgba(110,135,255,.16);
+  --primary: #4f6bed; --primary-hover: #6079f0; --on-primary: #ffffff;
+  --green: #34d399; --green-bg: rgba(52,211,153,.13);
+  --orange: #fb923c; --orange-bg: rgba(251,146,60,.14);
+  --purple: #b197fc; --purple-bg: rgba(177,151,252,.14);
+  --red: #f87171; --red-bg: rgba(248,113,113,.14);
+  --amber: #fbbf24; --amber-bg: rgba(251,191,36,.13);
+  --blue: #60a5fa; --blue-bg: rgba(96,165,250,.14);
+  --card-shadow: 0 1px 0 rgba(255,255,255,.025) inset, 0 1px 2px rgba(0,0,0,.25);
+  --card-hover-shadow: 0 1px 0 rgba(255,255,255,.04) inset, 0 6px 18px rgba(0,0,0,.35);
+  --glow: radial-gradient(900px 320px at 50% -140px, rgba(79,107,237,.16), transparent 70%);
+  --shadow: 0 16px 48px rgba(0,0,0,.55); --scrim: rgba(3,6,12,.62);
+  color-scheme: dark;
+}
+[data-theme="light"] {
+  --bg: #f3f5f9; --surface: #ffffff; --surface2: #f8fafc; --surface3: #eef2f7;
+  --border: #e2e7ef; --border2: #cdd5e1;
+  --text: #0f172a; --muted: #475467; --faint: #667085;
+  --accent: #3550d6; --accent-bg: rgba(53,80,214,.09);
+  --primary: #3550d6; --primary-hover: #2b44bf; --on-primary: #ffffff;
+  --green: #0b8a5e; --green-bg: rgba(11,138,94,.10);
+  --orange: #c2410c; --orange-bg: rgba(194,65,12,.09);
+  --purple: #6941c6; --purple-bg: rgba(105,65,198,.09);
+  --red: #d92d20; --red-bg: rgba(217,45,32,.09);
+  --amber: #a16207; --amber-bg: rgba(202,138,4,.12);
+  --blue: #1d64d8; --blue-bg: rgba(29,100,216,.09);
+  --card-shadow: 0 1px 2px rgba(16,24,40,.05), 0 1px 3px rgba(16,24,40,.04);
+  --card-hover-shadow: 0 4px 14px rgba(16,24,40,.09), 0 1px 3px rgba(16,24,40,.06);
+  --glow: radial-gradient(900px 320px at 50% -140px, rgba(53,80,214,.08), transparent 70%);
+  --shadow: 0 16px 48px rgba(16,24,40,.16); --scrim: rgba(15,23,42,.38);
+  color-scheme: light;
+}
+
+@theme inline {
+  --color-bg: var(--bg); --color-surface: var(--surface); --color-surface2: var(--surface2); --color-surface3: var(--surface3);
+  --color-line: var(--border); --color-line2: var(--border2);
+  --color-fg: var(--text); --color-muted: var(--muted); --color-faint: var(--faint);
+  --color-green: var(--green); --color-green-bg: var(--green-bg);
+  --color-orange: var(--orange); --color-orange-bg: var(--orange-bg);
+  --color-purple: var(--purple); --color-purple-bg: var(--purple-bg);
+  --color-red: var(--red); --color-red-bg: var(--red-bg);
+  --color-amber: var(--amber); --color-amber-bg: var(--amber-bg);
+  --color-blue: var(--blue); --color-blue-bg: var(--blue-bg);
+  --color-primary: var(--primary); --color-primary-hover: var(--primary-hover); --color-on-primary: var(--on-primary);
+  --color-accent: var(--accent); --color-accent-bg: var(--accent-bg);
+  --shadow-card: var(--card-shadow); --shadow-card-hover: var(--card-hover-shadow);
+  --font-sans: Inter, ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+}
+
+/* Element defaults live in the base layer: unlayered CSS would beat every Tailwind utility (a plain
+   `button { color: inherit }` turned the white text of primary buttons dark in the light theme). */
+@layer base {
+  html, body, #root { height: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 13px/1.45 var(--font-sans); -webkit-font-smoothing: antialiased; font-feature-settings: "cv11", "ss01"; }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  button:disabled { cursor: not-allowed; }
+  ::selection { background: var(--accent-bg); }
+}
+.hc-glow { background-image: var(--glow); background-repeat: no-repeat; }
+/* Thin, theme-aware scrollbars */
+* { scrollbar-width: thin; scrollbar-color: var(--border2) transparent; }
+input[type="range"] { accent-color: var(--primary); }
+
+@keyframes hcIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes hcSlide { from { opacity: 0; transform: translateX(32px); } to { opacity: 1; transform: none; } }
+@keyframes hcShimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+@keyframes hcPulse { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+.hc-in { animation: hcIn .18s ease both; }
+/* Maximize: the dim layer fades, the window rises and scales in with a soft landing. */
+@keyframes hcFade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes hcPop { from { opacity: 0; transform: translateY(10px) scale(.965); } to { opacity: 1; transform: none; } }
+.hc-fade { animation: hcFade .2s ease-out both; }
+.hc-pop { animation: hcPop .3s cubic-bezier(.25,1,.5,1) both; }
+/* The outline that follows the pointer while a box is resized (components/panel.tsx). */
+.hc-ghost { position: absolute; left: 0; top: 0; z-index: 20; pointer-events: none; border-radius: 12px;
+  border: 2px solid var(--accent); background: color-mix(in srgb, var(--accent) 9%, transparent);
+  box-shadow: 0 10px 30px color-mix(in srgb, var(--accent) 18%, transparent); }
+@media (prefers-reduced-motion: reduce) { .hc-in, .hc-slide, .hc-fade, .hc-pop { animation: none; } }
+.hc-slide { animation: hcSlide .2s ease both; }
+.hc-skel { background: linear-gradient(90deg, var(--surface) 25%, var(--surface3) 50%, var(--surface) 75%); background-size: 200% 100%; animation: hcShimmer 1.4s linear infinite; border-radius: 8px; }
+.hc-pulse { animation: hcPulse 2s ease-in-out infinite; }
+.label { font-size: 11px; font-weight: 500; text-transform: uppercase; letter-spacing: .08em; color: var(--faint); }

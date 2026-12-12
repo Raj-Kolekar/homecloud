@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>HomeCloud: Updates Explained</title>
+<style>
+  @page { size: A4; margin: 17mm 16mm 16mm 16mm;
+    @top-left  { content: "HomeCloud · Phase 8.2"; font: 700 8.5pt 'Segoe UI', Arial, sans-serif; color: #1f2430; vertical-align: bottom; padding-bottom: 3mm; border-bottom: 0.4pt solid #c9ced8; }
+    @top-right { content: "Updates · built 2026-12-10"; font: 400 8pt 'Segoe UI', Arial, sans-serif; color: #7a8394; vertical-align: bottom; padding-bottom: 3mm; border-bottom: 0.4pt solid #c9ced8; }
+    @bottom-right { content: counter(page); font: 400 8pt 'Segoe UI', Arial, sans-serif; color: #7a8394; vertical-align: top; padding-top: 3mm; border-top: 0.4pt solid #c9ced8; }
+    @bottom-left { content: ""; border-top: 0.4pt solid #c9ced8; }
+  }
+  @page cover { margin: 0; @top-left { content: none; border: 0 } @top-right { content: none; border: 0 } @bottom-right { content: none; border: 0 } @bottom-left { content: none; border: 0 } }
+
+  * { box-sizing: border-box; }
+  html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body { margin: 0; font-family: 'Segoe UI', 'DejaVu Sans Condensed', Arial, sans-serif; font-size: 9.6pt; line-height: 1.42; color: #1f2430; }
+  code, .mono { font-family: Consolas, 'DejaVu Sans Mono', monospace; font-size: 0.95em; }
+
+  .cover { page: cover; height: 297mm; background: #1f2430; color: #fff; position: relative; break-after: page; }
+  .cover .stripe { position: absolute; top: 78mm; left: 0; right: 0; height: 3.2mm; background: #f39c12; }
+  .cover .inner { position: absolute; top: 92mm; left: 17mm; right: 17mm; }
+  .cover h1 { font-size: 30pt; margin: 0 0 3mm; letter-spacing: -0.3pt; }
+  .cover .sub { color: #f39c12; font-weight: 700; font-size: 13.5pt; margin-bottom: 3mm; }
+  .cover .tag { color: #aab2c0; font-size: 10pt; margin-bottom: 14mm; }
+  .cover ol { list-style: none; padding: 0; margin: 0; font-size: 9.6pt; color: #dfe3ea; }
+  .cover li { margin: 0 0 2.4mm; }
+  .cover li b { display: inline-block; width: 9mm; color: #f39c12; font-weight: 600; }
+  .cover .foot { position: absolute; bottom: 13mm; left: 17mm; color: #7d8696; font-style: italic; font-size: 8.4pt; }
+
+  h2 { font-size: 19pt; margin: 0 0 2.5mm; letter-spacing: -0.2pt; }
+  h3 { color: #c87a12; font-size: 12pt; margin: 5mm 0 1.5mm; break-after: avoid; }
+  p { margin: 0 0 2.4mm; }
+  .chapter { break-before: page; }
+  .lead { font-size: 10.2pt; }
+
+  table { width: 100%; border-collapse: collapse; margin: 1.5mm 0 3.5mm; font-size: 8.7pt; break-inside: avoid; }
+  th { background: #2b303b; color: #fff; text-align: left; font-weight: 600; padding: 1.4mm 2mm; }
+  td { padding: 1.3mm 2mm; border-bottom: 0.4pt solid #dde1e8; vertical-align: top; }
+  tr:nth-child(even) td { background: #f4f6f9; }
+  td:first-child { font-weight: 600; }
+
+  figure { margin: 2mm 0 4mm; break-inside: avoid; }
+  figure svg { width: 100%; height: auto; display: block; }
+  figure img { width: 100%; display: block; border: 0.5pt solid #c9ced8; border-radius: 2.5mm; }
+  figcaption { color: #7a8394; font-style: italic; font-size: 8.4pt; margin-top: 1.2mm; }
+
+  .box { border-left: 2.2mm solid #f39c12; background: #fff7ea; padding: 2.4mm 3.2mm; margin: 2mm 0 3.5mm; break-inside: avoid; }
+  .box.green { border-color: #3f9142; background: #eef8ee; }
+  .box.blue  { border-color: #3b6fd6; background: #eef3fc; }
+  .box b:first-child { margin-right: 1mm; }
+  .cols { display: flex; gap: 5mm; }
+  .cols > div { flex: 1; }
+  .ok { color: #2f7d32; font-weight: 700; }
+  .no { color: #c0392b; font-weight: 700; }
+  ol.steps { margin: 1mm 0 3mm; padding-left: 5mm; }
+  ol.steps li { margin-bottom: 1.4mm; }
+</style>
+</head>
+<body>
+<section class="cover">
+  <div class="stripe"></div>
+  <div class="inner">
+    <h1>HomeCloud: Updates Explained</h1>
+    <div class="sub">Phase 8.2: new versions from the Console, with rollback</div>
+    <div class="tag">GitHub CI · ghcr.io images · hc-updater · health check · automatic rollback · nightly window · plain words, lots of pictures</div>
+    <ol>
+      <li><b>1</b>The big idea in one picture</li>
+      <li><b>2</b>What happens when you press Update</li>
+      <li><b>3</b>Safety rails</li>
+      <li><b>4</b>The schedule and the token</li>
+      <li><b>5</b>Your one-time setup, and how we proved it</li>
+    </ol>
+  </div>
+  <div class="foot">Phase 8.2 built and tested · ADR-0009 · images built in a scratch copy · your one-time setup pending</div>
+</section>
+
+<section>
+  <h2>How to read this</h2>
+  <p class="lead">Until now, every change reached the laptop by hand: <code>git pull</code> and a rebuild in WSL. From now on, GitHub
+  builds and tests each version, and the Console's <b>Updates</b> page installs it, with a health check and an automatic way back.</p>
+  <table>
+    <tr><th style="width:22%">Word</th><th>Plain meaning</th></tr>
+    <tr><td>Image</td><td>A ready-to-run package of one HomeCloud part (hc-api, the Console…), built by GitHub</td></tr>
+    <tr><td>Bundle</td><td>A small package with the compose files and the list of recent changes</td></tr>
+    <tr><td>Channel</td><td><b>dev</b> = every push you make; <b>main</b> = only what you merged</td></tr>
+    <tr><td>Rollback</td><td>Going back to the version that worked, automatically, if the new one isn't healthy</td></tr>
+  </table>
+</section>
+
+<section class="chapter">
+  <h2>1. The big idea in one picture</h2>
+  <figure>
+    <svg viewBox="0 0 680 200" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial" font-size="11">
+      <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#455064"/></marker></defs>
+      <g text-anchor="middle">
+        <rect x="8" y="30" width="120" height="60" rx="8" fill="#f6f7f9" stroke="#8a94a6"/><text x="68" y="55" font-weight="700">you: git push</text><text x="68" y="72" font-size="9.5" fill="#5c6779">dev or main</text>
+        <rect x="160" y="30" width="140" height="60" rx="8" fill="#eef3fc" stroke="#3b6fd6"/><text x="230" y="55" font-weight="700" fill="#3b6fd6">GitHub CI</text><text x="230" y="72" font-size="9.5" fill="#5c6779">typecheck + tests, then build</text>
+        <rect x="332" y="30" width="140" height="60" rx="8" fill="#fff7ea" stroke="#e8820c"/><text x="402" y="55" font-weight="700" fill="#b8650a">ghcr.io</text><text x="402" y="72" font-size="9.5" fill="#5c6779">images + bundle (private)</text>
+        <rect x="504" y="20" width="168" height="80" rx="8" fill="#ede7f6" stroke="#6a4fd3" stroke-width="1.4"/><text x="588" y="44" font-weight="700" fill="#4c35a8">hc-updater (laptop)</text><text x="588" y="62" font-size="9.5" fill="#5c6779">download · snapshot · switch</text><text x="588" y="77" font-size="9.5" fill="#5c6779">health check · rollback</text>
+        <rect x="504" y="130" width="168" height="54" rx="8" fill="#eaf6e9" stroke="#3f9142"/><text x="588" y="153" font-weight="700">Console → Updates</text><text x="588" y="170" font-size="9.5" fill="#5c6779">Update now · schedule</text>
+      </g>
+      <line x1="128" y1="60" x2="158" y2="60" stroke="#455064" stroke-width="1.6" marker-end="url(#a)"/>
+      <line x1="300" y1="60" x2="330" y2="60" stroke="#455064" stroke-width="1.6" marker-end="url(#a)"/>
+      <line x1="472" y1="60" x2="502" y2="60" stroke="#455064" stroke-width="1.6" marker-end="url(#a)"/>
+      <line x1="588" y1="130" x2="588" y2="102" stroke="#455064" stroke-width="1.6" marker-end="url(#a)"/>
+    </svg>
+    <figcaption>Figure 1.1: GitHub builds only what passed the tests; the laptop only downloads, so updates cost no CPU builds.</figcaption>
+  </figure>
+</section>
+
+<section class="chapter">
+  <h2>2. What happens when you press Update</h2>
+  <ol class="steps">
+    <li>hc-updater downloads the bundle and the images for that exact commit.</li>
+    <li>It unpacks the bundle into <code>~/homecloud-deploy/&lt;commit&gt;/</code>; your secrets are <b>linked</b>, never copied.</li>
+    <li>It saves a copy of the database (<code>/data/pre-update/</code>, the last 5 are kept).</li>
+    <li>It switches every HomeCloud part to the new version and waits for all health checks.</li>
+    <li>It asks hc-api for <code>/healthz</code>. If anything isn't healthy within 2 minutes, it <b>switches back</b> to the previous
+    folder (those images are still on the laptop, so it's quick) and tells you why.</li>
+    <li>Last, it replaces itself.</li>
+  </ol>
+  <p>During the switch the Console may be unreachable for about a minute; the Updates page says "HomeCloud is restarting…" and
+  comes back by itself. Every update and its result is in <b>History</b>, with <b>Go back</b> for the latest one.</p>
+</section>
+
+<section class="chapter">
+  <h2>3. Safety rails</h2>
+  <table>
+    <tr><th style="width:34%">Rail</th><th>Why</th></tr>
+    <tr><td>Only tested versions</td><td>CI publishes images only after typecheck and all unit tests pass</td></tr>
+    <tr><td>Database changes need your click</td><td>A version that adds database migrations never installs by itself; you tick "includes database changes" and press Update (a copy of the database is saved first)</td></tr>
+    <tr><td>Automatic rollback</td><td>Unhealthy after switching → back to the previous version</td></tr>
+    <tr><td>Only known versions</td><td>The Console can install only what the last check found, or a version installed before (going back)</td></tr>
+    <tr><td>A small, locked-down updater</td><td>It holds the Docker socket (deploying needs it), but has no open port, sits on an internal network, answers only hc-api with a secret token, and takes nothing but a commit id as input</td></tr>
+    <tr><td>Read-only token, encrypted</td><td>The GitHub token can only read packages; HomeCloud stores it KMS-encrypted and the updater deletes its login after each use</td></tr>
+  </table>
+</section>
+
+<section class="chapter">
+  <h2>4. The schedule and the token</h2>
+  <table>
+    <tr><th style="width:26%">Every night</th><th>What happens in the window (default 03:30, after the 02:00 backup)</th></tr>
+    <tr><td>Off</td><td>Nothing by itself; press <b>Check now</b> when you like</td></tr>
+    <tr><td>Tell me</td><td>Checks, and pushes to your phone when there's something new</td></tr>
+    <tr><td>Install automatically</td><td>Installs new versions (except database changes, which only notify you)</td></tr>
+  </table>
+  <h3>Making the GitHub token</h3>
+  <ol class="steps">
+    <li>GitHub → your picture → Settings → Developer settings → Personal access tokens → <b>Tokens (classic)</b> → Generate new token (classic).</li>
+    <li>Note "HomeCloud updates", expiration 1 year, scope <b>read:packages</b> only.</li>
+    <li>Paste it on the Updates page.</li>
+  </ol>
+</section>
+
+<section class="chapter">
+  <h2>5. Your one-time setup, and how we proved it</h2>
+  <h3>Once, on the laptop (the last manual deploy)</h3>
+<pre style="background:#1f2430;color:#e8ebf0;padding:3mm;border-radius:2mm;font-size:8.4pt;line-height:1.5;white-space:pre-wrap">wsl -d Ubuntu-24.04 -- bash -lc "cd ~/homecloud &amp;&amp; git pull &amp;&amp; ./scripts/phase1-secrets.sh &amp;&amp; docker compose -f stacks/console.yml up -d --build --wait"</pre>
+  <p>Then push to <code>dev</code> once so CI publishes the first images, make the token, and press <b>Check now</b> on the Updates page.</p>
+  <h3>How we proved it</h3>
+  <table>
+    <tr><th style="width:62%">Check</th><th>Result</th></tr>
+    <tr><td>Unit tests (whole repo)</td><td class="ok">78 / 78</td></tr>
+    <tr><td>Updater: token only via stdin, login folder deleted; database copy before switching; itself replaced last</td><td class="ok">pass</td></tr>
+    <tr><td>Updater: unhealthy → rolled back to the previous folder; database changes refused without OK</td><td class="ok">pass</td></tr>
+    <tr><td>hc-api: token encrypted; only known versions; the database tick; nightly window once; off does nothing</td><td class="ok">pass</td></tr>
+    <tr><td>Images built for real (scratch copy): Docker + Compose inside the updater, labels match the real migration count</td><td class="ok">pass</td></tr>
+    <tr><td>Console with a fake updater: check → Update now → live steps → history</td><td class="ok">checked in the browser</td></tr>
+  </table>
+</section>
+</body>
+</html>

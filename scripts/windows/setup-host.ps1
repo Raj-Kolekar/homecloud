@@ -257,10 +257,82 @@ if ($SkipWinget) {
 }
 $script:nextSteps.Add('Tailscale tray icon > log in > Preferences > "Run unattended"  (keeps the tailnet up when nobody is signed in)')
 
+# Publish the Console (:443), the load balancer for services (:8443, Phase 3) and alarm push (:10443, Phase 5) to the tailnet only.
+# Both stay on 127.0.0.1 locally; `tailscale serve` is the only way in from other devices.
+$tsExe = Join-Path $env:ProgramFiles 'Tailscale\tailscale.exe'
+if (-not (Test-Path $tsExe)) {
+  Write-Step WARN 'Tailscale not installed yet; run this script again after logging in to publish the Console'
+} else {
+  $serve = (Invoke-Quiet $tsExe @('serve', 'status')).Out -join "`n"
+  foreach ($pub in @(@{ Port = 443; Target = 'http://127.0.0.1:3000'; Name = 'Console' }, @{ Port = 8443; Target = 'http://127.0.0.1:8088'; Name = 'services (load balancer)' }, @{ Port = 10443; Target = 'http://127.0.0.1:2586'; Name = 'alarm push (ntfy)' })) {
+    $suffix = if ($pub.Port -eq 443) { '' } else { ":$($pub.Port)" }
+    if ($serve -match [regex]::Escape($pub.Target) -and ($pub.Port -eq 443 -or $serve -match ":$($pub.Port)")) {
+      Write-Step OK "$($pub.Name) is published to the tailnet (https$suffix -> $($pub.Target))"
+    } else {
+      $port = $pub.Port; $target = $pub.Target
+      Invoke-Change "Publish $($pub.Name) to the tailnet: tailscale serve --bg --https=$port $target" {
+        $r = Invoke-Quiet $tsExe @('serve', '--bg', "--https=$port", $target)
+        if ($r.Code -ne 0) { throw "tailscale serve --https=$port failed: $($r.Out -join ' ')" }
+      }
+    }
+  }
+}
+
 # ---------------------------------------------------------------- 7. folders
 $dataDir = Join-Path $env:ProgramData 'HomeCloud\logs'
 if (Test-Path $dataDir) { Write-Step OK "$dataDir exists" }
 else { Invoke-Change "Create $dataDir" { New-Item -ItemType Directory -Path $dataDir -Force | Out-Null } }
+
+# ---------------------------------------------------------------- 7b. hc-agent (Phase 1)
+# Reads the real hardware on Windows and pushes it to hc-api in WSL (ADR-0005). Runs from this repo folder.
+$repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
+$node = Join-Path $env:ProgramFiles 'nodejs\node.exe'
+$npm = Join-Path $env:ProgramFiles 'nodejs\npm.cmd'
+$agentDir = Join-Path $repo 'apps\hc-agent'
+$agentToken = Join-Path $env:LOCALAPPDATA 'HomeCloud\agent.token'
+$agentLog = Join-Path $dataDir 'hc-agent.log'
+$agentArgs = "`"$agentDir\src\main.ts`" --token-file `"$agentToken`" --log-file `"$agentLog`""
+$agentTask = 'HomeCloud-Agent'
+
+if (-not (Test-Path $node)) {
+  Write-Step WARN 'Node.js not found; hc-agent needs it (re-run without -SkipWinget)'
+} else {
+  if (Test-Path (Join-Path $repo 'node_modules\zod')) {
+    Write-Step OK 'hc-agent dependencies are installed'
+  } else {
+    Invoke-Change 'Install hc-agent dependencies (npm ci, production only)' {
+      Push-Location $repo
+      try { & $npm ci --omit=dev --workspace '@homecloud/hc-agent' --no-audit --no-fund; if ($LASTEXITCODE -ne 0) { throw 'npm ci failed' } }
+      finally { Pop-Location }
+    }
+  }
+
+  $existingAgent = Get-ScheduledTask -TaskName $agentTask -ErrorAction SilentlyContinue
+  $agentOk = $false
+  if ($existingAgent) {
+    $a = $existingAgent.Actions | Select-Object -First 1
+    $agentOk = $a.Execute -eq $node -and $a.Arguments -eq $agentArgs -and
+               [string]$existingAgent.Principal.LogonType -eq $wantLogon -and $existingAgent.State -ne 'Disabled'
+  }
+  if ($agentOk) {
+    Write-Step OK "Scheduled task $agentTask ($BootMode) runs hc-agent"
+  } else {
+    Invoke-Change "Scheduled task $agentTask ($BootMode): run hc-agent at $(if ($BootMode -eq 'S4U') {'boot'} else {'sign-in'}), restart it if it stops" {
+      $user = "$env:USERDOMAIN\$env:USERNAME"
+      $action = New-ScheduledTaskAction -Execute $node -Argument $agentArgs -WorkingDirectory $agentDir
+      $trigger = if ($BootMode -eq 'S4U') { New-ScheduledTaskTrigger -AtStartup } else { New-ScheduledTaskTrigger -AtLogOn -User $user }
+      $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType $wantLogon -RunLevel Limited
+      $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
+        -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) -StartWhenAvailable
+      Register-ScheduledTask -TaskName $agentTask -Action $action -Trigger $trigger -Principal $principal -Settings $settings `
+        -Description 'HomeCloud (ADR-0005): hc-agent reads the real hardware and reports it to hc-api in WSL.' -Force | Out-Null
+    }
+  }
+  if (-not (Test-Path $agentToken)) {
+    $script:nextSteps.Add('In WSL: cd ~/homecloud && ./scripts/phase1-secrets.sh    # creates the hc-agent token')
+  }
+  $script:nextSteps.Add("Start-ScheduledTask $agentTask    # after the console stack is up (log: $agentLog)")
+}
 
 # ---------------------------------------------------------------- 8. report only
 try {

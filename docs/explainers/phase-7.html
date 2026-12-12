@@ -1,0 +1,262 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>HomeCloud: Phase 7 Explained</title>
+<style>
+  @page { size: A4; margin: 17mm 16mm 16mm 16mm;
+    @top-left  { content: "HomeCloud · Phase 7"; font: 700 8.5pt 'Segoe UI', Arial, sans-serif; color: #1f2430; vertical-align: bottom; padding-bottom: 3mm; border-bottom: 0.4pt solid #c9ced8; }
+    @top-right { content: "Hybrid AWS · built 2026-12-10"; font: 400 8pt 'Segoe UI', Arial, sans-serif; color: #7a8394; vertical-align: bottom; padding-bottom: 3mm; border-bottom: 0.4pt solid #c9ced8; }
+    @bottom-right { content: counter(page); font: 400 8pt 'Segoe UI', Arial, sans-serif; color: #7a8394; vertical-align: top; padding-top: 3mm; border-top: 0.4pt solid #c9ced8; }
+    @bottom-left { content: ""; border-top: 0.4pt solid #c9ced8; }
+  }
+  @page cover { margin: 0; @top-left { content: none; border: 0 } @top-right { content: none; border: 0 } @bottom-right { content: none; border: 0 } @bottom-left { content: none; border: 0 } }
+
+  * { box-sizing: border-box; }
+  html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body { margin: 0; font-family: 'Segoe UI', 'DejaVu Sans Condensed', Arial, sans-serif; font-size: 9.6pt; line-height: 1.42; color: #1f2430; }
+  code, .mono { font-family: Consolas, 'DejaVu Sans Mono', monospace; font-size: 0.95em; }
+
+  .cover { page: cover; height: 297mm; background: #1f2430; color: #fff; position: relative; break-after: page; }
+  .cover .stripe { position: absolute; top: 78mm; left: 0; right: 0; height: 3.2mm; background: #f39c12; }
+  .cover .inner { position: absolute; top: 92mm; left: 17mm; right: 17mm; }
+  .cover h1 { font-size: 30pt; margin: 0 0 3mm; letter-spacing: -0.3pt; }
+  .cover .sub { color: #f39c12; font-weight: 700; font-size: 13.5pt; margin-bottom: 3mm; }
+  .cover .tag { color: #aab2c0; font-size: 10pt; margin-bottom: 14mm; }
+  .cover ol { list-style: none; padding: 0; margin: 0; font-size: 9.6pt; color: #dfe3ea; }
+  .cover li { margin: 0 0 2.4mm; }
+  .cover li b { display: inline-block; width: 9mm; color: #f39c12; font-weight: 600; }
+  .cover .foot { position: absolute; bottom: 13mm; left: 17mm; color: #7d8696; font-style: italic; font-size: 8.4pt; }
+
+  h2 { font-size: 19pt; margin: 0 0 2.5mm; letter-spacing: -0.2pt; }
+  h3 { color: #c87a12; font-size: 12pt; margin: 5mm 0 1.5mm; break-after: avoid; }
+  p { margin: 0 0 2.4mm; }
+  .chapter { break-before: page; }
+  .lead { font-size: 10.2pt; }
+
+  table { width: 100%; border-collapse: collapse; margin: 1.5mm 0 3.5mm; font-size: 8.7pt; break-inside: avoid; }
+  th { background: #2b303b; color: #fff; text-align: left; font-weight: 600; padding: 1.4mm 2mm; }
+  td { padding: 1.3mm 2mm; border-bottom: 0.4pt solid #dde1e8; vertical-align: top; }
+  tr:nth-child(even) td { background: #f4f6f9; }
+  td:first-child { font-weight: 600; }
+
+  figure { margin: 2mm 0 4mm; break-inside: avoid; }
+  figure svg { width: 100%; height: auto; display: block; }
+  figure img { width: 100%; display: block; border: 0.5pt solid #c9ced8; border-radius: 2.5mm; }
+  figcaption { color: #7a8394; font-style: italic; font-size: 8.4pt; margin-top: 1.2mm; }
+
+  .box { border-left: 2.2mm solid #f39c12; background: #fff7ea; padding: 2.4mm 3.2mm; margin: 2mm 0 3.5mm; break-inside: avoid; }
+  .box.green { border-color: #3f9142; background: #eef8ee; }
+  .box.blue  { border-color: #3b6fd6; background: #eef3fc; }
+  .box b:first-child { margin-right: 1mm; }
+  .cols { display: flex; gap: 5mm; }
+  .cols > div { flex: 1; }
+  .ok { color: #2f7d32; font-weight: 700; }
+  .no { color: #c0392b; font-weight: 700; }
+  ol.steps { margin: 1mm 0 3mm; padding-left: 5mm; }
+  ol.steps li { margin-bottom: 1.4mm; }
+</style>
+</head>
+<body>
+<section class="cover">
+  <div class="stripe"></div>
+  <div class="inner">
+    <h1>HomeCloud: Phase 7 Explained</h1>
+    <div class="sub">Hybrid AWS: real stacks you switch on and off, safely</div>
+    <div class="tag">CloudFormation · IAM least privilege · budgets · Cost Explorer · burst EC2 on your tailnet · 23:00 auto-stop: plain words, lots of pictures</div>
+    <ol>
+      <li><b>1</b>The big idea in one picture</li>
+      <li><b>2</b>Safety first: who may do what</li>
+      <li><b>3</b>The five templates</li>
+      <li><b>4</b>Deploying a stack: change set, then go</li>
+      <li><b>5</b>Burst compute on your tailnet</li>
+      <li><b>6</b>Costs and the budget</li>
+      <li><b>7</b>Connect your account (your steps)</li>
+      <li><b>8</b>How we proved it, and what comes next</li>
+    </ol>
+  </div>
+  <div class="foot">Phase 7 built and tested against a fake AWS account · cfn-lint clean · your account setup + demo pending</div>
+</section>
+
+<section>
+  <h2>How to read this</h2>
+  <p class="lead">Until now everything ran on the laptop. Phase 7 adds the <b>real AWS</b> in your <b>personal account</b>
+  (region ap-south-1, Mumbai), driven from the same Console. Every piece is a <b>CloudFormation stack</b>: deploy it when you
+  need it, delete it and the cost stops.</p>
+  <table>
+    <tr><th style="width:22%">Word</th><th style="width:52%">Plain meaning</th><th>On the laptop it was…</th></tr>
+    <tr><td>CloudFormation stack</td><td>Everything one template creates in AWS; delete the stack, everything goes</td><td>HomeCloud stacks (Phase 6)</td></tr>
+    <tr><td>Change set</td><td>AWS's own preview of exactly what a deploy will add, change or replace</td><td>Stack change set</td></tr>
+    <tr><td>IAM user / role</td><td>A sign-in for a program, and a set of permissions a service can borrow</td><td>API keys and scopes</td></tr>
+    <tr><td>Budget</td><td>A monthly limit that e-mails you at 50 / 80 / 100 %</td><td>Alarms</td></tr>
+    <tr><td>Spot instance</td><td>A spare EC2 machine at ~35 % of the price; AWS may pause it when it needs the capacity</td><td>g.small / t.* instance</td></tr>
+  </table>
+  <div class="box"><b>Your account, your button:</b> HomeCloud prepares and shows; it never deploys anything in AWS until you
+  press <b>Deploy</b>, and it refuses to work with a key from any account other than the one you named.</div>
+</section>
+
+<section class="chapter">
+  <h2>1. The big idea in one picture</h2>
+  <figure>
+    <svg viewBox="0 0 680 300" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial" font-size="11">
+      <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#455064"/></marker></defs>
+      <rect x="8" y="20" width="250" height="260" rx="12" fill="#eaf6e9" stroke="#3f9142" stroke-width="1.4"/><text x="133" y="44" text-anchor="middle" font-weight="700">Your laptop (home-1)</text>
+      <rect x="28" y="60" width="210" height="56" rx="8" fill="#ede7f6" stroke="#6a4fd3" stroke-width="1.4"/><text x="133" y="84" text-anchor="middle" font-weight="700" fill="#4c35a8">hc-api · src/aws</text><text x="133" y="101" text-anchor="middle" font-size="9.5" fill="#5c6779">account guard · change sets · costs</text>
+      <rect x="28" y="130" width="210" height="44" rx="8" fill="#fff" stroke="#8a94a6"/><text x="133" y="157" text-anchor="middle">Console: AWS stacks · Costs</text>
+      <rect x="28" y="190" width="210" height="70" rx="8" fill="#eef3fc" stroke="#3b6fd6"/><text x="133" y="212" text-anchor="middle" font-weight="700" fill="#3b6fd6">home VPCs 10.10.0.0/16</text><text x="133" y="230" text-anchor="middle" font-size="9.5" fill="#5c6779">instances, services</text><text x="133" y="246" text-anchor="middle" font-size="9.5" fill="#5c6779">Tailscale on Windows</text>
+      <rect x="420" y="20" width="252" height="260" rx="12" fill="#fff7ea" stroke="#e8820c" stroke-width="1.4"/><text x="546" y="44" text-anchor="middle" font-weight="700" fill="#b8650a">AWS ap-south-1 (personal account)</text>
+      <rect x="440" y="60" width="212" height="44" rx="8" fill="#fff" stroke="#8a94a6"/><text x="546" y="80" text-anchor="middle" font-weight="700">CloudFormation</text><text x="546" y="95" text-anchor="middle" font-size="9.5" fill="#5c6779">builds hc-* stacks with hc-cfn-exec</text>
+      <rect x="440" y="116" width="212" height="44" rx="8" fill="#fff" stroke="#8a94a6"/><text x="546" y="136" text-anchor="middle" font-weight="700">hc-network 10.20.0.0/16</text><text x="546" y="151" text-anchor="middle" font-size="9.5" fill="#5c6779">no NAT Gateway</text>
+      <rect x="440" y="172" width="212" height="44" rx="8" fill="#fdeeee" stroke="#c0392b"/><text x="546" y="192" text-anchor="middle" font-weight="700" fill="#a8322a">burst-1 (EC2, spot)</text><text x="546" y="207" text-anchor="middle" font-size="9.5" fill="#5c6779">no inbound ports · stops 23:00</text>
+      <rect x="440" y="228" width="212" height="40" rx="8" fill="#fff" stroke="#8a94a6"/><text x="546" y="252" text-anchor="middle">Budgets · Cost Explorer</text>
+      <line x1="238" y1="88" x2="438" y2="82" stroke="#455064" stroke-width="1.6" marker-end="url(#a)"/><text x="338" y="76" text-anchor="middle" font-size="9.5" fill="#5c6779">AWS API (homecloud user)</text>
+      <line x1="238" y1="225" x2="438" y2="195" stroke="#3b6fd6" stroke-width="2" stroke-dasharray="5 3"/><text x="338" y="225" text-anchor="middle" font-size="9.5" fill="#3b6fd6">Tailscale: 10.10 ↔ 10.20</text>
+      <line x1="438" y1="248" x2="240" y2="100" stroke="#455064" stroke-width="1.2" stroke-dasharray="3 3" marker-end="url(#a)"/><text x="320" y="160" font-size="9.5" fill="#5c6779">costs, once a day</text>
+    </svg>
+    <figcaption>Figure 1.1: hc-api talks to AWS as a narrow IAM user; burst-1 joins your tailnet, so home and AWS reach each other privately.</figcaption>
+  </figure>
+  <table>
+    <tr><th style="width:26%">Lives where</th><th>What</th></tr>
+    <tr><td>Git: <code>aws/cfn/</code></td><td>The five templates, checked by <code>cfn-lint</code> on every push</td></tr>
+    <tr><td>hc-api <code>src/aws/</code></td><td>AWS SDK v3 behind a small interface; a fake AWS account for tests</td></tr>
+    <tr><td>Console</td><td><b>AWS stacks</b> and <b>Costs &amp; budgets</b> pages; Overview cards; burst-1 in Instances</td></tr>
+  </table>
+</section>
+
+<section class="chapter">
+  <h2>2. Safety first: who may do what</h2>
+  <figure>
+    <svg viewBox="0 0 680 200" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial" font-size="11">
+      <defs><marker id="b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#455064"/></marker></defs>
+      <rect x="8" y="40" width="150" height="80" rx="8" fill="#ede7f6" stroke="#6a4fd3" stroke-width="1.4"/><text x="83" y="64" text-anchor="middle" font-weight="700" fill="#4c35a8">hc-api</text><text x="83" y="82" text-anchor="middle" font-size="9.5" fill="#5c6779">key of the</text><text x="83" y="96" text-anchor="middle" font-size="9.5" fill="#5c6779">"homecloud" user</text>
+      <rect x="210" y="20" width="210" height="120" rx="8" fill="#f6f7f9" stroke="#8a94a6"/><text x="315" y="42" text-anchor="middle" font-weight="700">homecloud user may only</text>
+      <text x="224" y="62" font-size="9.5">• change-set / delete stacks named hc-*</text><text x="224" y="78" font-size="9.5">• pass the role hc-cfn-exec</text><text x="224" y="94" font-size="9.5">• start/stop instances tagged homecloud</text><text x="224" y="110" font-size="9.5">• write /homecloud/* in SSM</text><text x="224" y="126" font-size="9.5">• read budget and costs</text>
+      <rect x="470" y="20" width="202" height="120" rx="8" fill="#fff7ea" stroke="#e8820c" stroke-width="1.4"/><text x="571" y="42" text-anchor="middle" font-weight="700" fill="#b8650a">hc-cfn-exec role</text><text x="571" y="62" text-anchor="middle" font-size="9.5" fill="#5c6779">used only by CloudFormation</text><text x="571" y="80" text-anchor="middle" font-size="9.5" fill="#5c6779">to create what templates need:</text><text x="571" y="96" text-anchor="middle" font-size="9.5" fill="#5c6779">VPC, EC2, S3 hc-*, roles under</text><text x="571" y="112" text-anchor="middle" font-size="9.5" fill="#5c6779">/homecloud/, Scheduler, Lambda</text>
+      <line x1="158" y1="80" x2="208" y2="80" stroke="#455064" stroke-width="1.6" marker-end="url(#b)"/>
+      <line x1="420" y1="80" x2="468" y2="80" stroke="#455064" stroke-width="1.6" marker-end="url(#b)"/>
+      <rect x="8" y="160" width="664" height="34" rx="8" fill="#fdeeee" stroke="#c0392b"/><text x="340" y="182" text-anchor="middle" fill="#a8322a" font-weight="700">Account guard: if the key belongs to another account than HC_AWS_ACCOUNT_ID, hc-api calls nothing at all.</text>
+    </svg>
+    <figcaption>Figure 2.1: The user can't create anything by itself; everything goes through a hc-* stack and the execution role.</figcaption>
+  </figure>
+  <ul>
+    <li><b>hc-guardrails is yours</b>: you deploy it once by hand. The homecloud user is explicitly denied changing or deleting it.</li>
+    <li><b>Keys</b>: you type them into <code>scripts/aws-credentials.sh</code> (the secret is hidden); they go to
+    <code>secrets/aws.env</code>, which Git ignores. Nobody else (including Claude) sees them.</li>
+    <li><b>Root account</b>: MFA on, no access keys. The work account is never used.</li>
+  </ul>
+</section>
+
+<section class="chapter">
+  <h2>3. The five templates</h2>
+  <table>
+    <tr><th style="width:18%">Stack</th><th style="width:47%">What it makes</th><th style="width:15%">Lifetime</th><th>Cost</th></tr>
+    <tr><td>hc-guardrails</td><td>$10 budget with e-mails, the homecloud user, the hc-cfn-exec role</td><td>always (yours)</td><td>$0</td></tr>
+    <tr><td>hc-network</td><td>VPC 10.20.0.0/16, public + private subnet, Internet Gateway, routes. <b>No NAT Gateway</b></td><td>always</td><td>~$0</td></tr>
+    <tr><td>hc-backup</td><td>Private, versioned, encrypted S3 bucket, HTTPS only; Glacier IR after 30 days; <b>kept</b> if the stack is deleted</td><td>always</td><td>cents/GB</td></tr>
+    <tr><td>hc-burst</td><td>One EC2 (spot), no inbound ports, joins your tailnet as burst-1, stops at 23:00</td><td>on / off</td><td>~$0.013/h running</td></tr>
+    <tr><td>hc-labs-lambda</td><td>One small Lambda function to try in the AWS console, then delete</td><td>lab</td><td>free tier</td></tr>
+  </table>
+  <div class="box green"><b>Avoided on purpose:</b> NAT Gateway (~$33/month idle), always-on load balancers, idle public IPv4
+  addresses, EKS. The always-on stacks cost about nothing; only burst costs by the hour, and only while running.</div>
+  <p>The order matters, and the Console enforces it: <b>network</b> before <b>burst</b>; you can't delete network while burst uses it.</p>
+</section>
+
+<section class="chapter">
+  <h2>4. Deploying a stack: change set, then go</h2>
+  <figure>
+    <svg viewBox="0 0 680 120" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial" font-size="11">
+      <defs><marker id="c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#455064"/></marker></defs>
+      <g text-anchor="middle">
+        <rect x="8" y="30" width="140" height="56" rx="8" fill="#f6f7f9" stroke="#8a94a6"/><text x="78" y="54" font-weight="700">1. Parameters</text><text x="78" y="71" font-size="9.5" fill="#5c6779">form, with checks</text>
+        <rect x="186" y="30" width="140" height="56" rx="8" fill="#eef3fc" stroke="#3b6fd6"/><text x="256" y="54" font-weight="700" fill="#3b6fd6">2. Preview</text><text x="256" y="71" font-size="9.5" fill="#5c6779">AWS makes a change set</text>
+        <rect x="364" y="30" width="140" height="56" rx="8" fill="#fff7ea" stroke="#e8820c"/><text x="434" y="54" font-weight="700" fill="#b8650a">3. You read it</text><text x="434" y="71" font-size="9.5" fill="#5c6779">Add / Modify / replaced</text>
+        <rect x="542" y="30" width="130" height="56" rx="8" fill="#eaf6e9" stroke="#3f9142"/><text x="607" y="54" font-weight="700">4. Deploy</text><text x="607" y="71" font-size="9.5" fill="#5c6779">events until COMPLETE</text>
+      </g>
+      <line x1="148" y1="58" x2="184" y2="58" stroke="#455064" stroke-width="1.6" marker-end="url(#c)"/>
+      <line x1="326" y1="58" x2="362" y2="58" stroke="#455064" stroke-width="1.6" marker-end="url(#c)"/>
+      <line x1="504" y1="58" x2="540" y2="58" stroke="#455064" stroke-width="1.6" marker-end="url(#c)"/>
+    </svg>
+    <figcaption>Figure 4.1: Only a change set you previewed (and only for 30 minutes) can be deployed. Nothing changes in AWS before step 4.</figcaption>
+  </figure>
+  <ul>
+    <li>Same template and parameters again: "Nothing to change", nothing sent.</li>
+    <li>A stack that is busy can't get a second change. A failed first create must be deleted before trying again (AWS's rule).</li>
+    <li><b>Events</b> show CloudFormation's own progress lines; <b>Delete</b> asks you to type the name (hc-backup keeps its bucket).</li>
+  </ul>
+</section>
+
+<section class="chapter">
+  <h2>5. Burst compute on your tailnet</h2>
+  <figure>
+    <svg viewBox="0 0 680 170" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial" font-size="11">
+      <defs><marker id="d" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#455064"/></marker></defs>
+      <rect x="8" y="20" width="170" height="60" rx="8" fill="#f6f7f9" stroke="#8a94a6"/><text x="93" y="44" text-anchor="middle" font-weight="700">You: Tailscale key</text><text x="93" y="62" text-anchor="middle" font-size="9.5" fill="#5c6779">pasted once in the Console</text>
+      <rect x="220" y="20" width="190" height="60" rx="8" fill="#fff7ea" stroke="#e8820c" stroke-width="1.4"/><text x="315" y="44" text-anchor="middle" font-weight="700" fill="#b8650a">SSM SecureString</text><text x="315" y="62" text-anchor="middle" font-size="9.5" fill="#5c6779">/homecloud/tailscale-authkey</text>
+      <rect x="452" y="20" width="220" height="60" rx="8" fill="#fdeeee" stroke="#c0392b" stroke-width="1.4"/><text x="562" y="44" text-anchor="middle" font-weight="700" fill="#a8322a">burst-1 first boot</text><text x="562" y="62" text-anchor="middle" font-size="9.5" fill="#5c6779">reads it with its role, joins tailnet</text>
+      <line x1="178" y1="50" x2="218" y2="50" stroke="#455064" stroke-width="1.6" marker-end="url(#d)"/>
+      <line x1="410" y1="50" x2="450" y2="50" stroke="#455064" stroke-width="1.6" marker-end="url(#d)"/>
+      <rect x="8" y="104" width="664" height="56" rx="8" fill="#eef3fc" stroke="#3b6fd6"/>
+      <text x="340" y="126" text-anchor="middle" font-weight="700" fill="#3b6fd6">Stops at 23:00 India time, twice over</text>
+      <text x="340" y="145" text-anchor="middle" font-size="9.5" fill="#5c6779">EventBridge Scheduler inside AWS (works with the laptop off) + hc-api once per evening (it won't fight a manual start later that night)</text>
+    </svg>
+    <figcaption>Figure 5.1: The key never appears in user data or logs; the instance has no inbound ports, only Tailscale dialing out.</figcaption>
+  </figure>
+  <table>
+    <tr><th style="width:30%">On the AWS page</th><th>Shows / does</th></tr>
+    <tr><td>Burst compute</td><td>State, type and spot/on-demand, $/hour while running, $/month for its disk while stopped, IPs, tailnet name</td></tr>
+    <tr><td>Start / Stop</td><td>Start needs the Tailscale key; both are audited</td></tr>
+    <tr><td>Instances page</td><td>burst-1 appears with an <b>ap-south-1</b> badge next to your home instances</td></tr>
+  </table>
+  <div class="box"><b>One-time Tailscale step:</b> burst-1 advertises 10.20.0.0/16. Approve that route in the Tailscale admin (or use a
+  pre-approved tagged key), and let Windows accept routes, so home instances can reach 10.20.x and back.</div>
+</section>
+
+<section class="chapter">
+  <h2>6. Costs and the budget</h2>
+  <table>
+    <tr><th style="width:30%">Costs page box</th><th>Where the number comes from</th></tr>
+    <tr><td>This month so far</td><td>Cost Explorer, daily costs since the 1st</td></tr>
+    <tr><td>Forecast for the month</td><td>Cost Explorer forecast (needs a few days of history)</td></tr>
+    <tr><td>Budget</td><td>The homecloud-monthly budget from hc-guardrails ($10, e-mails at 50/80/100 %)</td></tr>
+    <tr><td>Running right now</td><td>burst-1's $/hour if it runs</td></tr>
+    <tr><td>Per day · By service</td><td>Last 30 days</td></tr>
+  </table>
+  <div class="box"><b>Why once a day:</b> Cost Explorer charges $0.01 per request. HomeCloud reads it once a day (about 3 requests,
+  ≈ $0.03), and "Refresh now" works at most once an hour. Budgets are free.</div>
+  <p>Overview's <b>AWS spend</b> card shows this month's total; <b>AWS stacks</b> counts what's deployed.</p>
+</section>
+
+<section class="chapter">
+  <h2>7. Connect your account (your steps)</h2>
+  <ol class="steps">
+    <li>In your <b>personal</b> AWS account: root user MFA on.</li>
+    <li>CloudFormation in <b>ap-south-1</b> → Create stack → upload <code>aws/cfn/hc-guardrails.yaml</code> → your e-mail for budget
+    alerts → tick the IAM acknowledgement → Create. Confirm the budget e-mails AWS sends.</li>
+    <li>IAM → Users → <b>homecloud</b> → Security credentials → Create access key ("Application running outside AWS").</li>
+    <li>In WSL: <code>cd ~/homecloud &amp;&amp; ./scripts/aws-credentials.sh</code> (account id, key id, secret hidden), then
+    <code>docker compose -f stacks/console.yml up -d --build hc-api hc-console</code>.</li>
+    <li>Console → <b>AWS stacks</b> → Check again → "connected".</li>
+    <li>Demo: deploy <b>hc-network</b> → paste a Tailscale auth key → deploy <b>hc-burst</b> → <b>Start</b> → burst-1 shows in
+    Instances and on your tailnet → ping 10.20.1.x from a home instance → <b>Stop</b> → tomorrow the cost is on the Costs page.</li>
+  </ol>
+</section>
+
+<section class="chapter">
+  <h2>8. How we proved it, and what comes next</h2>
+  <table>
+    <tr><th style="width:58%">Check</th><th>Result</th></tr>
+    <tr><td>cfn-lint 1.62 on all five templates (ap-south-1), also in CI</td><td class="ok">clean</td></tr>
+    <tr><td>Unit tests (whole repo)</td><td class="ok">70 / 70</td></tr>
+    <tr><td>Account guard: no key, no account id, key from another account</td><td class="ok">nothing called</td></tr>
+    <tr><td>Guardrails read only; network → burst order; preview-only deploys; no-change; delete order</td><td class="ok">pass</td></tr>
+    <tr><td>Burst: key required, start/stop, auto-stop once after 23:00 India time, key never in the audit log</td><td class="ok">pass</td></tr>
+    <tr><td>Costs: one read, refresh at most once an hour, daily tick doesn't re-read</td><td class="ok">pass</td></tr>
+    <tr><td>Console on the test stack (fake account): deploy network → burst → start → costs</td><td class="ok">checked in the browser</td></tr>
+    <tr><td>hc-api image builds with the templates and the AWS SDK inside</td><td class="ok">pass</td></tr>
+  </table>
+  <p>Nothing here has touched real AWS yet: that is your first deploy, with your button. No database change this phase.</p>
+  <div class="box blue"><b>Next: Phase 8, Extras.</b> Pick one at a time: functions, K3s, local AI on the GPU, a public app via Cloudflare
+  Tunnel, "what would this cost on AWS", backups to hc-backup, SSO, or SnapVault deployed from a template.</div>
+</section>
+</body>
+</html>

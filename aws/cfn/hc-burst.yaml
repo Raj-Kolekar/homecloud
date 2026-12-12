@@ -1,0 +1,173 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  HomeCloud burst compute (ADR-0006): one EC2 instance in hc-network's public subnet that joins your tailnet as
+  burst-1 and routes 10.20.0.0/16. No inbound ports at all (Tailscale connects outward). Spot by default, and it STOPS
+  instead of terminating. Stopped every night at 23:00 India time by EventBridge Scheduler, even if the laptop is off.
+  The Tailscale auth key is read from SSM Parameter Store at boot, never written into user data.
+
+Parameters:
+  InstanceType:
+    Type: String
+    Default: t3.small
+    AllowedValues: [t3.micro, t3.small, t3.medium, t3.large]
+    Description: t3.small = 2 vCPU, 2 GB.
+  Market:
+    Type: String
+    Default: spot
+    AllowedValues: [spot, on-demand]
+    Description: Spot is ~60-70 % cheaper; AWS may stop it when it needs the capacity back.
+  BurstName:
+    Type: String
+    Default: burst-1
+    AllowedPattern: '^[a-z][a-z0-9-]{1,30}$'
+    Description: Its name on the tailnet.
+  StopAt:
+    Type: String
+    Default: cron(0 23 * * ? *)
+    Description: When to stop it every day (Asia/Kolkata).
+  AmiParameter:
+    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+    Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64
+    Description: Latest Amazon Linux 2023 (resolved when the stack is deployed).
+
+Conditions:
+  UseSpot: !Equals [!Ref Market, spot]
+
+Resources:
+  BurstSg:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: hc-burst - no inbound; Tailscale dials out
+      VpcId: !ImportValue hc-vpc-id
+      SecurityGroupEgress:
+        - { IpProtocol: "-1", CidrIp: 0.0.0.0/0, Description: outbound only }
+      Tags:
+        - { Key: Name, Value: hc-burst }
+        - { Key: project, Value: homecloud }
+        - { Key: stack, Value: hc-burst }
+
+  BurstRole:
+    Type: AWS::IAM::Role
+    Properties:
+      Path: /homecloud/
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - { Effect: Allow, Principal: { Service: ec2.amazonaws.com }, Action: sts:AssumeRole }
+      Policies:
+        - PolicyName: read-tailscale-key
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: ssm:GetParameter
+                Resource: !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/homecloud/tailscale-authkey
+      Tags:
+        - { Key: project, Value: homecloud }
+        - { Key: stack, Value: hc-burst }
+
+  BurstProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties:
+      Path: /homecloud/
+      Roles: [!Ref BurstRole]
+
+  BurstTemplate:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateData:
+        ImageId: !Ref AmiParameter
+        InstanceType: !Ref InstanceType
+        IamInstanceProfile: { Arn: !GetAtt BurstProfile.Arn }
+        MetadataOptions: { HttpTokens: required, HttpEndpoint: enabled, HttpPutResponseHopLimit: 1 }
+        BlockDeviceMappings:
+          - DeviceName: /dev/xvda
+            Ebs: { VolumeSize: 16, VolumeType: gp3, Encrypted: true, DeleteOnTermination: true }
+        InstanceMarketOptions: !If
+          - UseSpot
+          - MarketType: spot
+            SpotOptions: { SpotInstanceType: persistent, InstanceInterruptionBehavior: stop }
+          - !Ref AWS::NoValue
+        TagSpecifications:
+          - ResourceType: instance
+            Tags:
+              - { Key: Name, Value: !Ref BurstName }
+              - { Key: project, Value: homecloud }
+              - { Key: stack, Value: hc-burst }
+          - ResourceType: volume
+            Tags:
+              - { Key: project, Value: homecloud }
+              - { Key: stack, Value: hc-burst }
+        UserData:
+          Fn::Base64: !Sub |
+            #!/bin/bash
+            # First boot: install Tailscale from its signed package repo and join the tailnet. tailscaled keeps its state
+            # on the disk, so later starts reconnect by themselves. The key comes from SSM, so it is never in user data.
+            set -euo pipefail
+            dnf config-manager --add-repo https://pkgs.tailscale.com/stable/amazon-linux/2023/tailscale.repo
+            dnf install -y tailscale
+            echo 'net.ipv4.ip_forward = 1' > /etc/sysctl.d/99-tailscale.conf
+            sysctl -p /etc/sysctl.d/99-tailscale.conf
+            systemctl enable --now tailscaled
+            KEY=$(aws ssm get-parameter --region ${AWS::Region} --name /homecloud/tailscale-authkey --with-decryption --query Parameter.Value --output text)
+            tailscale up --authkey "$KEY" --hostname ${BurstName} --advertise-routes=10.20.0.0/16 --accept-routes
+            unset KEY
+
+  BurstInstance:
+    Type: AWS::EC2::Instance
+    Properties:
+      LaunchTemplate:
+        LaunchTemplateId: !Ref BurstTemplate
+        Version: !GetAtt BurstTemplate.LatestVersionNumber
+      SubnetId: !ImportValue hc-public-subnet-id
+      SecurityGroupIds: [!Ref BurstSg]
+      Tags:
+        - { Key: Name, Value: !Ref BurstName }
+        - { Key: project, Value: homecloud }
+        - { Key: stack, Value: hc-burst }
+
+  # ---------------------------------------------------------------- 23:00 stop, inside AWS
+  StopRole:
+    Type: AWS::IAM::Role
+    Properties:
+      Path: /homecloud/
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: scheduler.amazonaws.com }
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals: { "aws:SourceAccount": !Ref AWS::AccountId }
+      Policies:
+        - PolicyName: stop-burst
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: ec2:StopInstances
+                Resource: !Sub arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:instance/${BurstInstance}
+      Tags:
+        - { Key: project, Value: homecloud }
+        - { Key: stack, Value: hc-burst }
+
+  NightlyStop:
+    Type: AWS::Scheduler::Schedule
+    Properties:
+      Description: Stop hc-burst every night, even when the laptop is off.
+      ScheduleExpression: !Ref StopAt
+      ScheduleExpressionTimezone: Asia/Kolkata
+      FlexibleTimeWindow: { Mode: "OFF" }
+      State: ENABLED
+      Target:
+        Arn: arn:aws:scheduler:::aws-sdk:ec2:stopInstances
+        RoleArn: !GetAtt StopRole.Arn
+        Input: !Sub '{"InstanceIds":["${BurstInstance}"]}'
+
+Outputs:
+  InstanceId:
+    Value: !Ref BurstInstance
+  TailnetName:
+    Value: !Ref BurstName
+  PrivateIp:
+    Value: !GetAtt BurstInstance.PrivateIp

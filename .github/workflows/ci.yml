@@ -1,0 +1,101 @@
+# CI on GitHub-hosted runners (ADR-0004): nothing runs on the laptop.
+name: ci
+on:
+  push:
+    branches: [dev, main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+  cfn-lint:
+    # Phase 7: the AWS templates (aws/cfn) must lint clean for ap-south-1 before anything is deployed.
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install cfn-lint==1.62.0
+      - run: cfn-lint --regions ap-south-1 -- aws/cfn/*.yaml
+  e2e:
+    # Console regression suite (Playwright, tests/e2e). Allowed to fail for now (owner's call, 2026-12-09);
+    # it never blocks a merge. Same suite runs on the laptop with `npm run e2e` (uses the installed Edge).
+    runs-on: ubuntu-24.04
+    needs: check
+    continue-on-error: true
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium
+      - run: npm run e2e
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7
+  images:
+    # Phase 8.2 (ADR-0009): build every image; on a push to dev or main, publish them to ghcr.io (only after `check`
+    # passed) so the laptop's hc-updater can install them from the Console. Pull requests only build.
+    runs-on: ubuntu-24.04
+    needs: check
+    permissions:
+      contents: read
+      packages: write
+    env:
+      PUBLISH: ${{ github.event_name == 'push' && (github.ref_name == 'dev' || github.ref_name == 'main') }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 30            # for CHANGES.txt
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+      - name: Version facts
+        id: v
+        run: |
+          echo "prefix=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+          echo "migrations=$(node -e "import('./apps/hc-api/src/db.ts').then(m => process.stdout.write(String(m.MIGRATION_COUNT)))")" >> "$GITHUB_OUTPUT"
+          echo "created=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+          git log -20 --date=short --format='%h %ad %s' > CHANGES.txt
+      - if: env.PUBLISH == 'true'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build (and publish) hc-api, console, hc-netd, hc-updater, bundle
+        run: |
+          set -euo pipefail
+          P='${{ steps.v.outputs.prefix }}'
+          ARGS="--build-arg HC_REVISION=$GITHUB_SHA --build-arg HC_MIGRATIONS=${{ steps.v.outputs.migrations }} --build-arg HC_CREATED=${{ steps.v.outputs.created }}"
+          build() { docker build -q $ARGS -f "$2" -t "$P/$1:$GITHUB_SHA" -t "$P/$1:$GITHUB_REF_NAME" .; }
+          build hc-api apps/hc-api/Dockerfile
+          build console apps/console/Dockerfile
+          build hc-netd apps/hc-netd/Dockerfile
+          build hc-updater apps/hc-updater/Dockerfile
+          build bundle deploy/bundle.Dockerfile
+          if [ "$PUBLISH" = true ]; then
+            for i in hc-api console hc-netd hc-updater bundle; do
+              docker push -q "$P/$i:$GITHUB_SHA" && docker push -q "$P/$i:$GITHUB_REF_NAME"
+            done
+          fi

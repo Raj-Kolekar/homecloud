@@ -1,0 +1,9 @@
+# VictoriaMetrics scrape config (Phase 5). %{HC_AGENT_TOKEN} is filled in from the environment (secrets/hc.env).
+global:
+  scrape_interval: 15s
+scrape_configs:
+  - job_name: hc-api
+    metrics_path: /v1/agent/metrics
+    bearer_token: "%{HC_AGENT_TOKEN}"
+    static_configs:
+      - targets: ["hc-api:3001"]

@@ -1,0 +1,109 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  HomeCloud network in ap-south-1 (ADR-0006): VPC 10.20.0.0/16 with a public and a private subnet and an Internet
+  Gateway. No NAT Gateway (about $33/month idle), so the private subnet has no way out: on purpose. Costs ~$0 to keep.
+
+Parameters:
+  VpcCidr:
+    Type: String
+    Default: 10.20.0.0/16
+    AllowedPattern: '^10\.\d{1,3}\.0\.0/16$'
+    Description: Must not overlap home VPCs (10.10.0.0/16) so Tailscale can route between them.
+  PublicCidr:
+    Type: String
+    Default: 10.20.1.0/24
+  PrivateCidr:
+    Type: String
+    Default: 10.20.2.0/24
+
+Resources:
+  Vpc:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: !Ref VpcCidr
+      EnableDnsSupport: true
+      EnableDnsHostnames: true
+      Tags:
+        - { Key: Name, Value: hc-vpc }
+        - { Key: project, Value: homecloud }
+        - { Key: stack, Value: hc-network }
+
+  Igw:
+    Type: AWS::EC2::InternetGateway
+    Properties:
+      Tags:
+        - { Key: Name, Value: hc-igw }
+        - { Key: project, Value: homecloud }
+        - { Key: stack, Value: hc-network }
+
+  IgwAttach:
+    Type: AWS::EC2::VPCGatewayAttachment
+    Properties: { VpcId: !Ref Vpc, InternetGatewayId: !Ref Igw }
+
+  PublicSubnet:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: !Ref PublicCidr
+      AvailabilityZone: !Select [0, !GetAZs ""]
+      MapPublicIpOnLaunch: true
+      Tags:
+        - { Key: Name, Value: hc-public }
+        - { Key: project, Value: homecloud }
+        - { Key: stack, Value: hc-network }
+
+  PrivateSubnet:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: !Ref PrivateCidr
+      AvailabilityZone: !Select [0, !GetAZs ""]
+      Tags:
+        - { Key: Name, Value: hc-private }
+        - { Key: project, Value: homecloud }
+        - { Key: stack, Value: hc-network }
+
+  PublicRoutes:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref Vpc
+      Tags:
+        - { Key: Name, Value: hc-public-rt }
+        - { Key: project, Value: homecloud }
+        - { Key: stack, Value: hc-network }
+
+  DefaultRoute:
+    Type: AWS::EC2::Route
+    DependsOn: IgwAttach
+    Properties: { RouteTableId: !Ref PublicRoutes, DestinationCidrBlock: 0.0.0.0/0, GatewayId: !Ref Igw }
+
+  PublicAssoc:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties: { SubnetId: !Ref PublicSubnet, RouteTableId: !Ref PublicRoutes }
+
+  PrivateRoutes:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref Vpc
+      Tags:
+        - { Key: Name, Value: hc-private-rt }
+        - { Key: project, Value: homecloud }
+        - { Key: stack, Value: hc-network }
+
+  PrivateAssoc:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties: { SubnetId: !Ref PrivateSubnet, RouteTableId: !Ref PrivateRoutes }
+
+Outputs:
+  VpcId:
+    Value: !Ref Vpc
+    Export: { Name: hc-vpc-id }
+  VpcCidr:
+    Value: !Ref VpcCidr
+    Export: { Name: hc-vpc-cidr }
+  PublicSubnetId:
+    Value: !Ref PublicSubnet
+    Export: { Name: hc-public-subnet-id }
+  PrivateSubnetId:
+    Value: !Ref PrivateSubnet
+    Export: { Name: hc-private-subnet-id }

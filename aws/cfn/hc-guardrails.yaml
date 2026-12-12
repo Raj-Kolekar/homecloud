@@ -1,0 +1,266 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  HomeCloud guardrails (ADR-0006). Deploy ONCE, by hand, in the AWS console of your PERSONAL account, region ap-south-1:
+  a monthly budget with e-mail alerts, the "homecloud" IAM user hc-api signs in with, and the role CloudFormation uses
+  to build hc-* stacks. The user can do almost nothing by itself: everything it creates goes through a hc-* stack.
+
+Parameters:
+  BudgetUsd:
+    Type: Number
+    Default: 10
+    MinValue: 1
+    Description: Monthly budget in US dollars.
+  AlertEmail:
+    Type: String
+    AllowedPattern: '^[^@\s]+@[^@\s]+\.[^@\s]+$'
+    ConstraintDescription: An e-mail address for budget alerts.
+    Description: Where budget alerts go (your own address).
+
+Resources:
+  # ---------------------------------------------------------------- budget: 50 / 80 / 100 % of actual, 100 % forecast
+  MonthlyBudget:
+    Type: AWS::Budgets::Budget
+    Properties:
+      Budget:
+        BudgetName: homecloud-monthly
+        BudgetType: COST
+        TimeUnit: MONTHLY
+        BudgetLimit:
+          Amount: !Ref BudgetUsd
+          Unit: USD
+      NotificationsWithSubscribers:
+        - Notification: { NotificationType: ACTUAL, ComparisonOperator: GREATER_THAN, Threshold: 50, ThresholdType: PERCENTAGE }
+          Subscribers: [{ SubscriptionType: EMAIL, Address: !Ref AlertEmail }]
+        - Notification: { NotificationType: ACTUAL, ComparisonOperator: GREATER_THAN, Threshold: 80, ThresholdType: PERCENTAGE }
+          Subscribers: [{ SubscriptionType: EMAIL, Address: !Ref AlertEmail }]
+        - Notification: { NotificationType: ACTUAL, ComparisonOperator: GREATER_THAN, Threshold: 100, ThresholdType: PERCENTAGE }
+          Subscribers: [{ SubscriptionType: EMAIL, Address: !Ref AlertEmail }]
+        - Notification: { NotificationType: FORECASTED, ComparisonOperator: GREATER_THAN, Threshold: 100, ThresholdType: PERCENTAGE }
+          Subscribers: [{ SubscriptionType: EMAIL, Address: !Ref AlertEmail }]
+
+  # ---------------------------------------------------------------- role CloudFormation assumes to build hc-* stacks
+  CfnExecRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: hc-cfn-exec
+      Description: Used by CloudFormation (only) to create and delete HomeCloud stacks.
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: cloudformation.amazonaws.com }
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals: { "aws:SourceAccount": !Ref AWS::AccountId }
+      Policies:
+        - PolicyName: hc-stack-resources
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: Network
+                Effect: Allow
+                Action:
+                  - ec2:*Vpc*
+                  - ec2:*Subnet*
+                  - ec2:*InternetGateway*
+                  - ec2:*RouteTable*
+                  - ec2:*Route
+                  - ec2:*SecurityGroup*
+                  - ec2:*Tags
+                  - ec2:Describe*
+                Resource: "*"
+              - Sid: Compute
+                Effect: Allow
+                Action:
+                  - ec2:RunInstances
+                  - ec2:TerminateInstances
+                  - ec2:StartInstances
+                  - ec2:StopInstances
+                  - ec2:ModifyInstanceAttribute
+                  - ec2:*LaunchTemplate*
+                  - ec2:CancelSpotInstanceRequests
+                  - ec2:CreateNetworkInterface
+                  - ec2:DeleteNetworkInterface
+                Resource: "*"
+              - Sid: ReadAmiParameter
+                Effect: Allow
+                Action: ssm:GetParameters
+                Resource: !Sub arn:${AWS::Partition}:ssm:${AWS::Region}::parameter/aws/service/*
+              - Sid: Storage
+                Effect: Allow
+                Action:
+                  - s3:CreateBucket
+                  - s3:DeleteBucket
+                  - s3:Put*
+                  - s3:Get*
+                  - s3:ListBucket
+                  - s3:DeleteBucketPolicy
+                Resource: arn:aws:s3:::hc-*
+              - Sid: RolesForStacks
+                Effect: Allow
+                Action:
+                  - iam:CreateRole
+                  - iam:DeleteRole
+                  - iam:GetRole
+                  - iam:TagRole
+                  - iam:UntagRole
+                  - iam:PutRolePolicy
+                  - iam:DeleteRolePolicy
+                  - iam:GetRolePolicy
+                  - iam:AttachRolePolicy
+                  - iam:DetachRolePolicy
+                  - iam:PassRole
+                  - iam:CreateInstanceProfile
+                  - iam:DeleteInstanceProfile
+                  - iam:GetInstanceProfile
+                  - iam:AddRoleToInstanceProfile
+                  - iam:RemoveRoleFromInstanceProfile
+                  - iam:TagInstanceProfile
+                Resource:
+                  - !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:role/homecloud/*
+                  - !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:instance-profile/homecloud/*
+              - Sid: SpotServiceLinkedRole
+                Effect: Allow
+                Action: iam:CreateServiceLinkedRole
+                Resource: "*"
+                Condition:
+                  StringEquals: { "iam:AWSServiceName": spot.amazonaws.com }
+              - Sid: SchedulerLambdaLogs
+                Effect: Allow
+                Action:
+                  - scheduler:*Schedule*
+                  - scheduler:TagResource
+                  - scheduler:UntagResource
+                  - lambda:*Function*
+                  - lambda:TagResource
+                  - lambda:UntagResource
+                  - lambda:*Permission
+                  - logs:CreateLogGroup
+                  - logs:DeleteLogGroup
+                  - logs:PutRetentionPolicy
+                  - logs:TagResource
+                  - logs:DescribeLogGroups
+                Resource: "*"
+      Tags:
+        - { Key: project, Value: homecloud }
+        - { Key: stack, Value: hc-guardrails }
+
+  # ---------------------------------------------------------------- the user hc-api signs in as
+  HomeCloudUser:
+    Type: AWS::IAM::User
+    Properties:
+      UserName: homecloud
+      Tags:
+        - { Key: project, Value: homecloud }
+        - { Key: stack, Value: hc-guardrails }
+
+  HomeCloudPolicy:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      ManagedPolicyName: homecloud-control-plane
+      Description: What hc-api may do. Everything it builds goes through hc-* CloudFormation stacks.
+      Users: [!Ref HomeCloudUser]
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: WhoAmI
+            Effect: Allow
+            Action: sts:GetCallerIdentity
+            Resource: "*"
+          - Sid: StacksRead
+            Effect: Allow
+            Action:
+              - cloudformation:ValidateTemplate
+              - cloudformation:ListStacks
+              - cloudformation:DescribeStacks
+              - cloudformation:GetTemplateSummary
+            Resource: "*"
+          - Sid: HomeCloudStacksOnly
+            Effect: Allow
+            Action:
+              - cloudformation:CreateChangeSet
+              - cloudformation:DescribeChangeSet
+              - cloudformation:ExecuteChangeSet
+              - cloudformation:DeleteChangeSet
+              - cloudformation:ListChangeSets
+              - cloudformation:DescribeStackEvents
+              - cloudformation:DescribeStackResources
+              - cloudformation:GetTemplate
+              - cloudformation:DeleteStack
+              - cloudformation:TagResource
+            Resource:
+              - !Sub arn:${AWS::Partition}:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/hc-*/*
+              - !Sub arn:${AWS::Partition}:cloudformation:${AWS::Region}:${AWS::AccountId}:changeSet/hc-*/*
+          - Sid: GuardrailsAreYours
+            Effect: Deny
+            Action:
+              - cloudformation:CreateChangeSet
+              - cloudformation:ExecuteChangeSet
+              - cloudformation:DeleteStack
+            Resource: !Sub arn:${AWS::Partition}:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/hc-guardrails/*
+          - Sid: PassOnlyTheExecRole
+            Effect: Allow
+            Action: iam:PassRole
+            Resource: !GetAtt CfnExecRole.Arn
+            Condition:
+              StringEquals: { "iam:PassedToService": cloudformation.amazonaws.com }
+          - Sid: SeeInstances
+            Effect: Allow
+            Action: ec2:DescribeInstances
+            Resource: "*"
+          - Sid: StartStopOnlyHomeCloudInstances
+            Effect: Allow
+            Action:
+              - ec2:StartInstances
+              - ec2:StopInstances
+            Resource: !Sub arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:instance/*
+            Condition:
+              StringEquals: { "aws:ResourceTag/project": homecloud }
+          - Sid: TailscaleKey
+            Effect: Allow
+            Action:
+              - ssm:PutParameter
+              - ssm:DescribeParameters
+            Resource: !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/homecloud/*
+          - Sid: DescribeParameters
+            Effect: Allow
+            Action: ssm:DescribeParameters
+            Resource: "*"
+          - Sid: BackupObjects
+            Effect: Allow
+            Action:
+              - s3:PutObject
+              - s3:GetObject
+              - s3:DeleteObject
+              - s3:AbortMultipartUpload
+            Resource: arn:aws:s3:::hc-backup-*/homecloud/*
+          - Sid: BackupList
+            Effect: Allow
+            Action: s3:ListBucket
+            Resource: arn:aws:s3:::hc-backup-*
+            Condition:
+              StringLike: { "s3:prefix": ["homecloud/*"] }
+          - Sid: AlarmEmail
+            # Phase 10 (ADR-0012): alarm emails through SES, from identities verified in this account and region only.
+            Effect: Allow
+            Action: ses:SendEmail
+            Resource: !Sub arn:${AWS::Partition}:ses:${AWS::Region}:${AWS::AccountId}:identity/*
+          - Sid: CostsRead
+            Effect: Allow
+            Action:
+              - budgets:ViewBudget
+              - ce:GetCostAndUsage
+              - ce:GetCostForecast
+            Resource: "*"
+
+Outputs:
+  UserName:
+    Value: !Ref HomeCloudUser
+    Description: Create an access key for this user (IAM → Users → homecloud → Security credentials).
+  ExecRoleArn:
+    Value: !GetAtt CfnExecRole.Arn
+    Description: hc-api passes this role to CloudFormation.
+    Export: { Name: hc-cfn-exec-role }
+  AccountId:
+    Value: !Ref AWS::AccountId
+    Description: Put this in HC_AWS_ACCOUNT_ID (scripts/aws-credentials.sh asks for it).

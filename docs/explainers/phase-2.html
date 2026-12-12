@@ -1,0 +1,526 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>HomeCloud: Phase 2 Explained</title>
+<style>
+  @page { size: A4; margin: 17mm 16mm 16mm 16mm;
+    @top-left  { content: "HomeCloud · Phase 2"; font: 700 8.5pt 'Segoe UI', Arial, sans-serif; color: #1f2430; vertical-align: bottom; padding-bottom: 3mm; border-bottom: 0.4pt solid #c9ced8; }
+    @top-right { content: "Networks · verified 2026-12-09"; font: 400 8pt 'Segoe UI', Arial, sans-serif; color: #7a8394; vertical-align: bottom; padding-bottom: 3mm; border-bottom: 0.4pt solid #c9ced8; }
+    @bottom-right { content: counter(page); font: 400 8pt 'Segoe UI', Arial, sans-serif; color: #7a8394; vertical-align: top; padding-top: 3mm; border-top: 0.4pt solid #c9ced8; }
+    @bottom-left { content: ""; border-top: 0.4pt solid #c9ced8; }
+  }
+  @page cover { margin: 0; @top-left { content: none; border: 0 } @top-right { content: none; border: 0 } @bottom-right { content: none; border: 0 } @bottom-left { content: none; border: 0 } }
+
+  * { box-sizing: border-box; }
+  html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body { margin: 0; font-family: 'Segoe UI', 'DejaVu Sans Condensed', Arial, sans-serif; font-size: 9.6pt; line-height: 1.42; color: #1f2430; }
+  code, .mono { font-family: Consolas, 'DejaVu Sans Mono', monospace; font-size: 0.95em; }
+
+  .cover { page: cover; height: 297mm; background: #1f2430; color: #fff; position: relative; break-after: page; }
+  .cover .stripe { position: absolute; top: 78mm; left: 0; right: 0; height: 3.2mm; background: #f39c12; }
+  .cover .inner { position: absolute; top: 92mm; left: 17mm; right: 17mm; }
+  .cover h1 { font-size: 30pt; margin: 0 0 3mm; letter-spacing: -0.3pt; }
+  .cover .sub { color: #f39c12; font-weight: 700; font-size: 13.5pt; margin-bottom: 3mm; }
+  .cover .tag { color: #aab2c0; font-size: 10pt; margin-bottom: 14mm; }
+  .cover ol { list-style: none; padding: 0; margin: 0; font-size: 9.6pt; color: #dfe3ea; }
+  .cover li { margin: 0 0 2.4mm; }
+  .cover li b { display: inline-block; width: 9mm; color: #f39c12; font-weight: 600; }
+  .cover .foot { position: absolute; bottom: 13mm; left: 17mm; color: #7d8696; font-style: italic; font-size: 8.4pt; }
+
+  h2 { font-size: 19pt; margin: 0 0 2.5mm; letter-spacing: -0.2pt; }
+  h3 { color: #c87a12; font-size: 12pt; margin: 5mm 0 1.5mm; break-after: avoid; }
+  p { margin: 0 0 2.4mm; }
+  .chapter { break-before: page; }
+  .lead { font-size: 10.2pt; }
+
+  table { width: 100%; border-collapse: collapse; margin: 1.5mm 0 3.5mm; font-size: 8.7pt; break-inside: avoid; }
+  th { background: #2b303b; color: #fff; text-align: left; font-weight: 600; padding: 1.4mm 2mm; }
+  td { padding: 1.3mm 2mm; border-bottom: 0.4pt solid #dde1e8; vertical-align: top; }
+  tr:nth-child(even) td { background: #f4f6f9; }
+  td:first-child { font-weight: 600; }
+
+  figure { margin: 2mm 0 4mm; break-inside: avoid; }
+  figure svg { width: 100%; height: auto; display: block; }
+  figure img { width: 100%; display: block; border: 0.5pt solid #c9ced8; border-radius: 2.5mm; }
+  figcaption { color: #7a8394; font-style: italic; font-size: 8.4pt; margin-top: 1.2mm; }
+
+  .box { border-left: 2.2mm solid #f39c12; background: #fff7ea; padding: 2.4mm 3.2mm; margin: 2mm 0 3.5mm; break-inside: avoid; }
+  .box.green { border-color: #3f9142; background: #eef8ee; }
+  .box.blue  { border-color: #3b6fd6; background: #eef3fc; }
+  .box b:first-child { margin-right: 1mm; }
+  .cols { display: flex; gap: 5mm; }
+  .cols > div { flex: 1; }
+  .ok { color: #2f7d32; font-weight: 700; }
+  .no { color: #c0392b; font-weight: 700; }
+  ol.steps { margin: 1mm 0 3mm; padding-left: 5mm; }
+  ol.steps li { margin-bottom: 1.4mm; }
+</style>
+</head>
+<body>
+
+<!-- ============================================================ COVER -->
+<section class="cover">
+  <div class="stripe"></div>
+  <div class="inner">
+    <h1>HomeCloud: Phase 2 Explained</h1>
+    <div class="sub">Networks: your own VPCs, subnets and security groups</div>
+    <div class="tag">VPC · CIDR · subnets · security groups · hc-netd · reachability: plain words, lots of pictures</div>
+    <ol>
+      <li><b>1</b>The big idea in one picture</li>
+      <li><b>2</b>Your first VPC and its address map</li>
+      <li><b>3</b>Three kinds of subnet</li>
+      <li><b>4</b>Security groups: the guest list</li>
+      <li><b>5</b>How the firewall gets built</li>
+      <li><b>6</b>The reachability check</li>
+      <li><b>7</b>Drift: when something changes behind our back</li>
+      <li><b>8</b>How we proved it works</li>
+      <li><b>9</b>Bumps we hit</li>
+      <li><b>10</b>Try it yourself, and what comes next</li>
+    </ol>
+  </div>
+  <div class="foot">Phase 2 built and tested · 30 automated tests · 19/19 live demo checks · checked at 5 laptop sizes in 2 themes</div>
+</section>
+
+<!-- ============================================================ HOW TO READ -->
+<section>
+  <p style="border:1px solid #d97706;background:#fffbeb;color:#78350f;border-radius:8px;padding:10px 14px;font-size:13.5px"><b>Status note (2026-12-12):</b> this explainer is a snapshot written when Phase 2 was finished, so "what comes next" sections describe the plan at that time. Everything through Phase 9 is now built; for the current state see <code>docs/02-tasks.md</code> and the interview guide.</p>
+<h2>How to read this</h2>
+  <p class="lead">Phase 1 gave you a Console that watches the laptop. Phase 2 adds the first real <b>cloud resource</b>:
+  networks. You can now draw your own private networks in the Console, slice them into subnets, and say who may talk to
+  whom, just like the VPC pages in AWS. Nothing runs inside them yet; that's Phase 3 (instances). Phase 2 builds the
+  roads before the houses.</p>
+  <p>The words below are explained in depth in <b>HomeCloud-Networking-Basics.pdf</b>. This document shows how HomeCloud
+  turns them into real things on the laptop.</p>
+  <table>
+    <tr><th style="width:20%">Word</th><th style="width:52%">Plain meaning</th><th>In HomeCloud it becomes…</th></tr>
+    <tr><td>VPC</td><td>Your own private network: a block of addresses only you use</td><td>A row in hc-api's database + firewall rules</td></tr>
+    <tr><td>CIDR</td><td>A way to write a block of addresses, e.g. <code>10.10.0.0/16</code> = 65,536 addresses</td><td>Checked live as you type</td></tr>
+    <tr><td>Subnet</td><td>A slice of a VPC, e.g. <code>10.10.2.0/24</code> = 256 addresses</td><td>A real Docker network (a "bridge")</td></tr>
+    <tr><td>Security group</td><td>A guest list on a subnet's door: who may open a new connection, on which port</td><td>An <code>HC-SG-…</code> firewall chain</td></tr>
+    <tr><td>Firewall</td><td>Rules in Linux that decide which packets pass</td><td>iptables, written by <b>hc-netd</b></td></tr>
+    <tr><td>Drift</td><td>The real thing no longer matches what you asked for</td><td>Detected and repaired automatically</td></tr>
+  </table>
+  <div class="box"><b>Same safety rule:</b> nothing new is open to the internet. VPCs live entirely inside the laptop's
+  Linux. Your phone still reaches only the Console, through Tailscale.</div>
+</section>
+
+<!-- ============================================================ 1 BIG IDEA -->
+<section class="chapter">
+  <h2>1. The big idea in one picture</h2>
+  <p>You describe what you want in the Console. hc-api saves it and turns it into two kinds of real things: <b>Docker
+  networks</b> (one per subnet) and <b>firewall rules</b>. A new small helper, <b>hc-netd</b>, is the only piece
+  allowed to change the firewall.</p>
+  <figure>
+    <svg viewBox="0 0 680 300" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial" font-size="11">
+      <defs>
+        <marker id="a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#455064"/></marker>
+      </defs>
+      <rect x="8" y="20" width="130" height="70" rx="8" fill="#eaf6e9" stroke="#3f9142" stroke-width="1.4"/>
+      <text x="73" y="44" text-anchor="middle" font-weight="700">Console</text>
+      <text x="73" y="61" text-anchor="middle" fill="#5c6779" font-size="9.5">"Create VPC home-vpc</text>
+      <text x="73" y="75" text-anchor="middle" fill="#5c6779" font-size="9.5">10.10.0.0/16"</text>
+
+      <rect x="180" y="20" width="150" height="70" rx="8" fill="#ede7f6" stroke="#6a4fd3" stroke-width="1.4"/>
+      <text x="255" y="44" text-anchor="middle" font-weight="700" fill="#4c35a8">hc-api</text>
+      <text x="255" y="61" text-anchor="middle" fill="#5c6779" font-size="9.5">checks the CIDR, saves it,</text>
+      <text x="255" y="75" text-anchor="middle" fill="#5c6779" font-size="9.5">writes the audit log</text>
+      <line x1="138" y1="55" x2="178" y2="55" stroke="#455064" stroke-width="1.6" marker-end="url(#a1)"/>
+
+      <rect x="380" y="8" width="140" height="56" rx="8" fill="#f6f7f9" stroke="#8a94a6"/>
+      <text x="450" y="30" text-anchor="middle" font-weight="700">reconciler</text>
+      <text x="450" y="47" text-anchor="middle" fill="#5c6779" font-size="9.5">every 5 s: make it real</text>
+      <rect x="380" y="78" width="140" height="56" rx="8" fill="#fff7ea" stroke="#e8820c" stroke-width="1.4"/>
+      <text x="450" y="100" text-anchor="middle" font-weight="700" fill="#b8650a">hc-netd</text>
+      <text x="450" y="117" text-anchor="middle" fill="#5c6779" font-size="9.5">every 5 s: apply rules</text>
+      <line x1="330" y1="45" x2="378" y2="36" stroke="#455064" stroke-width="1.6" marker-end="url(#a1)"/>
+      <line x1="330" y1="68" x2="378" y2="102" stroke="#455064" stroke-width="1.6" marker-end="url(#a1)"/>
+      <text x="350" y="100" fill="#5c6779" font-size="9">ruleset</text>
+
+      <rect x="560" y="8" width="112" height="56" rx="8" fill="#eef3fc" stroke="#3b6fd6"/>
+      <text x="616" y="30" text-anchor="middle" font-weight="700" fill="#3b6fd6">Docker</text>
+      <text x="616" y="47" text-anchor="middle" fill="#5c6779" font-size="9.5">one network / subnet</text>
+      <rect x="560" y="78" width="112" height="56" rx="8" fill="#fdeeee" stroke="#c0392b"/>
+      <text x="616" y="100" text-anchor="middle" font-weight="700" fill="#a8322a">Linux firewall</text>
+      <text x="616" y="117" text-anchor="middle" fill="#5c6779" font-size="9.5">iptables</text>
+      <line x1="520" y1="36" x2="558" y2="36" stroke="#455064" stroke-width="1.6" marker-end="url(#a1)"/>
+      <line x1="520" y1="106" x2="558" y2="106" stroke="#455064" stroke-width="1.6" marker-end="url(#a1)"/>
+
+      <!-- result: VPC picture -->
+      <rect x="8" y="160" width="664" height="132" rx="12" fill="#fbfcfe" stroke="#8a94a6" stroke-dasharray="5 4"/>
+      <text x="22" y="180" font-weight="700">The result: VPC home-vpc · 10.10.0.0/16</text>
+      <rect x="22" y="192" width="200" height="84" rx="8" fill="#eef3fc" stroke="#3b6fd6" stroke-width="1.4"/>
+      <text x="122" y="214" text-anchor="middle" font-weight="700" fill="#3b6fd6">public · 10.10.1.0/24</text>
+      <text x="122" y="232" text-anchor="middle" fill="#5c6779" font-size="9.5">load balancer lives here</text>
+      <text x="122" y="248" text-anchor="middle" fill="#5c6779" font-size="9.5">(Phase 3)</text>
+      <rect x="240" y="192" width="200" height="84" rx="8" fill="#fff7ea" stroke="#e8820c" stroke-width="1.4"/>
+      <text x="340" y="214" text-anchor="middle" font-weight="700" fill="#b8650a">private · 10.10.2.0/24</text>
+      <text x="340" y="232" text-anchor="middle" fill="#5c6779" font-size="9.5">your apps · may go out</text>
+      <text x="340" y="248" text-anchor="middle" fill="#5c6779" font-size="9.5">to the internet</text>
+      <rect x="458" y="192" width="200" height="84" rx="8" fill="#ede7f6" stroke="#6a4fd3" stroke-width="1.4"/>
+      <text x="558" y="214" text-anchor="middle" font-weight="700" fill="#4c35a8">data · 10.10.3.0/24</text>
+      <text x="558" y="232" text-anchor="middle" fill="#5c6779" font-size="9.5">databases · no internet</text>
+      <text x="558" y="248" text-anchor="middle" fill="#5c6779" font-size="9.5">guarded by db-sg</text>
+      <text x="558" y="266" text-anchor="middle" fill="#a8322a" font-size="9.5" font-weight="700">🔒 only private → :5432</text>
+    </svg>
+    <figcaption>Figure 1.1: You describe it; hc-api remembers it; the reconciler and hc-netd keep the real laptop matching it.</figcaption>
+  </figure>
+  <h3>1.1 What you can do now</h3>
+  <table>
+    <tr><th style="width:45%">From the Console you can…</th><th>Where</th></tr>
+    <tr><td>Create a VPC, with the address block checked as you type</td><td>VPCs → Create VPC</td></tr>
+    <tr><td>See which addresses are used and free</td><td>VPC page → Address map</td></tr>
+    <tr><td>Create public, private and data subnets (next free block suggested)</td><td>VPC page → Create subnet</td></tr>
+    <tr><td>Create security groups, add rules, attach them to subnets</td><td>VPC page → Security groups tab</td></tr>
+    <tr><td>Test "can A reach B on port P?" for real</td><td>VPC page → Reachability tab</td></tr>
+    <tr><td>See whether the firewall matches what you asked for</td><td>VPC page → Firewall tab</td></tr>
+    <tr><td>See every network change, including automatic repairs</td><td>Audit log page</td></tr>
+  </table>
+</section>
+
+<!-- ============================================================ 2 FIRST VPC -->
+<section class="chapter">
+  <h2>2. Your first VPC and its address map</h2>
+  <p>A VPC is a <b>block of addresses</b>. You choose it with a CIDR such as <code>10.10.0.0/16</code>. The number after
+  the slash says how big the block is: the <b>smaller</b> the number, the <b>bigger</b> the block.</p>
+  <table>
+    <tr><th style="width:20%">CIDR ending</th><th style="width:25%">Addresses</th><th>Typical use</th></tr>
+    <tr><td>/16</td><td>65,536</td><td>A whole VPC (the usual choice)</td></tr>
+    <tr><td>/20</td><td>4,096</td><td>A small VPC</td></tr>
+    <tr><td>/24</td><td>256 (253 usable)</td><td>One subnet</td></tr>
+    <tr><td>/28</td><td>16 (13 usable)</td><td>The smallest subnet HomeCloud allows</td></tr>
+  </table>
+  <h3>2.1 The Console checks your typing</h3>
+  <p>The Console and hc-api use the <b>same</b> checking code (<code>packages/shared/src/ipam.ts</code>), so they never
+  disagree. It explains mistakes in plain words instead of just saying "invalid":</p>
+  <table>
+    <tr><th style="width:30%">You type</th><th>HomeCloud says</th></tr>
+    <tr><td><code>10.41.1.5/24</code></td><td>"Doesn't start at the beginning of its block. <b>Did you mean 10.41.1.0/24?</b>"</td></tr>
+    <tr><td><code>10.10.0.0/16</code> twice</td><td>"Overlaps home-vpc (10.10.0.0/16)."</td></tr>
+    <tr><td><code>172.17.0.0/16</code></td><td>Refused: Docker itself uses it</td></tr>
+    <tr><td><code>192.168.1.0/24</code></td><td>Refused: that's your home Wi-Fi network</td></tr>
+    <tr><td><code>100.64.0.0/10</code></td><td>Refused: Tailscale uses it</td></tr>
+  </table>
+  <div class="box blue"><b>Why the refusals?</b> If a VPC used the same addresses as your Wi-Fi, the laptop wouldn't
+  know whether <code>192.168.1.20</code> meant your phone or a container. Two places with one address breaks routing,
+  so HomeCloud keeps a list of "already taken" blocks.</div>
+  <h3>2.2 The address map</h3>
+  <p>Each VPC page starts with a grid. For a /16, each square is one /24 (256 addresses), so 256 squares show the whole
+  VPC. Coloured squares are subnets; grey ones are free. Point at a square to see its details.</p>
+  <figure>
+    <img src="img/p2-vpc-dark.png" alt="VPC detail page with the address map and subnets table">
+    <figcaption>Figure 2.1: home-vpc with three /24 subnets: blue public, amber private, purple data. Each one is a real Docker network.</figcaption>
+  </figure>
+</section>
+
+<!-- ============================================================ 3 SUBNET TYPES -->
+<section>
+  <h2 style="margin-top:6mm">3. Three kinds of subnet</h2>
+  <p>In AWS, a subnet's "type" comes from its route table. HomeCloud makes it a simple choice with three cards. The
+  type decides where traffic may go <b>out</b>.</p>
+  <table>
+    <tr><th style="width:14%">Type</th><th style="width:30%">To the internet</th><th style="width:30%">From the internet</th><th>Put here</th></tr>
+    <tr><td>Public</td><td><span class="ok">yes</span></td><td>only through the load balancer (Phase 3)</td><td>The front door: load balancers, web servers</td></tr>
+    <tr><td>Private</td><td><span class="ok">yes</span> (hidden behind the laptop's address: NAT)</td><td><span class="no">no</span></td><td>Your apps and APIs</td></tr>
+    <tr><td>Data</td><td><span class="no">no, never</span></td><td><span class="no">no</span></td><td>Databases, caches: things that should never leak</td></tr>
+  </table>
+  <figure>
+    <svg viewBox="0 0 680 200" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial" font-size="11">
+      <defs>
+        <marker id="g3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#2f7d32"/></marker>
+        <marker id="r3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#c0392b"/></marker>
+      </defs>
+      <rect x="250" y="6" width="180" height="40" rx="20" fill="#f6f7f9" stroke="#8a94a6"/>
+      <text x="340" y="31" text-anchor="middle" font-weight="700">🌍 Internet (1.1.1.1)</text>
+      <rect x="20" y="120" width="190" height="66" rx="8" fill="#eef3fc" stroke="#3b6fd6" stroke-width="1.4"/>
+      <text x="115" y="148" text-anchor="middle" font-weight="700" fill="#3b6fd6">public</text>
+      <text x="115" y="166" text-anchor="middle" fill="#5c6779" font-size="9.5">out ✓</text>
+      <rect x="245" y="120" width="190" height="66" rx="8" fill="#fff7ea" stroke="#e8820c" stroke-width="1.4"/>
+      <text x="340" y="148" text-anchor="middle" font-weight="700" fill="#b8650a">private</text>
+      <text x="340" y="166" text-anchor="middle" fill="#5c6779" font-size="9.5">out ✓ (tested: connected)</text>
+      <rect x="470" y="120" width="190" height="66" rx="8" fill="#ede7f6" stroke="#6a4fd3" stroke-width="1.4"/>
+      <text x="565" y="148" text-anchor="middle" font-weight="700" fill="#4c35a8">data</text>
+      <text x="565" y="166" text-anchor="middle" fill="#5c6779" font-size="9.5">out ✗ (tested: blocked)</text>
+      <line x1="115" y1="118" x2="290" y2="48" stroke="#2f7d32" stroke-width="2" marker-end="url(#g3)"/>
+      <line x1="340" y1="118" x2="340" y2="48" stroke="#2f7d32" stroke-width="2" marker-end="url(#g3)"/>
+      <line x1="565" y1="118" x2="470" y2="72" stroke="#c0392b" stroke-width="2" stroke-dasharray="5 3"/>
+      <text x="470" y="68" text-anchor="middle" fill="#c0392b" font-weight="700" font-size="14">✗</text>
+      <path d="M210,175 L243,175" stroke="#2f7d32" stroke-width="2" marker-end="url(#g3)"/>
+      <path d="M435,175 L468,175" stroke="#2f7d32" stroke-width="2" marker-end="url(#g3)"/>
+      <text x="340" y="198" text-anchor="middle" fill="#5c6779" font-size="9.5">Inside one VPC, subnets may reach each other (unless a security group says no)</text>
+    </svg>
+    <figcaption>Figure 3.1: Green arrows are allowed, the red dashed one is blocked. Different VPCs can never reach each other.</figcaption>
+  </figure>
+  <h3>3.1 What a subnet really is on the laptop</h3>
+  <p>Each subnet becomes a <b>Docker bridge network</b>: a virtual network switch inside Linux. HomeCloud names the
+  switch <code>hc-&lt;8 letters&gt;</code> and gives it the subnet's gateway address (always <code>.1</code>). When Phase 3
+  launches an instance "in subnet private", it plugs that container into this switch, and it gets an address like
+  <code>10.10.2.5</code>.</p>
+  <figure>
+    <img src="img/p2-create-light.png" alt="Create subnet slide-over with three type cards and a live CIDR check">
+    <figcaption>Figure 3.2: Creating a subnet: pick a type card; the next free block is suggested and checked as you type.</figcaption>
+  </figure>
+</section>
+
+<!-- ============================================================ 4 SECURITY GROUPS -->
+<section class="chapter">
+  <h2>4. Security groups: the guest list</h2>
+  <p>Without a security group, everything inside a VPC may connect to everything else in it. That's handy, but your
+  database shouldn't accept connections from the public subnet. A <b>security group</b> is a guest list on a subnet's
+  door. Attach it to a subnet, and <b>only</b> the sources and ports on the list can open new connections in from other subnets. (Containers inside the same subnet are not filtered: in AWS terms, it's like one security group shared by the whole subnet.)</p>
+  <figure>
+    <svg viewBox="0 0 680 170" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial" font-size="11">
+      <defs>
+        <marker id="g4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#2f7d32"/></marker>
+        <marker id="r4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#c0392b"/></marker>
+      </defs>
+      <rect x="14" y="14" width="170" height="50" rx="8" fill="#fff7ea" stroke="#e8820c" stroke-width="1.4"/>
+      <text x="99" y="36" text-anchor="middle" font-weight="700" fill="#b8650a">private</text>
+      <text x="99" y="52" text-anchor="middle" fill="#5c6779" font-size="9.5">10.10.2.0/24</text>
+      <rect x="14" y="104" width="170" height="50" rx="8" fill="#eef3fc" stroke="#3b6fd6" stroke-width="1.4"/>
+      <text x="99" y="126" text-anchor="middle" font-weight="700" fill="#3b6fd6">public</text>
+      <text x="99" y="142" text-anchor="middle" fill="#5c6779" font-size="9.5">10.10.1.0/24</text>
+
+      <rect x="290" y="24" width="150" height="120" rx="8" fill="#2b303b"/>
+      <text x="365" y="46" text-anchor="middle" fill="#f39c12" font-weight="700">db-sg (guest list)</text>
+      <text x="365" y="70" text-anchor="middle" fill="#fff" font-size="10">TCP 5432 from</text>
+      <text x="365" y="86" text-anchor="middle" fill="#fff" font-size="10" font-family="Consolas">10.10.2.0/24</text>
+      <text x="365" y="112" text-anchor="middle" fill="#c9ced8" font-size="9.5">everyone else:</text>
+      <text x="365" y="128" text-anchor="middle" fill="#ff8a7a" font-size="9.5" font-weight="700">default deny</text>
+
+      <rect x="520" y="44" width="150" height="80" rx="8" fill="#ede7f6" stroke="#6a4fd3" stroke-width="1.4"/>
+      <text x="595" y="74" text-anchor="middle" font-weight="700" fill="#4c35a8">data</text>
+      <text x="595" y="92" text-anchor="middle" fill="#5c6779" font-size="9.5">PostgreSQL :5432</text>
+
+      <line x1="184" y1="39" x2="288" y2="60" stroke="#2f7d32" stroke-width="2" marker-end="url(#g4)"/>
+      <text x="236" y="40" text-anchor="middle" fill="#2f7d32" font-size="9.5" font-weight="700">:5432 ✓</text>
+      <line x1="440" y1="80" x2="518" y2="82" stroke="#2f7d32" stroke-width="2" marker-end="url(#g4)"/>
+      <line x1="184" y1="129" x2="288" y2="110" stroke="#c0392b" stroke-width="2" marker-end="url(#r4)"/>
+      <text x="236" y="140" text-anchor="middle" fill="#c0392b" font-size="9.5" font-weight="700">:5432 ✗</text>
+      <text x="236" y="160" text-anchor="middle" fill="#c0392b" font-size="9.5">(private on :6379 ✗ too)</text>
+    </svg>
+    <figcaption>Figure 4.1: The exact demo we ran: private may reach the database on 5432; public may not; another port is refused too.</figcaption>
+  </figure>
+  <table>
+    <tr><th style="width:28%">Rule part</th><th>Meaning</th></tr>
+    <tr><td>Protocol</td><td>TCP (most apps), UDP, ICMP (ping) or all</td></tr>
+    <tr><td>Port or range</td><td>e.g. <code>5432</code> or <code>8000-8100</code></td></tr>
+    <tr><td>Source</td><td>A CIDR (a subnet), <b>another security group</b> ("whoever is in api-sg"), or the whole VPC</td></tr>
+  </table>
+  <div class="box green"><b>Stateful, like AWS:</b> rules are only about <i>new</i> connections coming in. Replies to an
+  allowed connection always flow back, so you never write "allow the answer" rules.</div>
+  <figure>
+    <img src="img/p2-sg-light.png" alt="Security groups tab with db-sg attached to the data subnet">
+    <figcaption>Figure 4.2: The Security groups tab (light theme): attach with one click, add rules with presets like "PostgreSQL 5432".</figcaption>
+  </figure>
+</section>
+
+<!-- ============================================================ 5 FIREWALL -->
+<section class="chapter">
+  <h2>5. How the firewall gets built</h2>
+  <p>Every rule you click together ends up in the Linux firewall (<b>iptables</b>). Changing the firewall needs a special
+  power (<code>NET_ADMIN</code>). We didn't want to give that power to hc-api, the piece that faces the Console. So the
+  job is split in two:</p>
+  <figure>
+    <svg viewBox="0 0 680 150" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial" font-size="11">
+      <defs><marker id="a5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#455064"/></marker></defs>
+      <rect x="10" y="30" width="190" height="90" rx="8" fill="#ede7f6" stroke="#6a4fd3" stroke-width="1.4"/>
+      <text x="105" y="54" text-anchor="middle" font-weight="700" fill="#4c35a8">hc-api: the writer</text>
+      <text x="105" y="74" text-anchor="middle" fill="#5c6779" font-size="9.5">turns VPCs + groups into</text>
+      <text x="105" y="88" text-anchor="middle" fill="#5c6779" font-size="9.5">a rule list + a fingerprint</text>
+      <text x="105" y="104" text-anchor="middle" fill="#5c6779" font-size="9.5" font-family="Consolas">hash a659f1b3…</text>
+      <rect x="250" y="30" width="190" height="90" rx="8" fill="#fff7ea" stroke="#e8820c" stroke-width="1.4"/>
+      <text x="345" y="54" text-anchor="middle" font-weight="700" fill="#b8650a">hc-netd: the hands</text>
+      <text x="345" y="74" text-anchor="middle" fill="#5c6779" font-size="9.5">every 5 s: "new fingerprint?"</text>
+      <text x="345" y="88" text-anchor="middle" fill="#5c6779" font-size="9.5">yes → apply it, report back</text>
+      <text x="345" y="104" text-anchor="middle" fill="#5c6779" font-size="9.5">64 MB · only NET_ADMIN + NET_RAW</text>
+      <rect x="490" y="30" width="180" height="90" rx="8" fill="#fdeeee" stroke="#c0392b"/>
+      <text x="580" y="54" text-anchor="middle" font-weight="700" fill="#a8322a">Linux firewall</text>
+      <text x="580" y="74" text-anchor="middle" fill="#5c6779" font-size="9.5">only HomeCloud's own chains</text>
+      <text x="580" y="88" text-anchor="middle" fill="#5c6779" font-size="9.5" font-family="Consolas">HC-VPC · HC-SG-… · HC-NAT</text>
+      <text x="580" y="104" text-anchor="middle" fill="#5c6779" font-size="9.5">Docker's rules untouched</text>
+      <line x1="200" y1="75" x2="248" y2="75" stroke="#455064" stroke-width="1.6" marker-end="url(#a5)"/>
+      <line x1="440" y1="75" x2="488" y2="75" stroke="#455064" stroke-width="1.6" marker-end="url(#a5)"/>
+      <text x="345" y="140" text-anchor="middle" fill="#5c6779" font-size="9.5">The Firewall tab shows "In sync" when hc-netd's applied fingerprint equals hc-api's.</text>
+    </svg>
+    <figcaption>Figure 5.1: One side decides, the other side does. Each has only the power it needs.</figcaption>
+  </figure>
+  <h3>5.1 The order of the checks</h3>
+  <p>Firewall rules are read top to bottom, and the first match wins. HomeCloud's chain <code>HC-VPC</code> is placed
+  first in front of Docker's own rules, and checks in this order:</p>
+  <table>
+    <tr><th style="width:6%">#</th><th style="width:40%">Check</th><th>Why</th></tr>
+    <tr><td>1</td><td>Is this a reply to an allowed connection? → let it pass</td><td>Makes everything "stateful"</td></tr>
+    <tr><td>2</td><td>From a data subnet to outside its VPC? → drop</td><td>Data subnets never reach the internet</td></tr>
+    <tr><td>3</td><td>New connection into a subnet with security groups? → check the guest list</td><td>Your rules; anything not listed is dropped</td></tr>
+    <tr><td>4</td><td>Between two subnets of the same VPC? → let it pass</td><td>The AWS "local route"</td></tr>
+    <tr><td>5</td><td>Anything else trying to open a connection into a subnet? → drop</td><td>Other VPCs and the home network stay out</td></tr>
+    <tr><td>6</td><td>Otherwise → continue to Docker's rules</td><td>Docker handles going out to the internet (NAT)</td></tr>
+  </table>
+  <div class="box"><b>For the curious:</b> the Firewall tab has a "Show the generated rules" link. Every rule carries a
+  plain comment, e.g. <code>"private -&gt; data (same VPC)"</code>, so even the raw text is readable.</div>
+</section>
+
+<!-- ============================================================ 6 REACHABILITY -->
+<section class="chapter">
+  <h2>6. The reachability check</h2>
+  <p>Rules on paper are easy to get wrong. So instead of guessing, HomeCloud <b>tries it for real</b>. When you press
+  "Run check", hc-api starts two tiny throwaway containers (busybox, a few MB each):</p>
+  <figure>
+    <svg viewBox="0 0 680 120" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial" font-size="11">
+      <defs><marker id="a6" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#455064"/></marker></defs>
+      <rect x="20" y="20" width="250" height="70" rx="8" fill="#fff7ea" stroke="#e8820c" stroke-width="1.4"/>
+      <text x="145" y="44" text-anchor="middle" font-weight="700" fill="#b8650a">subnet private</text>
+      <rect x="60" y="54" width="170" height="26" rx="6" fill="#fff" stroke="#8a94a6"/>
+      <text x="145" y="72" text-anchor="middle" font-size="10">probe: "dial 10.10.3.2:5432"</text>
+      <rect x="410" y="20" width="250" height="70" rx="8" fill="#ede7f6" stroke="#6a4fd3" stroke-width="1.4"/>
+      <text x="535" y="44" text-anchor="middle" font-weight="700" fill="#4c35a8">subnet data</text>
+      <rect x="450" y="54" width="170" height="26" rx="6" fill="#fff" stroke="#8a94a6"/>
+      <text x="535" y="72" text-anchor="middle" font-size="10">listener: "answer on 5432"</text>
+      <line x1="230" y1="67" x2="448" y2="67" stroke="#455064" stroke-width="1.8" stroke-dasharray="6 4" marker-end="url(#a6)"/>
+      <text x="340" y="60" text-anchor="middle" fill="#5c6779" font-size="9.5">through the real firewall</text>
+      <text x="340" y="112" text-anchor="middle" fill="#5c6779" font-size="9.5">Connected → "reachable". No answer in 3 s → "blocked", with the reason. Both containers are deleted afterwards.</text>
+    </svg>
+    <figcaption>Figure 6.1: A real knock on a real door. "To the internet" dials 1.1.1.1 on port 80 instead.</figcaption>
+  </figure>
+  <p>When the answer is "blocked", HomeCloud tells you <b>why</b>, in words:</p>
+  <table>
+    <tr><th style="width:38%">Situation</th><th>The message</th></tr>
+    <tr><td>data → internet</td><td>"Blocked: data subnets have no route out of the VPC (by design)."</td></tr>
+    <tr><td>public → data:5432 with db-sg</td><td>"Blocked by the security group(s) on data: no rule allows 10.10.1.0/24 on port 5432."</td></tr>
+    <tr><td>Another VPC → private</td><td>"Blocked: different VPCs are isolated from each other."</td></tr>
+  </table>
+  <figure>
+    <img src="img/p2-reach-dark.png" alt="Reachability tab showing private to data on 5432 reachable">
+    <figcaption>Figure 6.2: private → data on 5432: reachable, in 3.5 seconds, with the steps it took underneath. (AWS calls this tool Reachability Analyzer.)</figcaption>
+  </figure>
+</section>
+
+<!-- ============================================================ 7 DRIFT -->
+<section class="chapter">
+  <h2>7. Drift: when something changes behind our back</h2>
+  <p>Someone (or some script) might delete a subnet's Docker network by hand. In cloud words, the real world has
+  <b>drifted</b> from what you asked for. HomeCloud's <b>reconciler</b> looks every 5 seconds and fixes it.</p>
+  <figure>
+    <svg viewBox="0 0 680 110" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial" font-size="11">
+      <defs><marker id="a7" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#455064"/></marker></defs>
+      <rect x="6" y="20" width="150" height="56" rx="8" fill="#eaf6e9" stroke="#3f9142" stroke-width="1.4"/><text x="81" y="44" text-anchor="middle" font-weight="700">available</text><text x="81" y="61" text-anchor="middle" fill="#5c6779" font-size="9.5">all matches</text>
+      <rect x="180" y="20" width="150" height="56" rx="8" fill="#fdeeee" stroke="#c0392b"/><text x="255" y="44" text-anchor="middle" font-weight="700" fill="#a8322a">network deleted</text><text x="255" y="61" text-anchor="middle" fill="#5c6779" font-size="9.5">by hand, outside HomeCloud</text>
+      <rect x="354" y="20" width="150" height="56" rx="8" fill="#ede7f6" stroke="#6a4fd3" stroke-width="1.4"/><text x="429" y="44" text-anchor="middle" font-weight="700" fill="#4c35a8">drifted</text><text x="429" y="61" text-anchor="middle" fill="#5c6779" font-size="9.5">audit: DetectDrift</text>
+      <rect x="528" y="20" width="146" height="56" rx="8" fill="#eaf6e9" stroke="#3f9142" stroke-width="1.4"/><text x="601" y="44" text-anchor="middle" font-weight="700">available again</text><text x="601" y="61" text-anchor="middle" fill="#5c6779" font-size="9.5">audit: RepairDrift</text>
+      <line x1="156" y1="48" x2="178" y2="48" stroke="#455064" stroke-width="1.6" marker-end="url(#a7)"/>
+      <line x1="330" y1="48" x2="352" y2="48" stroke="#455064" stroke-width="1.6" marker-end="url(#a7)"/>
+      <line x1="504" y1="48" x2="526" y2="48" stroke="#455064" stroke-width="1.6" marker-end="url(#a7)"/>
+      <text x="340" y="100" text-anchor="middle" fill="#5c6779" font-size="9.5">In the demo the repair took a few seconds; both steps appear in the audit log with the actor "reconciler".</text>
+    </svg>
+    <figcaption>Figure 7.1: The life of a drifted subnet.</figcaption>
+  </figure>
+  <table>
+    <tr><th style="width:34%">Drift found</th><th>What HomeCloud does</th></tr>
+    <tr><td>Network missing</td><td>Creates it again with the same name, addresses and switch name</td></tr>
+    <tr><td>Wrong addresses, gateway or switch name</td><td>Recreates it, if nothing is plugged in. Otherwise it shows "drifted" with a <b>Repair</b> button</td></tr>
+    <tr><td>A stray <code>hc-</code> network nobody asked for</td><td>Removes it (orphan clean-up)</td></tr>
+    <tr><td>You delete a subnet that still has containers</td><td>Refuses, and says why, so nothing gets cut off by surprise</td></tr>
+  </table>
+  <div class="box blue"><b>The big lesson:</b> this "say what you want, let a loop make it true" pattern is how AWS,
+  Kubernetes and CloudFormation all work. It's called <i>desired state</i> or <i>reconciliation</i>. Every later
+  HomeCloud phase (instances, services, buckets) uses the same pattern.</div>
+</section>
+
+<!-- ============================================================ 8 PROOF -->
+<section class="chapter">
+  <h2>8. How we proved it works</h2>
+  <p>Three layers of checking, from fast and fake to slow and real:</p>
+  <table>
+    <tr><th style="width:26%">Layer</th><th style="width:44%">What it checks</th><th>Result</th></tr>
+    <tr><td>Automated tests</td><td>CIDR maths, plain-word errors, reconciler + drift with a pretend Docker, rule rendering and order</td><td class="ok">30 / 30 pass</td></tr>
+    <tr><td>Live demo script</td><td>The exit demo below, against the real stack on the laptop, with real containers and the real firewall</td><td class="ok">19 / 19 pass</td></tr>
+    <tr><td>Screens</td><td>7 network pages × 5 laptop widths (1280–1920) × dark and light; nothing sticks out of the screen</td><td class="ok">70 screenshots, 0 problems</td></tr>
+  </table>
+  <h3>8.1 The live demo, step by step</h3>
+  <table>
+    <tr><th style="width:56%">Step</th><th>Result</th></tr>
+    <tr><td>Create a VPC; a duplicate and a typo are refused with plain words</td><td class="ok">✓</td></tr>
+    <tr><td>Three subnets become real Docker networks; the firewall reports "in sync"</td><td class="ok">✓</td></tr>
+    <tr><td>private → internet</td><td class="ok">reachable</td></tr>
+    <tr><td>data → internet</td><td class="no">blocked</td></tr>
+    <tr><td>private → data:5432 and public → data:5432 (no security group yet)</td><td class="ok">reachable</td></tr>
+    <tr><td>With db-sg: private → data:5432</td><td class="ok">reachable</td></tr>
+    <tr><td>With db-sg: public → data:5432, and private → data:6379</td><td class="no">blocked</td></tr>
+    <tr><td>Delete a subnet's network by hand → repaired automatically, DetectDrift + RepairDrift audited</td><td class="ok">✓</td></tr>
+    <tr><td>A second VPC → the first one, and back again</td><td class="no">blocked both ways</td></tr>
+    <tr><td>Clean up: security group, subnets and VPCs deleted, nothing left behind</td><td class="ok">✓</td></tr>
+  </table>
+  <div class="box green"><b>Cheap:</b> hc-netd uses about 64 MB at most. A reachability check uses two busybox
+  containers for a few seconds. Phase 2 adds almost nothing to the laptop's load.</div>
+</section>
+
+<!-- ============================================================ 9 BUMPS -->
+<section class="chapter">
+  <h2>9. Bumps we hit</h2>
+  <h3>9.1 Subnets in one VPC couldn't talk (the big one)</h3>
+  <p>The first live run failed: private couldn't reach data, even with no security group at all. The cause was
+  <b>Docker 28</b>. For every container, it adds a rule in a very early firewall stage ("raw") that says: "only accept
+  packets for this container if they arrive from its own network". That stage runs <i>before</i> HomeCloud's rules, so
+  our "same VPC may talk" rule never even saw the packets. Its counter stayed at zero.</p>
+  <figure>
+    <svg viewBox="0 0 680 120" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial" font-size="11">
+      <defs><marker id="a9" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#455064"/></marker></defs>
+      <text x="10" y="20" font-weight="700">Before</text>
+      <rect x="10" y="28" width="120" height="34" rx="6" fill="#fff7ea" stroke="#e8820c"/><text x="70" y="50" text-anchor="middle">packet from private</text>
+      <rect x="170" y="28" width="200" height="34" rx="6" fill="#fdeeee" stroke="#c0392b"/><text x="270" y="50" text-anchor="middle" fill="#a8322a" font-weight="700">Docker raw: not my network → DROP</text>
+      <rect x="410" y="28" width="260" height="34" rx="6" fill="#f6f7f9" stroke="#8a94a6" stroke-dasharray="4 3"/><text x="540" y="50" text-anchor="middle" fill="#8a94a6">HC-VPC "same VPC → allow" (never reached)</text>
+      <line x1="130" y1="45" x2="168" y2="45" stroke="#455064" marker-end="url(#a9)"/>
+      <text x="10" y="86" font-weight="700">After</text>
+      <rect x="10" y="94" width="120" height="24" rx="6" fill="#fff7ea" stroke="#e8820c"/><text x="70" y="110" text-anchor="middle">packet from private</text>
+      <rect x="170" y="94" width="200" height="24" rx="6" fill="#f6f7f9" stroke="#8a94a6"/><text x="270" y="110" text-anchor="middle">raw: no per-container drop</text>
+      <rect x="410" y="94" width="260" height="24" rx="6" fill="#eaf6e9" stroke="#3f9142"/><text x="540" y="110" text-anchor="middle" fill="#2f7d32" font-weight="700">HC-VPC decides: same VPC ✓, others ✗</text>
+      <line x1="130" y1="106" x2="168" y2="106" stroke="#455064" marker-end="url(#a9)"/>
+      <line x1="370" y1="106" x2="408" y2="106" stroke="#455064" marker-end="url(#a9)"/>
+    </svg>
+    <figcaption>Figure 9.1: The fix moves the decision from Docker's blunt rule to HomeCloud's VPC-aware rule.</figcaption>
+  </figure>
+  <p><b>Fix:</b> HomeCloud now creates subnet networks in Docker's <code>nat-unprotected</code> mode, which leaves out
+  that early drop. Because Docker's guard is gone, HomeCloud added its own (check 5 in chapter 5): "nothing new comes
+  into a subnet from outside its VPC". The live demo proves other VPCs are still blocked both ways. The reconciler also
+  treats an old-style network as drift, so it gets upgraded automatically.</p>
+  <h3>9.2 Smaller bumps</h3>
+  <table>
+    <tr><th style="width:32%">Bump</th><th>What we did</th></tr>
+    <tr><td>Building hc-netd hung for 10+ minutes while downloading iptables</td><td>Build it with the laptop's own network (<code>build.network: host</code>); a WSL networking quirk</td></tr>
+    <tr><td>"hc-agent stopped reporting" appeared during testing</td><td>Not a bug. It happened only while we restarted hc-api or ran a heavy headless browser that used nearly all 7.4 GB of RAM. The agent recovered by itself every time, as designed</td></tr>
+    <tr><td>The Create subnet panel was cut short</td><td>Drawn at the page root now, so it always fills the screen height</td></tr>
+    <tr><td>Three /24 subnets were invisible slivers on a /16 address bar</td><td>Replaced the bar with the 256-square grid</td></tr>
+  </table>
+</section>
+
+<!-- ============================================================ 10 TRY IT -->
+<section class="chapter">
+  <h2>10. Try it yourself, and what comes next</h2>
+  <p>About ten minutes, from your phone or laptop. Everything you create can be deleted again afterwards.</p>
+  <ol class="steps">
+    <li><b>VPCs → Create VPC.</b> Keep <code>home-vpc</code> and <code>10.10.0.0/16</code>. Before you create it, try typing
+      <code>10.10.0.5/16</code> and watch the hint.</li>
+    <li><b>Create subnet</b> three times: <b>public</b> <code>10.10.1.0/24</code>, <b>private</b> <code>10.10.2.0/24</code>,
+      <b>data</b> <code>10.10.3.0/24</code>. Watch them turn from pending to <b>available</b>, and colour the map.</li>
+    <li><b>Reachability:</b> private → the internet (reachable), then data → the internet (blocked).</li>
+    <li><b>Security groups → Create</b> <code>db-sg</code>. Add rule "PostgreSQL 5432" from <code>10.10.2.0/24</code> (private),
+      then click <b>data</b> under "Attached to".</li>
+    <li><b>Reachability</b> again: private → data on 5432 (reachable), public → data on 5432 (blocked).</li>
+    <li><b>Audit log:</b> find every step you just did, with your name on it.</li>
+    <li>Optional: look at the <b>Firewall</b> tab and open "Show the generated rules".</li>
+  </ol>
+  <div class="box"><b>To clean up:</b> delete db-sg, then the three subnets, then the VPC. Each delete asks you to type
+  its name first. You can also keep home-vpc: Phase 3 will launch its first instances into it.</div>
+  <h3>10.1 What comes next: Phase 3 (Compute)</h3>
+  <table>
+    <tr><th style="width:30%">Coming</th><th>How it uses Phase 2</th></tr>
+    <tr><td>Instances (like EC2)</td><td>"Launch in subnet private" plugs a container into that subnet's network</td></tr>
+    <tr><td>Services (like ECS)</td><td>Keeps N copies running inside a subnet, protected by its security groups</td></tr>
+    <tr><td>Load balancer</td><td>Lives in the public subnet: the only way in from your phone</td></tr>
+    <tr><td>DNS names</td><td><code>web-1.home.internal</code> instead of <code>10.10.2.5</code></td></tr>
+  </table>
+</section>
+
+</body>
+</html>

@@ -1,0 +1,97 @@
+# ADR-0010: A local HomeCloud Assistant (RAG + read-only tools) on the laptop's GPU
+
+- **Status:** Accepted
+- **Date:** 2026-12-12
+- **Phase:** 9 (owner request: an assistant that answers HomeCloud questions, "why this and why that and how it works",
+  running on the GPU without stressing the CPU; fine-tuning later)
+
+## Context
+The laptop's GTX 1650 Ti (4 GB VRAM) is idle while the CPU runs HomeCloud. HomeCloud's decisions and design are
+written down (README, ADRs, phase plans, task list), but nobody can ask them questions. The platform budget is tight:
+WSL VM 4.5 GB, platform ≈ 1.2 GB, workloads 2.5 GB. The assistant must not touch secrets, must not change anything,
+and must not let the CPU melt.
+
+## Options considered
+1. **Cloud LLM API** (Claude, Bedrock, OpenAI): best answers, but sends HomeCloud's docs and live state off the laptop,
+   costs per question, needs a key, and doesn't use the idle GPU.
+2. **Local LLM, fine-tuned on the docs**: weak at learning facts, hours to retrain when docs change, no sources.
+3. **Local LLM + RAG over the docs + read-only tools** (Ollama on the GPU; embeddings in hc-api's SQLite).
+
+## Decision
+Option 3.
+- **hc-ai** (new container, compose profile `ai`, opt-in): `ollama/ollama:0.13.0` with the NVIDIA GPU, no published
+  port, only on `hc-platform`, models in the `hc-ai-models` volume. One request at a time, models unload after 10 min (30 min since 2026-12-12; see the updates at the end).
+  Memory cap 1.8 GB (measured 1.27 GB with both models loaded; 3 GB since 2026-12-12, see the updates). With the profile on, the platform plus the 2.5 GB
+  workload limit can exceed the 4.5 GB VM at peak, so lower `WORKLOAD_RAM_GIB` if you run big workloads and chat at once.
+- **Models** (pulled from the Console with one click, ~2.3 GB): chat `qwen2.5:3b` (4-bit, ~1.9 GB, fits fully in VRAM,
+  supports tool calling) and embeddings `nomic-embed-text` (~0.3 GB). The evaluation set decides if another model is better.
+- **Knowledge**: README, `CLAUDE.md`, ADRs, phase plans and the task list are baked into the hc-api image, split by
+  headings into ~1,500-character chunks, embedded once (re-embedded only when a chunk's text changes) and stored in a
+  new `assistant_chunks` table (migration 9). Search is brute-force cosine similarity: a few hundred chunks, a
+  millisecond; no vector database, no new service.
+- **Answers**: top 5 chunks go into the prompt with numbered sources; the model must answer only from them and cite
+  `[n]`. A **retrieval gate** in code decides the mode before the model runs (see the general-mode update below).
+- **Tools (read-only)**: platform health, resource lists (instances, services, VPCs, subnets, buckets, volumes, alarms), host summary.
+  They call hc-api's own GET routes in-process as the signed-in user (the stack engine's door, no new door). At most
+  3 tool rounds per question (up to 3 calls each), then the model must answer without tools. Tools never return secret values.
+- **Door**: `/v1/assistant/*` is a normal Console route (session + 2FA). Not open to API keys. Answers render as text.
+- **Guards**: one question at a time (a second gets "busy"), 20 questions per 10 minutes per user, 1,000-character
+  questions, 600-token answers, 90 s timeout, history limited to the last 6 messages.
+
+## Consequences
+- Answers can be wrong (a 3B model); every answer shows its sources so they can be checked, and an evaluation set
+  (`apps/hc-api/src/assistant/eval-questions.json`, run with `node src/cli.ts assistant-eval`) measures retrieval hits, refusals and key facts after every change.
+- New migration (9): the updater asks before installing this version (ADR-0009).
+- hc-ai is opt-in: hosts without an NVIDIA GPU just don't enable the `ai` profile; the Console shows "not set up".
+- Fine-tuning (LoRA) is a later, optional step, done only if the evaluation shows a behaviour problem.
+- Prompt injection: the knowledge base is trusted repo docs only (no user files or logs), tools can't change anything,
+  and nothing secret reaches the prompt, so a tricked model has nothing to leak and nothing to break.
+
+## Update 2026-12-12: a short general mode (owner request)
+Questions below the gate are no longer refused. Greetings ("hello", "thanks", "who are you") and basic general
+knowledge get a short answer from the model's own knowledge: a separate system prompt (at most three sentences, say so
+when unsure, decline harmful requests and long essays), **no tools, no HomeCloud context**, 250 tokens. The Console
+labels these answers "General knowledge · not from HomeCloud's docs" and shows no sources, so they're never mistaken for
+sourced answers. HomeCloud questions are unchanged (docs, citations, tools). The gate now decides *which* mode answers,
+not *whether* anything does.
+
+## Update 2026-12-12: cold model loads
+- Measured: loading qwen2.5:3b from cold takes **~42 s** on the laptop (1.8 GiB of weights from the WSL disk into a
+  1.8 GiB container while the VM is short of RAM); warm, a load returns in 0.6 s. The model unloads after 10 idle minutes.
+- The first question after a quiet spell used to hit the 90 s limit (load + search + answer) and showed "Stopped".
+- Now: opening the chat (help chat or Assistant page) sends `POST /v1/assistant/warm`, which starts loading the model in
+  the background (one load at a time). If a question arrives while the model is cold, the answer stream first sends a
+  `loading` event ("Loading the model onto the GPU…") and waits up to 3 minutes for the load; the 90 s limit only
+  counts the answer itself.
+- Not chosen: keeping the model loaded all the time (it would hold ~1.4 GB of the 4.5 GB VM even when nobody asks).
+
+## Update 2026-12-12: routing details, as built
+- Questions about live state (a `LIVE` pattern: health, status, running, list, CPU, memory…) skip the gate and go to the
+  docs + tools mode even when no doc matches well.
+- Passages scoring below 0.4 are not used as sources, even inside the top 5.
+
+## Update 2026-12-12 (Phase 10): hybrid search
+- Found live: "What happens when an instance keeps crashing?" cited the wrong passages and answered vaguely. Meaning
+  (embedding) search blurs exact terms; the rule "crash-loop limits (instances 5, services 10 per 5 min → failed)" is
+  a keyword match.
+- Now: BM25 keyword scores (in memory over ~180 passages, a small stemmer so crash/crashes/crashing match) and the
+  embedding ranking are merged with **Reciprocal Rank Fusion** (k = 60). The docs-vs-general cut-off still uses the
+  meaning score (it was measured), and a passage is cited if it's close in meaning *or* the strongest keyword match.
+- Two crash-loop questions joined the evaluation set. No new table: the keyword index is rebuilt when the docs index loads.
+
+## Update 2026-12-12 (later): hc-ai lost the GPU; watchdog, 3 GB cap, mapped loads
+- Found live: sending a chat message made the Console say hc-agent had stopped. hc-agent kept running; the WSL VM was
+  stalling. Root cause: **hc-ai had lost the GPU** while running (`nvidia-smi` inside it: "GPU access blocked by the
+  operating system"; Ollama: "failed to initialize CUDA"), but Ollama still reported "100% GPU" and quietly ran the
+  3B model **on the CPU** in a 1-CPU, 1.8 GB container. Answers took minutes, the weights (1.6 GB) sat in RAM, the VM
+  swapped (1.35 GB, 131 s of full memory stalls), and hc-agent's 5 s pushes timed out. A restart of hc-ai gave the
+  GPU back (warm answer: 2.5 s). WSL can cut a running container off the GPU when Windows resets or power-manages it.
+- Now: hc-ai's healthcheck also runs `nvidia-smi -L`; hc-api checks hc-ai every minute and **restarts it when it's
+  unhealthy**, at most once per 15 minutes (audited as RestartModelServer); while it's unhealthy the chat answers 503
+  with a plain reason instead of crawling on the CPU.
+- Load speed: with the GPU working, a cold load took ~2 minutes because the 1.9 GB model file couldn't stay cached in
+  a 1.8 GB cap. Measured with a **3 GB cap: 33 s cold, 11 s warm**, no swap growth (the extra is reclaimable page cache;
+  real use stays ~0.5 GB).
+- Loads ask for `use_mmap: true` (measured with the GPU: 384 MB vs 623 MB of real memory, and faster). An earlier note
+  here credited mapped loads with fixing the stalls; that was measured while the GPU was already lost, so it was wrong.
+- Models stay loaded 30 minutes after the last question (was 10).

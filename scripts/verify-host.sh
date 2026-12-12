@@ -22,6 +22,9 @@ if [ "$profile" = wsl ]; then
   check "Running on WSL 2"              bash -c 'grep -qi "microsoft.*WSL2\|WSL2" /proc/sys/kernel/osrelease'
   check "/etc/wsl.conf has systemd=true" grep -Eq '^\s*systemd\s*=\s*true' /etc/wsl.conf
   check "Windows PATH not appended"     bash -c '! echo "$PATH" | grep -q "/mnt/c/"'
+  check "Loopback exception on top (raw)" bash -c '! ip link show loopback0 >/dev/null 2>&1 || sudo iptables -t raw -S PREROUTING | sed -n 2p | grep -q homecloud-wsl-loopback'
+  check "Loopback exception on top (nat)" bash -c '! ip link show loopback0 >/dev/null 2>&1 || sudo iptables -t nat -S PREROUTING | sed -n 2p | grep -q homecloud-wsl-loopback'
+  check "hc-loopback-fix timer enabled"   bash -c '[ "$(systemctl is-enabled hc-loopback-fix.timer)" = enabled ]'
 else
   check "Root disk on LUKS (dm-crypt)"  bash -c 'lsblk -o TYPE | grep -q crypt'
   check "Lid switch ignored"            grep -Eq '^HandleLidSwitch=ignore' /etc/systemd/logind.conf

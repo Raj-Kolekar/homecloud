@@ -1,0 +1,9 @@
+{
+  "name": "@homecloud/hc-netd",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Applies the VPC/security-group firewall rendered by hc-api (Phase 2). Holds NET_ADMIN so hc-api doesn't have to.",
+  "scripts": { "start": "node src/main.ts" },
+  "dependencies": { "@homecloud/shared": "*" }
+}

@@ -1,0 +1,9 @@
+{
+  "name": "@homecloud/hc-agent",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Windows hardware reader for HomeCloud (ADR-0005). Runs with plain `node src/main.ts`.",
+  "scripts": { "start": "node src/main.ts" },
+  "dependencies": { "@homecloud/shared": "*" }
+}

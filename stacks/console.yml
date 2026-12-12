@@ -1,0 +1,432 @@
+# Phase 1: the HomeCloud Console (ADR-0004, ADR-0005). Run inside WSL from ~/homecloud:
+#   ./scripts/phase1-secrets.sh                              (once: creates secrets/hc.env + the hc-agent token)
+#   docker compose -f stacks/console.yml up -d --build --wait
+#   docker compose -f stacks/console.yml exec -it hc-api node src/cli.ts create-admin --username admin
+# Open http://127.0.0.1:3000 on Windows, or publish it to your tailnet (on Windows):
+#   tailscale serve --bg --https=443 http://127.0.0.1:3000
+name: homecloud-console
+
+x-hardening: &hardening
+  restart: unless-stopped
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
+services:
+  # The only thing that touches the Docker socket. Allows just the API groups hc-api needs.
+  hc-docker-proxy:
+    image: tecnativa/docker-socket-proxy:0.3.0
+    container_name: hc-docker-proxy
+    restart: unless-stopped
+    # Not read-only: its entrypoint writes HAProxy's config next to the binary at start (tried 2026-12-12: it crash-looped).
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      CONTAINERS: 1   # list + restart + prune stopped containers
+      IMAGES: 1       # prune unused images
+      NETWORKS: 1
+      INFO: 1
+      SYSTEM: 1       # /system/df for the Clean up preview
+      BUILD: 1        # prune build cache
+      VOLUMES: 1      # Phase 4: volumes for instances
+      EVENTS: 1       # Phase 5: Vector follows container starts/stops for logs
+      POST: 1         # needed for restart/prune/create; EXEC and SECRETS stay off
+      LOG_LEVEL: warning
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    tmpfs: [/run, /tmp]
+    networks: [hc-control]
+    mem_limit: 48m
+    cpus: 0.25
+    healthcheck:                      # Docker's own ping, through the proxy (2026-12-12: every service has one)
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:2375/_ping"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+    labels: { hc.platform: docker-proxy }
+
+  hc-api:
+    <<: *hardening
+    build: { context: .., dockerfile: apps/hc-api/Dockerfile }
+    image: ${HC_REGISTRY:-homecloud}/hc-api:${HC_VERSION:-dev}   # Phase 8.2: ghcr.io images when the updater deploys
+    container_name: hc-api
+    env_file:
+      - ../secrets/hc.env             # HC_AGENT_TOKEN (gitignored; scripts/phase1-secrets.sh)
+      - path: ../secrets/aws.env      # Phase 7: the homecloud IAM user's key + HC_AWS_ACCOUNT_ID (scripts/aws-credentials.sh)
+        required: false
+    environment:
+      DOCKER_URL: http://hc-docker-proxy:2375
+      CONSOLE_HEALTH_URL: http://hc-console:8080/healthz
+      WORKLOAD_RAM_GIB: "2.5"
+      LB_DIR: /lb                     # Phase 3: Traefik config for hc-lb, written by hc-api
+      LB_API_URL: http://hc-lb:8081   # Traefik's internal API (health of service copies)
+      LB_CONTAINER: hc-lb
+      GARAGE_ADMIN_URL: http://hc-garage:3903   # Phase 4 (GARAGE_ADMIN_TOKEN, HC_S3_KEY_ID/SECRET come from hc.env)
+      GARAGE_S3_URL: http://hc-garage:3900
+      S3_PUBLIC_ENDPOINT: http://127.0.0.1:3900
+      VM_URL: http://hc-metrics:8428           # Phase 5
+      VL_URL: http://hc-logs:9428
+      NTFY_URL: http://hc-ntfy:8080
+      KMS_URL: http://hc-kms:8080              # Phase 6 (HC_VPCE_TOKEN comes from hc.env)
+      SQS_URL: http://hc-sqs:9324
+      UPDATER_URL: http://hc-updater:8080      # Phase 8.2 (HC_UPDATER_TOKEN comes from hc.env)
+      AI_URL: http://hc-ai:11434               # Phase 9 assistant (hc-ai runs only with the `ai` profile)
+      AI_GATE: "0.61"                          # off-topic cut-off, from `cli.ts assistant-eval` on nomic-embed-text (2026-12-12)
+      AWS_REGION: ap-south-1                   # Phase 7 (ADR-0006)
+      HC_TZ: Asia/Kolkata                      # the 23:00 burst stop is in this time zone
+    user: node
+    volumes:
+      - hc-api-data:/data
+      - hc-lb-config:/lb
+    tmpfs: [/tmp]
+    ports:
+      - "127.0.0.1:3001:3001"         # for hc-agent on Windows only (mirrored localhost); never 0.0.0.0
+    networks: [hc-platform, hc-control]
+    mem_limit: 192m
+    cpus: 1.0
+    depends_on: [hc-docker-proxy]
+    labels: { hc.platform: api }
+
+  # Phase 9 (ADR-0010): the HomeCloud Assistant's model server on the GTX 1650 Ti. Opt-in (needs an NVIDIA GPU):
+  #   docker compose -f stacks/console.yml --profile ai up -d hc-ai
+  # No published port; only hc-api talks to it. Models (~2.3 GB) are pulled from the Console (Assistant → Set up).
+  hc-ai:
+    <<: *hardening
+    image: ollama/ollama:0.13.0
+    container_name: hc-ai
+    profiles: [ai]
+    environment:
+      OLLAMA_HOST: 0.0.0.0:11434
+      OLLAMA_KEEP_ALIVE: 30m          # unload after 30 idle minutes (hc-api asks for the same)
+      OLLAMA_NUM_PARALLEL: "1"        # one question at a time
+      OLLAMA_MAX_LOADED_MODELS: "2"   # chat (~1.9 GB) + embeddings (~0.3 GB) both fit in 4 GB VRAM
+      OLLAMA_CONTEXT_LENGTH: "4096"
+    volumes:
+      - hc-ai-models:/root/.ollama
+    tmpfs: [/tmp]
+    networks: [hc-platform]
+    deploy:
+      resources:
+        reservations:
+          devices: [{ driver: nvidia, count: 1, capabilities: [gpu] }]
+    # Weights live in VRAM; the 1.9 GB model file is memory-mapped while it loads. Measured 2026-12-12 with the GPU:
+    # 1.8 GB cap → ~2 min cold loads (the file can't stay cached); 3 GB → 33 s (11 s warm). Real use stays ~0.5 GB;
+    # the rest is page cache the VM reclaims when it needs it (no swap growth measured).
+    mem_limit: 3000m
+    cpus: 1.0
+    healthcheck:                      # also the GPU: WSL can cut a running container off it; hc-api restarts hc-ai then
+      test: ["CMD-SHELL", "ollama list >/dev/null && nvidia-smi -L >/dev/null"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    labels: { hc.platform: ai }
+
+  # Phase 2: applies the VPC / security-group firewall rendered by hc-api. The only piece with NET_ADMIN.
+  hc-netd:
+    <<: *hardening
+    # network: host for the build: apk inside BuildKit's default network can hang on IPv6 under WSL mirrored mode.
+    build: { context: .., dockerfile: apps/hc-netd/Dockerfile, network: host }
+    image: ${HC_REGISTRY:-homecloud}/hc-netd:${HC_VERSION:-dev}
+    container_name: hc-netd
+    env_file: ../secrets/hc.env       # HC_AGENT_TOKEN, shared with hc-agent
+    environment:
+      HC_API_URL: http://127.0.0.1:3001
+    network_mode: host                # iptables must act on the WSL host's network namespace
+    cap_add: [NET_ADMIN, NET_RAW]
+    tmpfs: [/tmp, /run]
+    mem_limit: 64m
+    cpus: 0.25
+    healthcheck:                      # healthy = it fetched and applied the ruleset in the last minute
+      # A shell check, not `node -e`: starting Node took over 5 s while the VM was swapping (2026-12-12).
+      test: ["CMD-SHELL", "test -n \"$$(find /tmp/hc-netd.ok -mmin -1 2>/dev/null)\""]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    depends_on: [hc-api]
+    labels: { hc.platform: netd }
+
+  # Phase 3: load balancer for services in public subnets. Its config is a file hc-api writes into a shared
+  # volume, so Traefik needs no Docker socket. hc-api attaches it to the public subnets it serves.
+  hc-lb:
+    <<: *hardening
+    image: traefik:v3.6.25
+    container_name: hc-lb
+    user: "65534:65534"
+    command:
+      - --entrypoints.web.address=:8000
+      - --entrypoints.internal.address=:8081      # ping + API; the API router only admits HomeCloud's Docker pool
+      - --entrypoints.vpce.address=:80            # Phase 6 VPC endpoints: ssm./sqs./... .home.internal inside a VPC
+      - --api=true
+      - --api.dashboard=false
+      - --ping=true
+      - --ping.entrypoint=internal
+      - --providers.file.directory=/lb
+      - --providers.file.watch=true
+      - --log.level=WARN
+      - --global.checknewversion=false
+      - --global.sendanonymoususage=false
+    volumes:
+      - hc-lb-config:/lb:ro
+    tmpfs: [/tmp]
+    ports:
+      - "127.0.0.1:8088:8000"         # services: http://127.0.0.1:8088/svc/<name>/ (phone: tailscale serve --https=8443)
+    networks: [hc-platform]
+    sysctls:
+      net.ipv4.ip_unprivileged_port_start: "80"   # port 80 without root or extra capabilities
+    mem_limit: 96m
+    cpus: 0.5
+    healthcheck:
+      # A plain request to the ping endpoint (0.1 s). `traefik healthcheck` starts a second Traefik with default
+      # settings and took ~24 s on 2026-12-12, past the 3 s timeout, so hc-lb showed unhealthy while it was fine.
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8081/ping"]
+      interval: 15s
+      timeout: 3s
+      retries: 3
+    depends_on: [hc-api]
+    labels: { hc.platform: lb }
+
+  # Phase 4: S3-compatible bucket storage (Garage, single node). Admin API only inside hc-platform; S3 API on
+  # 127.0.0.1:3900 for the aws CLI on Windows. Secrets from hc.env (GARAGE_RPC_SECRET, GARAGE_ADMIN_TOKEN).
+  hc-garage:
+    <<: *hardening
+    image: dxflrs/garage:v2.1.0
+    container_name: hc-garage
+    env_file: ../secrets/hc.env
+    volumes:
+      - ./garage/garage.toml:/etc/garage.toml:ro
+      - hc-garage-meta:/var/lib/garage/meta
+      - hc-garage-data:/var/lib/garage/data
+    ports:
+      - "127.0.0.1:3900:3900"         # S3 API: aws s3 ls --endpoint-url http://127.0.0.1:3900
+    tmpfs: [/tmp]
+    networks: [hc-platform]
+    mem_limit: 128m
+    cpus: 0.5
+    healthcheck:
+      test: ["CMD", "/garage", "status"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    labels: { hc.platform: garage }
+
+  # ---------------------------------------------------------------- Phase 5: monitoring (our CloudWatch)
+  # Metrics store. Scrapes hc-api's /v1/agent/metrics every 15 s (token from hc.env via %{HC_AGENT_TOKEN}). 30 days.
+  hc-metrics:
+    <<: *hardening
+    image: victoriametrics/victoria-metrics:v1.130.0
+    container_name: hc-metrics
+    env_file: ../secrets/hc.env
+    command:
+      - -storageDataPath=/vm
+      - -retentionPeriod=30d
+      - -promscrape.config=/etc/vm/scrape.yml
+      - -httpListenAddr=:8428
+      - -memory.allowedPercent=40
+      - -search.latencyOffset=5s
+    volumes:
+      - ./monitoring/scrape.yml:/etc/vm/scrape.yml:ro
+      - hc-metrics-data:/vm
+    tmpfs: [/tmp]
+    networks: [hc-platform]
+    mem_limit: 192m
+    cpus: 0.5
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8428/health"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+    labels: { hc.platform: metrics }
+
+  # Log store (LogsQL). 7 days.
+  hc-logs:
+    <<: *hardening
+    image: victoriametrics/victoria-logs:v1.40.0
+    container_name: hc-logs
+    command:
+      - -storageDataPath=/vl
+      - -retentionPeriod=7d
+      - -httpListenAddr=:9428
+    volumes:
+      - hc-logs-data:/vl
+    tmpfs: [/tmp]
+    networks: [hc-platform]
+    mem_limit: 160m
+    cpus: 0.5
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:9428/health"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+    labels: { hc.platform: logs }
+
+  # Log shipper: reads container logs through the Docker guard, no host mounts.
+  hc-vector:
+    <<: *hardening
+    image: timberio/vector:0.51.0-alpine
+    container_name: hc-vector
+    command: ["--config", "/etc/vector/vector.yaml"]
+    volumes:
+      - ./monitoring/vector.yaml:/etc/vector/vector.yaml:ro
+      - hc-vector-data:/var/lib/vector
+    tmpfs: [/tmp]
+    networks: [hc-platform, hc-control]
+    mem_limit: 128m
+    cpus: 0.5
+    healthcheck:                      # Vector's API answers on localhost inside the container only
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8686/health"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+    depends_on: [hc-logs, hc-docker-proxy]
+    labels: { hc.platform: vector }
+
+  # Phone push for alarms. Phone app subscribes over Tailscale (tailscale serve --https=10443 -> 127.0.0.1:2586).
+  hc-ntfy:
+    <<: *hardening
+    image: binwiederhier/ntfy:v2.15.0
+    container_name: hc-ntfy
+    command: ["serve"]
+    environment:
+      NTFY_LISTEN_HTTP: ":8080"
+      NTFY_BEHIND_PROXY: "true"
+      NTFY_CACHE_FILE: /var/cache/ntfy/cache.db
+      NTFY_CACHE_DURATION: 24h
+    volumes:
+      - hc-ntfy-cache:/var/cache/ntfy
+    ports:
+      - "127.0.0.1:2586:8080"
+    tmpfs: [/tmp]
+    networks: [hc-platform]
+    mem_limit: 64m
+    cpus: 0.25
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/v1/health"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+    labels: { hc.platform: ntfy }
+
+  # Phase 6: KMS (local-kms speaks the real KMS API). Only hc-api talks to it; keys persist in its volume.
+  # Runs as root with every capability dropped (its data volume is root-owned); no published port.
+  hc-kms:
+    <<: *hardening
+    image: nsmithuk/local-kms:3.12.0
+    container_name: hc-kms
+    environment:
+      KMS_REGION: home-1
+      KMS_ACCOUNT_ID: "000000000000"
+      KMS_DATA_PATH: /data
+      PORT: "8080"
+    volumes:
+      - hc-kms-data:/data
+    tmpfs: [/tmp]
+    networks: [hc-platform]
+    mem_limit: 48m
+    cpus: 0.25
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- --header='X-Amz-Target: TrentService.ListKeys' --header='Content-Type: application/x-amz-json-1.1' --post-data='{}' http://127.0.0.1:8080/ >/dev/null"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+    labels: { hc.platform: kms }
+
+  # Phase 6: SQS (ElasticMQ native). aws CLI on Windows: --endpoint-url http://127.0.0.1:9324; workloads in a VPC
+  # with endpoints: http://sqs.home.internal (through hc-lb → hc-api, which checks the VPC first).
+  hc-sqs:
+    <<: *hardening
+    image: softwaremill/elasticmq-native:1.6.15
+    container_name: hc-sqs
+    user: "0:0"                       # the queue-definitions volume is root-owned; every capability is dropped
+    volumes:
+      - ./appsvc/elasticmq.conf:/opt/elasticmq.conf:ro
+      - hc-sqs-data:/data
+    tmpfs: [/tmp]
+    ports:
+      - "127.0.0.1:9324:9324"
+    networks: [hc-platform]
+    mem_limit: 128m
+    cpus: 0.5
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- 'http://127.0.0.1:9324/?Action=ListQueues' >/dev/null"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+    labels: { hc.platform: sqs }
+
+  # Phase 8.2 (ADR-0009): installs CI-built versions from the Console and rolls back if they aren't healthy. Has the
+  # Docker socket (compose needs it), so: no published port, only the internal hc-control network, token-guarded, runs
+  # as your user with the docker group (HC_UID / HC_DOCKER_GID come from stacks/.env, written by phase1-secrets.sh).
+  hc-updater:
+    <<: *hardening
+    build: { context: .., dockerfile: apps/hc-updater/Dockerfile }
+    image: ${HC_REGISTRY:-homecloud}/hc-updater:${HC_VERSION:-dev}
+    container_name: hc-updater
+    env_file: ../secrets/hc.env       # HC_UPDATER_TOKEN (shared with hc-api)
+    environment:
+      HC_HOST_HOME: ${HOME}
+      HC_REGISTRY_PREFIX: ghcr.io/raj-kolekar/homecloud
+    user: "${HC_UID:-1000}:${HC_UID:-1000}"
+    group_add: ["${HC_DOCKER_GID:-999}"]
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ${HOME}/homecloud:${HOME}/homecloud:ro          # the first version (git checkout), for rollback
+      - ${HOME}/homecloud-deploy:${HOME}/homecloud-deploy
+      - hc-updater-data:/state
+    tmpfs: [/tmp]
+    networks: [hc-control]
+    mem_limit: 128m
+    cpus: 0.5
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/healthz"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+    labels: { hc.platform: updater }
+
+  hc-console:
+    <<: *hardening
+    build: { context: .., dockerfile: apps/console/Dockerfile }
+    image: ${HC_REGISTRY:-homecloud}/console:${HC_VERSION:-dev}
+    container_name: hc-console
+    tmpfs: [/tmp]
+    ports:
+      - "127.0.0.1:3000:8080"
+    networks: [hc-platform]
+    mem_limit: 48m
+    cpus: 0.5
+    depends_on: [hc-api]
+    labels: { hc.platform: console }
+
+networks:
+  hc-platform:
+    external: true                    # created by ansible/roles/docker
+  hc-control:
+    name: hc-control
+    internal: true                    # hc-api <-> docker proxy only, no internet
+
+volumes:
+  hc-api-data:
+    name: hc-api-data
+  hc-ai-models:
+    name: hc-ai-models
+  hc-lb-config:
+    name: hc-lb-config
+  hc-garage-meta:
+    name: hc-garage-meta
+  hc-garage-data:
+    name: hc-garage-data
+  hc-metrics-data:
+    name: hc-metrics-data
+  hc-logs-data:
+    name: hc-logs-data
+  hc-vector-data:
+    name: hc-vector-data
+  hc-ntfy-cache:
+    name: hc-ntfy-cache
+  hc-kms-data:
+    name: hc-kms-data
+  hc-sqs-data:
+    name: hc-sqs-data
+  hc-updater-data:
+    name: hc-updater-data

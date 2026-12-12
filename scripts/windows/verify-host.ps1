@@ -5,7 +5,7 @@
 .DESCRIPTION
   Prints PASS / FAIL / INFO per check and exits with the number of failures (0 = all good).
   Works without admin. A few INFO lines need admin to say more.
-  -SkipSmoke skips the checks that need the smoke stack running (stacks/smoke.yml).
+  -SkipSmoke skips the checks that need the HomeCloud stack running (Console, tailnet, load balancer).
 
 .EXAMPLE
   .\scripts\windows\verify-host.ps1
@@ -118,15 +118,25 @@ Check 'No inbound allow rule for HomeCloud ports (3000, 8080)' {
   -not $rules
 }
 
-# --- smoke page (needs stacks/smoke.yml up inside WSL)
+# --- the running stack (the Phase 0 smoke page was retired on 2026-12-12; the Console proves the same path)
 if ($SkipSmoke) {
-  Info 'Smoke checks skipped (-SkipSmoke)'
+  Info 'Stack checks skipped (-SkipSmoke)'
 } else {
-  Check 'Smoke page answers on http://127.0.0.1:8080 (Windows -> WSL)' {
-    (Invoke-WebRequest -Uri 'http://127.0.0.1:8080/' -UseBasicParsing -TimeoutSec 5).StatusCode -eq 200
+  Check 'Console answers on http://127.0.0.1:3000 (Windows -> WSL, loopback exception)' {
+    (Invoke-WebRequest -Uri 'http://127.0.0.1:3000/healthz' -UseBasicParsing -TimeoutSec 5).StatusCode -eq 200
   }
-  Check 'Smoke page published to the tailnet (tailscale serve)' {
-    ((Invoke-Quiet $tsExe @('serve', 'status')).Out -join "`n") -match '127\.0\.0\.1:8080'
+  Check 'Console published to the tailnet (tailscale serve -> 127.0.0.1:3000)' {
+    ((Invoke-Quiet $tsExe @('serve', 'status')).Out -join "`n") -match '127\.0\.0\.1:3000'
+  }
+  Check 'Load balancer answers on http://127.0.0.1:8088 (Phase 3; 404 for an unknown service is fine)' {
+    try { (Invoke-WebRequest -Uri 'http://127.0.0.1:8088/svc/' -UseBasicParsing -TimeoutSec 5).StatusCode -gt 0 }
+    catch { [int]$_.Exception.Response.StatusCode -eq 404 }
+  }
+  Check 'Alarm push published to the tailnet (tailscale serve :10443 -> 127.0.0.1:2586)' {
+    ((Invoke-Quiet $tsExe @('serve', 'status')).Out -join "`n") -match '127\.0\.0\.1:2586'
+  }
+  Check 'Services published to the tailnet (tailscale serve :8443 -> 127.0.0.1:8088)' {
+    ((Invoke-Quiet $tsExe @('serve', 'status')).Out -join "`n") -match '127\.0\.0\.1:8088'
   }
 }
 

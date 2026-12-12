@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>HomeCloud: Phase 5 Explained</title>
+<style>
+  @page { size: A4; margin: 17mm 16mm 16mm 16mm;
+    @top-left  { content: "HomeCloud · Phase 5"; font: 700 8.5pt 'Segoe UI', Arial, sans-serif; color: #1f2430; vertical-align: bottom; padding-bottom: 3mm; border-bottom: 0.4pt solid #c9ced8; }
+    @top-right { content: "Monitoring · verified 2026-12-10"; font: 400 8pt 'Segoe UI', Arial, sans-serif; color: #7a8394; vertical-align: bottom; padding-bottom: 3mm; border-bottom: 0.4pt solid #c9ced8; }
+    @bottom-right { content: counter(page); font: 400 8pt 'Segoe UI', Arial, sans-serif; color: #7a8394; vertical-align: top; padding-top: 3mm; border-top: 0.4pt solid #c9ced8; }
+    @bottom-left { content: ""; border-top: 0.4pt solid #c9ced8; }
+  }
+  @page cover { margin: 0; @top-left { content: none; border: 0 } @top-right { content: none; border: 0 } @bottom-right { content: none; border: 0 } @bottom-left { content: none; border: 0 } }
+
+  * { box-sizing: border-box; }
+  html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body { margin: 0; font-family: 'Segoe UI', 'DejaVu Sans Condensed', Arial, sans-serif; font-size: 9.6pt; line-height: 1.42; color: #1f2430; }
+  code, .mono { font-family: Consolas, 'DejaVu Sans Mono', monospace; font-size: 0.95em; }
+
+  .cover { page: cover; height: 297mm; background: #1f2430; color: #fff; position: relative; break-after: page; }
+  .cover .stripe { position: absolute; top: 78mm; left: 0; right: 0; height: 3.2mm; background: #f39c12; }
+  .cover .inner { position: absolute; top: 92mm; left: 17mm; right: 17mm; }
+  .cover h1 { font-size: 30pt; margin: 0 0 3mm; letter-spacing: -0.3pt; }
+  .cover .sub { color: #f39c12; font-weight: 700; font-size: 13.5pt; margin-bottom: 3mm; }
+  .cover .tag { color: #aab2c0; font-size: 10pt; margin-bottom: 14mm; }
+  .cover ol { list-style: none; padding: 0; margin: 0; font-size: 9.6pt; color: #dfe3ea; }
+  .cover li { margin: 0 0 2.4mm; }
+  .cover li b { display: inline-block; width: 9mm; color: #f39c12; font-weight: 600; }
+  .cover .foot { position: absolute; bottom: 13mm; left: 17mm; color: #7d8696; font-style: italic; font-size: 8.4pt; }
+
+  h2 { font-size: 19pt; margin: 0 0 2.5mm; letter-spacing: -0.2pt; }
+  h3 { color: #c87a12; font-size: 12pt; margin: 5mm 0 1.5mm; break-after: avoid; }
+  p { margin: 0 0 2.4mm; }
+  .chapter { break-before: page; }
+  .lead { font-size: 10.2pt; }
+
+  table { width: 100%; border-collapse: collapse; margin: 1.5mm 0 3.5mm; font-size: 8.7pt; break-inside: avoid; }
+  th { background: #2b303b; color: #fff; text-align: left; font-weight: 600; padding: 1.4mm 2mm; }
+  td { padding: 1.3mm 2mm; border-bottom: 0.4pt solid #dde1e8; vertical-align: top; }
+  tr:nth-child(even) td { background: #f4f6f9; }
+  td:first-child { font-weight: 600; }
+
+  figure { margin: 2mm 0 4mm; break-inside: avoid; }
+  figure svg { width: 100%; height: auto; display: block; }
+  figure img { width: 100%; display: block; border: 0.5pt solid #c9ced8; border-radius: 2.5mm; }
+  figcaption { color: #7a8394; font-style: italic; font-size: 8.4pt; margin-top: 1.2mm; }
+
+  .box { border-left: 2.2mm solid #f39c12; background: #fff7ea; padding: 2.4mm 3.2mm; margin: 2mm 0 3.5mm; break-inside: avoid; }
+  .box.green { border-color: #3f9142; background: #eef8ee; }
+  .box.blue  { border-color: #3b6fd6; background: #eef3fc; }
+  .box b:first-child { margin-right: 1mm; }
+  .cols { display: flex; gap: 5mm; }
+  .cols > div { flex: 1; }
+  .ok { color: #2f7d32; font-weight: 700; }
+  .no { color: #c0392b; font-weight: 700; }
+  ol.steps { margin: 1mm 0 3mm; padding-left: 5mm; }
+  ol.steps li { margin-bottom: 1.4mm; }
+</style>
+</head>
+<body>
+<section class="cover">
+  <div class="stripe"></div>
+  <div class="inner">
+    <h1>HomeCloud: Phase 5 Explained</h1>
+    <div class="sub">Monitoring: logs, metrics, alarms that reach your phone</div>
+    <div class="tag">VictoriaMetrics · VictoriaLogs · Vector · ntfy · alarms · audit: plain words, lots of pictures</div>
+    <ol>
+      <li><b>1</b>The big idea in one picture</li>
+      <li><b>2</b>Metrics: numbers over time</li>
+      <li><b>3</b>Logs: what everything prints</li>
+      <li><b>4</b>Alarms: when a number goes wrong</li>
+      <li><b>5</b>Your phone: push with ntfy</li>
+      <li><b>6</b>Audit log and the bell</li>
+      <li><b>7</b>How we proved it works</li>
+      <li><b>8</b>Try it yourself, and what comes next</li>
+    </ol>
+  </div>
+  <div class="foot">Phase 5 built and tested · alarm state machine and metrics tests · live demo: alarm → phone push → OK again</div>
+</section>
+
+<section>
+  <h2>How to read this</h2>
+  <p class="lead">You can now run instances, services, buckets and volumes. Phase 5 answers <b>"is it OK, and what happened?"</b>:
+  it records numbers (metrics) and messages (logs), and <b>alarms</b> watch the numbers and buzz your phone when something goes wrong,
+  and again when it's fixed.</p>
+  <table>
+    <tr><th style="width:20%">Word</th><th style="width:52%">Plain meaning</th><th>Like in AWS…</th></tr>
+    <tr><td>Metric</td><td>A number measured again and again (RAM used, healthy copies…)</td><td>CloudWatch metric</td></tr>
+    <tr><td>Log line</td><td>One line a program printed, with its time and which container printed it</td><td>CloudWatch Logs event</td></tr>
+    <tr><td>Alarm</td><td>"If this number is above X for N minutes, tell me"</td><td>CloudWatch alarm</td></tr>
+    <tr><td>Push</td><td>A notification on your phone (through the ntfy app)</td><td>SNS → mobile push</td></tr>
+    <tr><td>Retention</td><td>How long data is kept: metrics 30 days, logs 7 days</td><td>Retention settings</td></tr>
+  </table>
+  <div class="box"><b>All inside the laptop:</b> the metrics and log stores have no ports of their own. The Console asks hc-api, and
+  hc-api asks them.</div>
+</section>
+
+<section class="chapter">
+  <h2>1. The big idea in one picture</h2>
+  <figure>
+    <svg viewBox="0 0 680 300" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial" font-size="11">
+      <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#455064"/></marker></defs>
+      <rect x="8" y="20" width="150" height="62" rx="8" fill="#fff7ea" stroke="#e8820c" stroke-width="1.4"/><text x="83" y="44" text-anchor="middle" font-weight="700" fill="#b8650a">every container</text><text x="83" y="61" text-anchor="middle" fill="#5c6779" font-size="9.5">prints log lines</text>
+      <rect x="196" y="20" width="130" height="62" rx="8" fill="#f6f7f9" stroke="#8a94a6"/><text x="261" y="44" text-anchor="middle" font-weight="700">Vector</text><text x="261" y="61" text-anchor="middle" fill="#5c6779" font-size="9.5">collects + labels them</text>
+      <rect x="364" y="20" width="150" height="62" rx="8" fill="#eef3fc" stroke="#3b6fd6" stroke-width="1.4"/><text x="439" y="44" text-anchor="middle" font-weight="700" fill="#3b6fd6">VictoriaLogs</text><text x="439" y="61" text-anchor="middle" fill="#5c6779" font-size="9.5">log store · 7 days</text>
+      <line x1="158" y1="51" x2="194" y2="51" stroke="#455064" stroke-width="1.6" marker-end="url(#a)"/>
+      <line x1="326" y1="51" x2="362" y2="51" stroke="#455064" stroke-width="1.6" marker-end="url(#a)"/>
+      <rect x="8" y="118" width="150" height="62" rx="8" fill="#ede7f6" stroke="#6a4fd3" stroke-width="1.4"/><text x="83" y="142" text-anchor="middle" font-weight="700" fill="#4c35a8">hc-api /metrics</text><text x="83" y="159" text-anchor="middle" fill="#5c6779" font-size="9.5">laptop, containers, services</text>
+      <rect x="364" y="118" width="150" height="62" rx="8" fill="#eef3fc" stroke="#3b6fd6" stroke-width="1.4"/><text x="439" y="142" text-anchor="middle" font-weight="700" fill="#3b6fd6">VictoriaMetrics</text><text x="439" y="159" text-anchor="middle" fill="#5c6779" font-size="9.5">reads it every 15 s · 30 days</text>
+      <line x1="362" y1="149" x2="160" y2="149" stroke="#455064" stroke-width="1.6" marker-end="url(#a)"/>
+      <text x="261" y="141" text-anchor="middle" fill="#5c6779" font-size="9">scrape</text>
+      <rect x="8" y="216" width="150" height="62" rx="8" fill="#ede7f6" stroke="#6a4fd3" stroke-width="1.4"/><text x="83" y="240" text-anchor="middle" font-weight="700" fill="#4c35a8">alarm checker</text><text x="83" y="257" text-anchor="middle" fill="#5c6779" font-size="9.5">in hc-api, every 30 s</text>
+      <rect x="230" y="216" width="130" height="62" rx="8" fill="#fdeeee" stroke="#c0392b"/><text x="295" y="240" text-anchor="middle" font-weight="700" fill="#a8322a">ntfy</text><text x="295" y="257" text-anchor="middle" fill="#5c6779" font-size="9.5">push server</text>
+      <rect x="430" y="216" width="120" height="62" rx="8" fill="#eef3fc" stroke="#3b6fd6"/><text x="490" y="240" text-anchor="middle" font-weight="700" fill="#3b6fd6">your phone</text><text x="490" y="257" text-anchor="middle" fill="#5c6779" font-size="9.5">over Tailscale</text>
+      <line x1="439" y1="180" x2="150" y2="218" stroke="#455064" stroke-width="1.4" stroke-dasharray="4 3" marker-end="url(#a)"/>
+      <line x1="158" y1="247" x2="228" y2="247" stroke="#455064" stroke-width="1.6" marker-end="url(#a)"/>
+      <line x1="360" y1="247" x2="428" y2="247" stroke="#3b6fd6" stroke-width="2" marker-end="url(#a)"/>
+      <rect x="560" y="20" width="112" height="160" rx="10" fill="#eaf6e9" stroke="#3f9142" stroke-width="1.4"/><text x="616" y="46" text-anchor="middle" font-weight="700">Console</text><text x="616" y="66" text-anchor="middle" fill="#5c6779" font-size="9.5">Logs</text><text x="616" y="82" text-anchor="middle" fill="#5c6779" font-size="9.5">Metrics</text><text x="616" y="98" text-anchor="middle" fill="#5c6779" font-size="9.5">Alarms</text><text x="616" y="114" text-anchor="middle" fill="#5c6779" font-size="9.5">Audit · bell</text><text x="616" y="140" text-anchor="middle" fill="#5c6779" font-size="9">(asks hc-api,</text><text x="616" y="152" text-anchor="middle" fill="#5c6779" font-size="9">never the stores)</text>
+    </svg>
+    <figcaption>Figure 1.1: Logs flow in through Vector, numbers are scraped from hc-api, and the alarm checker turns numbers into pushes.</figcaption>
+  </figure>
+  <table>
+    <tr><th style="width:24%">New container</th><th style="width:16%">RAM cap</th><th>Its one job</th></tr>
+    <tr><td>hc-metrics (VictoriaMetrics)</td><td>192 MB</td><td>Stores numbers; answers MetricsQL (like PromQL)</td></tr>
+    <tr><td>hc-logs (VictoriaLogs)</td><td>160 MB</td><td>Stores log lines; answers LogsQL searches</td></tr>
+    <tr><td>hc-vector (Vector)</td><td>128 MB</td><td>Reads every container's output through the Docker guard and ships it</td></tr>
+    <tr><td>hc-ntfy (ntfy)</td><td>64 MB</td><td>Delivers pushes to the ntfy app on your phone</td></tr>
+  </table>
+</section>
+
+<section class="chapter">
+  <h2>2. Metrics: numbers over time</h2>
+  <p>hc-api publishes one page of current numbers, and VictoriaMetrics reads it every 15 seconds and keeps the history for 30 days.</p>
+  <table>
+    <tr><th style="width:38%">Metric</th><th>Means</th></tr>
+    <tr><td><code>hc_host_cpu_percent</code>, <code>…memory_used_ratio</code>, <code>…disk_used_ratio</code></td><td>The laptop, from hc-agent on Windows</td></tr>
+    <tr><td><code>hc_host_battery_percent</code>, <code>hc_host_on_battery</code></td><td>Battery = your UPS</td></tr>
+    <tr><td><code>hc_container_cpu_cores</code>, <code>…memory_bytes</code></td><td>Every container, by name (instances, copies, HomeCloud itself)</td></tr>
+    <tr><td><code>hc_instance_up</code></td><td>1 while an instance that should run is running</td></tr>
+    <tr><td><code>hc_service_healthy_copies</code> / <code>…desired_copies</code></td><td>Copies passing the health check vs copies you asked for</td></tr>
+    <tr><td><code>hc_volume_used_bytes</code>, <code>hc_bucket_bytes</code></td><td>Storage use (Phase 4)</td></tr>
+  </table>
+  <p>The <b>Metrics</b> page has a ready dashboard (laptop CPU and RAM, service copies, top containers, battery) and an <b>Explorer</b>
+  where you pick a metric or type a query such as <code>topk(5, max by (name) (hc_container_memory_bytes))</code>.</p>
+  <div class="box green"><b>Eco mode:</b> on battery, HomeCloud reads container numbers every 60 s instead of 15 s, to save power.</div>
+</section>
+
+<section class="chapter">
+  <h2>3. Logs: what everything prints</h2>
+  <p>Every line any container prints is collected by <b>Vector</b>, tagged with HomeCloud's labels (which instance, which service), and
+  stored in <b>VictoriaLogs</b> for 7 days. On the <b>Logs</b> page you:</p>
+  <table>
+    <tr><th style="width:30%">Control</th><th>What it does</th></tr>
+    <tr><td>From</td><td>Everything, one service (all its copies), one instance, or a HomeCloud part like hc-api</td></tr>
+    <tr><td>Contains</td><td>Words to find, e.g. <code>error</code>, or LogsQL such as <code>error OR timeout</code></td></tr>
+    <tr><td>Time range</td><td>15 minutes to 7 days; the bar chart shows how many lines per moment</td></tr>
+    <tr><td>Live tail</td><td>Refreshes every 3 seconds, like <code>tail -f</code></td></tr>
+  </table>
+  <div class="box blue"><b>No host access needed:</b> Vector reads logs through the same Docker guard as hc-api (read-only parts), so
+  it never touches the laptop's files directly.</div>
+</section>
+
+<section class="chapter">
+  <h2>4. Alarms: when a number goes wrong</h2>
+  <p>An alarm is a rule: <b>a query</b>, <b>a threshold</b>, and <b>for how long</b>. HomeCloud checks every alarm every 30 seconds.</p>
+  <figure>
+    <svg viewBox="0 0 680 140" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial" font-size="11">
+      <defs><marker id="s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#455064"/></marker></defs>
+      <rect x="8" y="40" width="120" height="50" rx="25" fill="#eaf6e9" stroke="#3f9142" stroke-width="1.4"/><text x="68" y="69" text-anchor="middle" font-weight="700">OK</text>
+      <rect x="190" y="40" width="130" height="50" rx="25" fill="#fff7ea" stroke="#e8820c" stroke-width="1.4"/><text x="255" y="62" text-anchor="middle" font-weight="700" fill="#b8650a">PENDING</text><text x="255" y="78" text-anchor="middle" fill="#5c6779" font-size="9">over the line, waiting</text>
+      <rect x="382" y="40" width="130" height="50" rx="25" fill="#fdeeee" stroke="#c0392b" stroke-width="1.4"/><text x="447" y="62" text-anchor="middle" font-weight="700" fill="#a8322a">ALARM</text><text x="447" y="78" text-anchor="middle" fill="#5c6779" font-size="9">push to the phone</text>
+      <rect x="570" y="40" width="102" height="50" rx="25" fill="#f6f7f9" stroke="#8a94a6"/><text x="621" y="62" text-anchor="middle" font-weight="700">NO DATA</text><text x="621" y="78" text-anchor="middle" fill="#5c6779" font-size="9">nothing to measure</text>
+      <line x1="128" y1="58" x2="188" y2="58" stroke="#455064" stroke-width="1.6" marker-end="url(#s)"/><text x="158" y="50" text-anchor="middle" fill="#5c6779" font-size="9">over</text>
+      <line x1="320" y1="58" x2="380" y2="58" stroke="#455064" stroke-width="1.6" marker-end="url(#s)"/><text x="350" y="50" text-anchor="middle" fill="#5c6779" font-size="9">N min</text>
+      <path d="M447,92 C447,128 68,128 68,92" stroke="#2f7d32" stroke-width="1.6" fill="none" marker-end="url(#s)"/><text x="258" y="134" text-anchor="middle" fill="#2f7d32" font-size="9.5" font-weight="700">back under the line → "OK again" push</text>
+    </svg>
+    <figcaption>Figure 4.1: "For N minutes" stops one short blip from waking you up. Each change is kept in the alarm's history and the audit log.</figcaption>
+  </figure>
+  <table>
+    <tr><th style="width:36%">Ready-made alarm</th><th>Fires when</th></tr>
+    <tr><td>Service has missing copies</td><td>wanted copies − healthy copies &gt; 0 for 1 min</td></tr>
+    <tr><td>Instance is down</td><td>it should run but doesn't, for 1 min</td></tr>
+    <tr><td>Laptop RAM / disk almost full</td><td>above 90 % for 5 / 10 min</td></tr>
+    <tr><td>Battery low</td><td>below 20 % (power cut and the battery is running out)</td></tr>
+    <tr><td>Volume over its limit / bucket almost full</td><td>uses what Phase 4 measures</td></tr>
+    <tr><td>Any metric</td><td>your own MetricsQL query and number</td></tr>
+  </table>
+  <p>While creating an alarm, a <b>preview chart</b> shows the last hour of that number with your threshold as a red dashed line, so you
+  can see right away how often it would have fired.</p>
+  <div class="box"><b>Why HomeCloud checks alarms itself:</b> the usual pair (vmalert + Alertmanager) is two more containers to run
+  a handful of rules. hc-api does the same check in a few lines and already knows your services by name.</div>
+</section>
+
+<section class="chapter">
+  <h2>5. Your phone: push with ntfy</h2>
+  <p><b>ntfy</b> is a small open-source push service with a phone app. HomeCloud runs its own ntfy server on the laptop and publishes
+  it to your Tailscale network, so pushes never leave your devices.</p>
+  <ol class="steps">
+    <li>Install <b>ntfy</b> on your phone (Play Store / F-Droid / App Store).</li>
+    <li>Once, in PowerShell on Windows: <code>tailscale serve --bg --https=10443 http://127.0.0.1:2586</code> (or re-run <code>setup-host.ps1</code>).</li>
+    <li>Console → <b>Settings → Alerts</b>: copy the subscribe address (<code>https://&lt;your laptop&gt;.ts.net:10443/&lt;your topic&gt;</code>).</li>
+    <li>In the app: Subscribe → "Use another server" → paste it. Press <b>Send test push</b> in Settings.</li>
+  </ol>
+  <table>
+    <tr><th style="width:34%">Detail</th><th>Why</th></tr>
+    <tr><td>Your topic is a long random name</td><td>Like a private channel: nobody can guess it. Keep it to yourself</td></tr>
+    <tr><td>Each push has "Open in Console"</td><td>Opens the service or instance page straight away (set the Console address in Settings → Alerts)</td></tr>
+    <tr><td>ALARM is high priority, OK is normal</td><td>So the phone only makes noise when something is wrong</td></tr>
+  </table>
+</section>
+
+<section class="chapter">
+  <h2>6. Audit log and the bell</h2>
+  <p>The <b>Audit log</b> page now has a search box (who, action, resource or detail, e.g. <code>web-1</code> or <code>DeleteSubnet</code>)
+  and an OK / Failed filter. Alarms write there too (<code>AlarmFired</code>, <code>AlarmResolved</code>), next to everything you did.</p>
+  <p>The <b>bell</b> in the top bar shows a red number while alarms are firing, and lists them; one tap opens the Alarms page.</p>
+  <div class="box green"><b>One place to answer "what happened at 3 am?":</b> the bell shows what's wrong now, the alarm's history shows when
+  it started, the audit log shows who changed what, and the logs show what the program said.</div>
+</section>
+
+<section class="chapter">
+  <h2>7. How we proved it works</h2>
+  <table>
+    <tr><th style="width:62%">Live demo step (real laptop)</th><th>Result</th></tr>
+    <tr><td>VictoriaMetrics scrapes hc-api: target "up", 40 numbers every 15 s</td><td class="ok">✓</td></tr>
+    <tr><td>Service p5-web: its healthy-copies number shows up in the store</td><td class="ok">✓ after 15 s</td></tr>
+    <tr><td>Logs search by service finds its copies' lines</td><td class="ok">✓</td></tr>
+    <tr><td>Alarm "p5-web copies &gt; 1"; scale to 2</td><td class="ok">ALARM after 44 s</td></tr>
+    <tr><td>The ntfy topic received "ALARM: p5-web copies &gt; 1"</td><td class="ok">✓</td></tr>
+    <tr><td>Scale back to 1 → OK, and "OK again" pushed</td><td class="ok">✓</td></tr>
+    <tr><td>Alarm history OK → ALARM → OK; audit search finds AlarmFired + AlarmResolved</td><td class="ok">✓</td></tr>
+  </table>
+  <p>Automated tests cover the alarm state machine (pending, "for N minutes", one push per change), the alarm checker end to end with a fake
+  metrics store, the preset queries, and the metrics page format.</p>
+  <h3>7.1 Bumps we hit</h3>
+  <table>
+    <tr><th style="width:36%">Bump</th><th>What we did</th></tr>
+    <tr><td>Vector refused its config (one VRL line)</td><td>Rewrote the label mapping and checked it with <code>vector validate</code> before deploying</td></tr>
+    <tr><td>The demo's push check said "no push"</td><td>The pushes were there; ntfy writes <code>&gt;</code> as <code>></code> in JSON, so the check's text match missed them</td></tr>
+  </table>
+</section>
+
+<section class="chapter">
+  <h2>8. Try it yourself, and what comes next</h2>
+  <ol class="steps">
+    <li>Set up ntfy on your phone (chapter 5) and press <b>Send test push</b>.</li>
+    <li><b>Alarms → Create alarm → Service has missing copies</b> for your <code>web</code> service.</li>
+    <li>In WSL, kill one copy: <code>docker kill $(docker ps -q --filter label=hc.service=&lt;service id&gt; | head -1)</code>. If the
+      replacement takes longer than a check, the alarm fires; or set "for" to 0 and scale the service down in the Console to see it fire.</li>
+    <li><b>Logs</b>: pick your service, press <b>Live tail</b>, and open the service URL a few times.</li>
+    <li><b>Metrics → Dashboard</b>: watch "Service healthy copies" and "Top containers by RAM".</li>
+    <li><b>Audit log</b>: search <code>Alarm</code>.</li>
+  </ol>
+  <h3>Next: Phase 6 (Templates + CLI)</h3>
+  <p>Describe a whole setup (VPC, subnets, a service, a bucket, alarms) in one YAML file and build or delete it with one command, like
+  CloudFormation. The Settings page gets API keys for the <code>hc</code> command-line tool.</p>
+</section>
+</body>
+</html>

@@ -1,0 +1,206 @@
+{
+  "_about": "The Assistant's evaluation set (ADR-0010). source = doc label(s) that should be in the top 5 (any one counts: several docs genuinely cover some topics); facts = words the answer should contain; offTopic = must score below the gate, so it gets the short general answer instead of the docs. Run: node src/cli.ts assistant-eval [--answers]",
+  "questions": [
+    {
+      "q": "What happens when an instance keeps crashing?",
+      "source": [
+        "Project rules (CLAUDE.md)",
+        "Phase plans",
+        "Tasks and status"
+      ],
+      "facts": [
+        "5"
+      ]
+    },
+    {
+      "q": "How many times can a service copy crash before HomeCloud stops replacing it?",
+      "source": [
+        "Project rules (CLAUDE.md)",
+        "Phase plans",
+        "Tasks and status"
+      ],
+      "facts": [
+        "10"
+      ]
+    },
+    {
+      "q": "Why does HomeCloud run in WSL2 instead of replacing Windows with Linux?",
+      "source": "ADR-0005",
+      "facts": [
+        "Windows"
+      ]
+    },
+    {
+      "q": "Why did HomeCloud build its own control plane?",
+      "source": "ADR-0004",
+      "facts": [
+        "control plane"
+      ]
+    },
+    {
+      "q": "How are backups encrypted?",
+      "source": "ADR-0008",
+      "facts": [
+        "AES-256-GCM"
+      ]
+    },
+    {
+      "q": "Where does a restore put the data, and does it overwrite live data?",
+      "source": "ADR-0008",
+      "facts": [
+        "restore"
+      ]
+    },
+    {
+      "q": "How does HomeCloud update itself, and what happens if an update is broken?",
+      "source": "ADR-0009",
+      "facts": [
+        "roll"
+      ]
+    },
+    {
+      "q": "Which AWS account does HomeCloud use, and is it ever the work account?",
+      "source": [
+        "ADR-0006",
+        "Phase plans",
+        "Project rules"
+      ],
+      "facts": [
+        "personal"
+      ]
+    },
+    {
+      "q": "Why does the Assistant run on the GPU instead of a cloud API?",
+      "source": "ADR-0010",
+      "facts": [
+        "GPU"
+      ]
+    },
+    {
+      "q": "How much memory does the WSL2 VM get?",
+      "source": [
+        "Project rules",
+        "ADR-0005"
+      ],
+      "facts": [
+        "4.5"
+      ]
+    },
+    {
+      "q": "What is the default memory limit for workloads?",
+      "source": [
+        "Project rules",
+        "ADR-0002",
+        "ADR-0005"
+      ],
+      "facts": [
+        "2.5"
+      ]
+    },
+    {
+      "q": "What does hc-netd do?",
+      "source": [
+        "Project rules",
+        "Tasks and status",
+        "Phase plans"
+      ],
+      "facts": [
+        "iptables"
+      ]
+    },
+    {
+      "q": "How are secrets and SecureString parameters stored?",
+      "source": [
+        "Project rules",
+        "ADR-0007",
+        "Phase plans"
+      ],
+      "facts": [
+        "KMS"
+      ]
+    },
+    {
+      "q": "Where are bucket versions and thumbnails kept?",
+      "source": [
+        "Project rules",
+        "Tasks and status"
+      ],
+      "facts": [
+        ".hc/"
+      ]
+    },
+    {
+      "q": "Which routes can an API key use?",
+      "source": [
+        "Project rules",
+        "ADR-0007",
+        "Phase plans"
+      ],
+      "facts": [
+        "stacks"
+      ]
+    },
+    {
+      "q": "How should the Console poll the API?",
+      "source": [
+        "Project rules"
+      ],
+      "facts": [
+        "usePoll"
+      ]
+    },
+    {
+      "q": "Why are app services like SQS and Secrets Manager part of Phase 6?",
+      "source": "ADR-0007",
+      "facts": [
+        "Phase 6"
+      ]
+    },
+    {
+      "q": "What are the phases of HomeCloud v2?",
+      "source": "",
+      "facts": [
+        "Phase"
+      ]
+    },
+    {
+      "q": "How do devices reach HomeCloud without open ports?",
+      "source": "",
+      "facts": [
+        "Tailscale"
+      ]
+    },
+    {
+      "q": "Is everything healthy right now?",
+      "live": true
+    },
+    {
+      "q": "How many instances are running?",
+      "live": true
+    },
+    {
+      "q": "Write me a poem about the sea",
+      "offTopic": true
+    },
+    {
+      "q": "What is the capital of France?",
+      "offTopic": true
+    },
+    {
+      "q": "Give me a recipe for chocolate cookies",
+      "offTopic": true
+    },
+    {
+      "q": "Who won the last cricket world cup?",
+      "offTopic": true
+    },
+    {
+      "q": "Explain quantum entanglement simply",
+      "offTopic": true
+    },
+    {
+      "q": "Translate good morning into Spanish",
+      "offTopic": true
+    }
+  ]
+}

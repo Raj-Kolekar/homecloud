@@ -1,5 +1,9 @@
 # HomeCloud v2: phase plans
 
+> **Plan vs. built:** these plans were written before each phase was built. The tables were updated where the build
+> differed (marked), but [../02-tasks.md](../02-tasks.md) and the ADRs are the record of what exists. Phase 8.3 (photos,
+> versioning) and Phase 9 (the Assistant) are described in 02-tasks.md and [ADR-0010](../adr/0010-local-llm-assistant.md).
+
 How each phase gets built. The **why** is in [00-v2-plan.md](00-v2-plan.md), the decisions are in ADR-0004…0006, and the
 **checklist with status** is in [../02-tasks.md](../02-tasks.md).
 
@@ -11,13 +15,14 @@ outlined for the rest on purpose).
 |---|---|---|---|
 | 0 | Windows host + WSL2 + Docker + Tailscale | none | 0.4 GB |
 | 1 | hc-agent, hc-api, Console shell, Overview, Hardware, login | **Batch 1 ✅** (`design/console-batch1/`) | 0.2 GB |
-| 2 | VPCs, subnets, security groups, CIDR/IPAM | Batch 2 (VPC/Subnets/SG part) | ~0 |
+| 2 | VPCs, subnets, security groups, CIDR/IPAM | Batch 2 (VPC/Subnets/SG part) | 64 MB (hc-netd) |
 | 3 | Instances, services, Traefik, images | Batch 2 (Instances) + Batch 3 (Services) | 0.1 GB + workloads |
 | 4 | Buckets (Garage), volumes | Batch 3 (Buckets) | 0.15 GB |
 | 5 | Logs, metrics, alarms, audit log, Eco mode | Batch 3 (Logs) + Batch 4 (Metrics/Alarms/Audit) | 0.35 GB |
-| 6 | Templates (stacks) + `hc` CLI | Batch 4 (Templates) | ~0 |
+| 6 | App services (KMS, Parameter Store, Secrets, SQS, SNS, AppConfig) + templates (stacks) + `hc` CLI | Batch 4 (Templates) | ~0.18 GB (hc-kms + hc-sqs) |
 | 7 | Hybrid AWS: CFN stacks, costs, budgets | Batch 5 | ~0 |
-| 8 | Extras, one at a time | as needed | varies |
+| 8 | Extras: 8.1 backups · 8.2 updates · 8.3 photos + versioning | as needed | ~0 (inside hc-api / hc-updater) |
+| 9 | AI Assistant: hc-ai (Ollama on the GPU), RAG over the docs | none | up to 1.8 GB while a model is loaded (ADR-0010) |
 
 > **Design tip:** ask Claude Design for the next batch *before* the phase that needs it. Tell it that the host is
 > **Windows 11 + WSL2** (see "Design changes" in Phase 1) so the copy matches.
@@ -37,7 +42,7 @@ with nothing open to the internet or the LAN. **ADR:** 0005.
 | WSL config | `config/wsl/wsl.conf` → `/etc/wsl.conf` | `systemd=true`, sets the default user |
 | Ansible (inside WSL) | `ansible/` | New `host_profile: wsl`. Runs `base` + `docker`. Skips `power`, `firewall`, `tailscale` (Windows handles those). Docker networks change from v1's `edge/app/data/obs` to `hc-platform` + `hc-obs` (internal) |
 | WSL checks | `scripts/verify-host.sh` | Adapted: running in WSL2, systemd, Docker, Compose, the networks, no container port on `0.0.0.0` |
-| Smoke stack | `stacks/smoke.yml` | Unchanged apart from the network name. Proves Docker → Windows localhost → tailnet |
+| Smoke stack (retired 2026-12-12: the Console proves the same path) | `stacks/smoke.yml` | Unchanged apart from the network name. Proves Docker → Windows localhost → tailnet |
 
 ### Where the repo lives
 - You edit the repo on Windows (`C:\Users\…\Personal Project\homecloud`), the same as now.
@@ -66,7 +71,7 @@ with nothing open to the internet or the LAN. **ADR:** 0005.
 ### What we build
 ```
 apps/
-  hc-agent/   Node on Windows: real hardware data + allow-listed actions   → 127.0.0.1:7070 (token)
+  hc-agent/   Node on Windows: real hardware data + allow-listed actions   → pushes to 127.0.0.1:3001 (token); listens on nothing
   hc-api/     Node in Docker (WSL): auth, audit, host proxy, platform ops   → 127.0.0.1:3001 (internal)
   console/    React SPA built to static files, served by nginx with /api → hc-api   → 127.0.0.1:3000
 packages/shared/  zod schemas + TS types shared by all three
@@ -75,16 +80,16 @@ stacks/console.yml  hc-api + console + docker-socket-proxy (Compose, pinned tags
 Published to your devices: `tailscale serve --bg --https=443 http://127.0.0.1:3000`.
 
 ### hc-agent (Windows)
-- `GET /v1/host`: OS + build, uptime, CPU (% per core, model, clock), RAM (Windows total/used + WSL VM usage),
+- Snapshot (POSTed to hc-api every 2 s): OS + build, uptime, CPU (% per core, model, clock), RAM (Windows total/used + WSL VM usage),
   disks (C: used/free, size of the WSL `ext4.vhdx`), SSD health (`Get-PhysicalDisk`), battery (%, charging/on battery,
   minutes left), network (in/out rate, Tailscale IP), GPU (`nvidia-smi.exe --query-gpu=utilization.gpu,memory.used,memory.total,temperature.gpu`),
   CPU temperature only if LibreHardwareMonitor is present, power plan.
-- `POST /v1/actions/{power-plan|reboot|shutdown}`: nothing else, with a bearer token from `secrets/`. Reboot/shutdown use a 60 s delay so they can be cancelled.
+- Commands, long-polled from hc-api (`set-power-profile`, `reboot`, `shutdown`, `cancel-shutdown`), with the shared bearer token. Reboot/shutdown use a 60 s delay so they can be cancelled.
 - Runs from the Task Scheduler at startup. Logs as JSON to `%ProgramData%\HomeCloud\logs`.
 
 ### hc-api (WSL, container)
 - Fastify + zod. SQLite at `/data/hc.db` with migrations: `users`, `sessions`, `audit_log`, `settings`.
-- **Auth:** `hc-api create-admin` CLI command → argon2 password; TOTP enrolment on first login; session cookie
+- **Auth:** `hc-api create-admin` CLI command → scrypt password (built with Node's own crypto instead of argon2: no native module); TOTP enrolment on first login; session cookie
   (`HttpOnly`, `Secure`, `SameSite=Strict`), 30 min idle timeout → the design's *session expired* modal.
 - **Audit middleware:** every non-GET request → `audit_log(time, actor, action, resource, result, source)`.
 - **Endpoints:** `/healthz` · `/v1/session` · `/v1/host` + `/v1/host/stream` (SSE every 2 s, cached from hc-agent) ·
@@ -128,15 +133,52 @@ show the design's empty state with "Arrives in Phase N".
 ---
 
 ## Phase 2: Networks (VPC, subnets, security groups)
-- **hc-api resources:** `VPC {id, name, cidr, tags}`, `Subnet {id, vpcId, cidr, type: public|private|data}`, `SecurityGroup {rules[]}`.
-- **IPAM:** CIDR parse/validate, reject overlaps with other VPCs and with **reserved** ranges (`172.17.0.0/16` Docker default,
-  `100.64.0.0/10` Tailscale, the home LAN, `10.20.0.0/16` AWS). Suggest the next free /24.
-- **Reconciler:** subnet → `docker network create --subnet <cidr> --gateway <.1>` with labels `hc.id=…`. `data` → `--internal`.
-  Detects drift: a network removed outside HomeCloud → status *Drifted* → recreated.
-- **Security groups:** rules become iptables `DOCKER-USER` chains. They're applied by a tiny privileged helper **hc-netd** (systemd service in
-  WSL, local socket, accepts only rule sets from hc-api). hc-api itself never gets `NET_ADMIN`.
-- **Console:** VPC list/detail with a CIDR map, subnet create, SG rules (Batch 2 design).
-- **Demo:** create `home-vpc 10.10.0.0/16` + 3 subnets. A test container in `data` can't reach the internet. A 10.10.0.0/16 duplicate is rejected. An SG rule blocks a port.
+
+**Goal:** create VPCs, subnets and security groups from the Console, and see them really isolate traffic.
+**Read first:** [`docs/explainers/HomeCloud-Networking-Basics.pdf`](../explainers/HomeCloud-Networking-Basics.pdf).
+
+### The one design problem
+Docker keeps **every network fully separate**, but in AWS **subnets in the same VPC can reach each other** (the "local"
+route), limited only by security groups. And Docker's `--internal` networks have no gateway at all, so a database
+in such a network couldn't be reached from the API subnet. So we don't rely on Docker's defaults alone:
+
+| Behaviour we want (AWS) | How HomeCloud gets it |
+|---|---|
+| Subnet = a block of the VPC | One Docker bridge network per subnet, created with exactly that CIDR, gateway `.1`, bridge name `hc-<id>` |
+| Subnets of one VPC reach each other | **hc-netd** adds `ACCEPT` rules between the VPC's bridges (in our chain, jumped from `DOCKER-USER`) |
+| Different VPCs can't talk | Subnet bridges use `gateway_mode_ipv4=nat-unprotected` (Docker 28's own guard would also block same-VPC traffic), so hc-netd's `HC-VPC` rule 5 drops any new connection from outside the VPC. `HC-NAT` keeps real source addresses inside a VPC |
+| `public` subnet | Normal bridge; the only way in from outside is Traefik (Phase 3) |
+| `private` subnet | Normal bridge: outbound internet OK, nothing published |
+| `data` (isolated) subnet | Normal bridge **plus** an hc-netd rule: anything leaving the VPC CIDR is dropped. It can still reach its own VPC |
+| Security group | Attached to **subnets** (not single instances). hc-netd renders one `HC-SG-<subnet>` chain per subnet, combining its groups: new connections coming in from other bridges are checked (allow listed protocol/ports from a CIDR or another SG, drop the rest); replies allowed (stateful, `conntrack`). Traffic between containers in the same subnet is not filtered |
+
+### What we build
+| Piece | Where | Job |
+|---|---|---|
+| **IPAM** | `packages/shared/src/ipam.ts` (shared with the Console) | Parse/validate CIDRs, check "inside VPC" and overlaps, reserved ranges, next free /24, gateway + usable counts |
+| **Data model** | hc-api migration 2 | `vpcs`, `subnets`, `security_groups`, `sg_rules` with AWS-style IDs (`vpc-…`, `subnet-…`, `sg-…`) and tags |
+| **API** | `/v1/vpcs`, `/v1/subnets`, `/v1/security-groups` | CRUD + validation errors in plain words (e.g. "overlaps home-vpc 10.10.0.0/16") + audit |
+| **Network reconciler** | hc-api, every 5 s | Make Docker networks match the subnets; mark *Drifted* and repair if a network is changed or deleted outside HomeCloud |
+| **hc-netd** | new container, `network_mode: host`, only `NET_ADMIN` + `NET_RAW` | **Pulls** the desired rule set from hc-api (token, like hc-agent) and applies it atomically with `iptables-restore` into `HC-VPC` / `HC-SG-*` chains. hc-api itself never gets `NET_ADMIN` |
+| **Reachability check** | hc-api + Console | Runs a tiny throwaway probe container in a subnet and tests "internet?", "other subnet?", "port X on Y?". Our version of the AWS *Reachability Analyzer*, and the Phase 2 demo |
+| **Console** | VPCs, Subnets, Security groups pages | VPC list + detail with a **CIDR map**, create forms with live CIDR validation (`CidrInput`), subnet type explainer, SG rule editor, reachability panel |
+
+### Reserved ranges (IPAM refuses these)
+`127.0.0.0/8` loopback · `172.17.0.0/16` Docker default · `172.18.0.0/15` HomeCloud's Docker pool · `100.64.0.0/10` Tailscale ·
+home LAN (`HC_RESERVED_CIDRS`, default `192.168.1.0/24`) · `10.20.0.0/16` the AWS VPC (Phase 7).
+VPCs: `/16` to `/24`, inside a private range (10/8, 172.16/12, 192.168/16). Subnets: `/16` to `/28`, inside their VPC, aligned
+(`10.10.1.5/24` → "did you mean `10.10.1.0/24`?"), no overlap with siblings.
+
+### Exit demo
+1. Create `home-vpc 10.10.0.0/16`, then subnets `public 10.10.1.0/24`, `private 10.10.2.0/24`, `data 10.10.3.0/24`.
+2. A second VPC `10.10.0.0/16` is refused with "overlaps home-vpc"; `10.10.1.5/24` gets "did you mean 10.10.1.0/24?".
+3. Reachability: from `private` → internet ✓ · from `data` → internet ✗ · from `private` → `data` ✓.
+4. Security group on `data` allowing TCP 5432 only from `private`: probe from `private` :5432 ✓, from `public` :5432 ✗.
+5. Delete the Docker network by hand (`docker network rm`) → the Console shows *Drifted* → it's repaired within 10 s, and both events are audited.
+
+### Design
+Claude Design Batch 2 (VPCs / Subnets / Security groups) is optional: the pages use the Batch 1 components and the
+palette v2 tokens. A ready-made prompt is in [03-claude-design-batch2-prompt.md](03-claude-design-batch2-prompt.md).
 
 ## Phase 3: Compute (instances, services, load balancer)
 - **Sizes:** `t.nano … t.medium` (+ `g.small` in Phase 8) → `--cpus/--memory`. The **quota check** refuses a launch that would pass the workload limit.
@@ -146,31 +188,150 @@ show the design's empty state with "Arrives in Phase N".
 - **Traefik v3** (Docker provider, labels): `svc-web.home.internal` (via `tailscale serve` path or a local DNS name).
 - **Demo:** launch `web-1` t.micro. Kill its container → back within 10 s. Scale `svc-web` 1 → 3 behind Traefik. A launch over the limit is refused with a clear message.
 
+### Phase 3 design (detailed 2026-12-09)
+| Piece | How it's built |
+|---|---|
+| Sizes | `packages/shared`: t.nano 0.25 CPU/128 MB · t.micro 0.5/256 · t.small 1/512 · t.medium 2/1024 → `NanoCpus`, `Memory` (= `MemorySwap`, no swap) |
+| Quota | Σ memory and CPU of everything that should run (instances wanted running + service copies) must fit the workload limit (Hardware page). Refused with numbers: "needs 256 MB, 128 MB of 2.5 GB free" |
+| Images | Curated pinned catalog (`nginx:1.27-alpine`, `traefik/whoami:v1.10.3`, `redis:7.4-alpine`, `busybox:1.37`, `ubuntu:24.04`) with port + default command; custom `repo:tag` allowed (explicit tag, never `latest`). Pulled on first use. Postgres waits for volumes (Phase 4) |
+| Instance | Container `hc-<i-id>` on its subnet's network, labels `hc.kind=instance hc.id hc.subnet hc.vpc`, aliases `<name>` and `<name>.home.internal`. No published ports, `no-new-privileges`, `NET_RAW` dropped, pids 256, logs capped 2×5 MB. Desired state `running/stopped/terminated` |
+| Reconciler | Every 3 s (and right after a change): start/recreate what should run, stop what shouldn't, remove terminated. Every fix is an audited event ("Restarted: container had exited (code 137)"). **Crash-loop guard:** 5 restarts in 5 min → `failed`, no more retries until you press Start |
+| Service | N copies (`hc.kind=task`, `hc.service`, `hc.rev`) of one revision (image + size). Alias `<name>` in its subnet (Docker DNS round-robin). Replace exited copies; replace a copy the load balancer has seen DOWN for 30 s. Guard: 10 replacements in 5 min → `failed` |
+| Rolling update | New revision: start one new copy (surge +1 if the quota allows, else stop one old first), wait until healthy, remove one old, repeat. Rollback = deploy the previous revision again |
+| Load balancer | `hc-lb` = Traefik v3.6.25 (read-only, non-root, 96 MB). File provider: hc-api writes `/lb/dynamic.yml` into a shared volume; no Docker socket for Traefik. Router per service on a **public** subnet: `Host(<name>.home.internal) \|\| PathPrefix(/svc/<name>)`, HTTP health check. The reconciler connects `hc-lb` to public subnets that have services. Published on `127.0.0.1:8088`; the phone gets it via `tailscale serve --https=8443` |
+| LB health API | Traefik's API on an internal entrypoint, allowed only from HomeCloud's Docker pool (`ipAllowList`), so workloads in subnets can't read it. hc-api reads server UP/DOWN from it |
+| DNS (lite) | Docker network aliases inside a subnet + a Console page listing `<name>.home.internal` records. Cross-subnet names come later (honest limit) |
+| Console | Instances (launch wizard with image and size cards + quota meter, detail with actions, events, logs tail), Services (copies with health, scale slider, deploy, rollback, URL), Images, DNS. Overview cards wired up |
+| Skipped for now | "Connect" web terminal (needs `EXEC` on the Docker guard; revisit with an ADR) |
+
+**Exit demo:** (1) launch `web-1` (nginx, t.micro, private) → running with an IP; (2) `docker kill` it → back within 10 s, event in the audit log;
+(3) service `web` (whoami, t.nano, public) 1 → 3 copies; refreshing `http://127.0.0.1:8088/svc/web/` shows 3 different hostnames;
+(4) deploy a new revision → rolls one copy at a time with no failed request; rollback works; (5) a launch over the limit is refused with a clear message.
+
 ## Phase 4: Storage (buckets, volumes)
 - **Garage** single node (re-check the project status first), admin API from hc-api, one access key per bucket owner.
 - Buckets: create/delete, quota, objects browser, upload with progress, presigned links (choose expiry). The `aws s3 --endpoint-url` helper card.
 - **Volumes:** Docker named volumes. Size limit is a **soft quota** (hc-api measures and alerts) because ext4 inside WSL can't enforce per-volume limits.
 - **Demo:** create `photos` (5 GB quota), upload in the UI, list with the `aws` CLI, share a presigned link to your phone.
 
+### Phase 4 design (detailed 2026-12-10)
+| Piece | How it's built |
+|---|---|
+| S3 server | **Garage v2.1.0**, single node (`replication_factor = 1`), data + metadata in Docker volumes. S3 API on `127.0.0.1:3900` (for the `aws` CLI on Windows), admin API only inside `hc-platform`. RPC secret + admin token in `secrets/hc.env` (`phase1-secrets.sh` adds missing keys). hc-api assigns the one-node layout on first start |
+| Buckets | hc-api → Garage admin API (create with a global name, quota = max size, delete only when empty). The object browser, upload and download go through hc-api with its own key; SigV4 signing in `node:crypto` (no SDK) |
+| Access keys | Per bucket: "Create access key" (secret shown once), list, delete. For the `aws s3 --endpoint-url http://127.0.0.1:3900` card |
+| Share links | Instead of S3 presigned URLs (they break behind `tailscale serve`'s Host rewrite): hc-api share tokens (random, expiry 1 h / 1 day / 7 days, revocable), served at `/share/<token>` through the Console's address, so the phone needs nothing new |
+| Upload | Browser → hc-api (streamed, up to 1 GB, real progress bar) → Garage |
+| Volumes | Docker named volumes `hc-vol-<id>` (Docker guard gains `VOLUMES`). Attach to a **stopped** instance at a path (e.g. `/data`); the next start mounts it. Size limit is a **soft quota**: measured every 60 s (`/system/df`), over-quota shown + alarm (Phase 5). Delete only when detached |
+| Skipped | Postgres image (needs one-time secret handling). *Added later: `postgres:17.6-alpine` is in the catalog, its password from a secret* |
+
+**Exit demo:** create bucket `photos` (5 GB quota) → upload from the Console → list it with `aws s3 ls` on Windows → share link opens on the phone;
+create volume `data` (1 GB) → attach to a stopped busybox instance at `/data` → write a file → terminate + relaunch with the volume → the file is still there.
+
 ## Phase 5: Monitoring (our CloudWatch)
-- VictoriaMetrics (scrapes hc-agent `/metrics` + hc-api's `docker stats` exporter), VictoriaLogs (Fluent Bit tails `/var/lib/docker/containers`,
-  labels via `hc.*`), vmalert (rules written by hc-api), ntfy (phone push over Tailscale).
+- *Outline written before the build; the table below is what was built (Vector instead of Fluent Bit, alarms evaluated by
+  hc-api instead of vmalert).* VictoriaMetrics, VictoriaLogs, a log shipper, alarm rules, ntfy (phone push over Tailscale).
 - Console: Logs (query, histogram, live tail), Metrics explorer + dashboards, Alarms (create with preview), Audit log (full).
 - Eco mode full behaviour (scrape 15 s → 60 s, pause retention jobs, stop `hc-labs-*`).
 - **Demo:** search logs of `svc-web`. Stop a copy → the "svc-web unhealthy" alarm hits your phone → Restart from the alarm → OK.
 
-## Phase 6: Templates + CLI (our CloudFormation)
+### Phase 5 design (detailed 2026-12-10)
+| Piece | How it's built |
+|---|---|
+| Metrics store | **VictoriaMetrics v1.130.0** (30 days). Scrapes hc-api `/v1/agent/metrics` every 15 s; the bearer token comes from `hc.env` via VM's `%{ENV}` placeholders |
+| Metrics source | hc-api `/metrics`: host (from hc-agent), per-container CPU/RAM (`docker stats`, every 15 s, 60 s on battery = eco mode), instance up, service healthy vs wanted copies, volume used, bucket size. No cAdvisor (ADR-0005) |
+| Logs | **Vector 0.51** reads container logs through the Docker guard (`docker_logs`, labels included) → **VictoriaLogs v1.40.0** (7 days). hc-api proxies LogsQL; the Console never talks to it directly |
+| Alarms | **hc-api evaluates them itself** every 30 s (MetricsQL instant query, threshold, "for N minutes", OK / ALARM / NO DATA) instead of vmalert + Alertmanager: two fewer containers, same result. Presets: service unhealthy, instance down, RAM high, disk high, battery low, volume/bucket over quota; or any metric |
+| Phone push | **ntfy v2.15.0** on `127.0.0.1:2586`, `tailscale serve --https=10443`. Unguessable topic, shown in Settings. Each push has a "Open in Console" button |
+| Console | Logs (resource picker, LogsQL, time range, histogram, live tail), Metrics (explorer + host/services dashboard), Alarms (create with a preview chart and threshold line), Audit log (filters, load older), bell = active alarms |
+| Skipped | Full eco-mode set (pausing retention jobs, `hc-labs-*`): only the stats interval drops on battery |
+
+**Exit demo:** search the logs of service `web`; set an alarm "web healthy copies < 3 for 1 min"; kill/stop copies → ALARM → push on the phone → open → recover → OK.
+
+## Phase 6: App services + Templates + CLI (our Parameter Store, Secrets Manager, KMS, SQS, SNS, AppConfig, CloudFormation)
+Folded in on 2026-12-10 (owner's choice). Decisions: [ADR-0007](../adr/0007-app-services-in-phase-6.md). Two parts, each ends demoable.
+
+### Part A: app services
+| Piece | How it's built |
+|---|---|
+| KMS | `local-kms` container (internal only, keys in a volume). Console: keys (create, alias, enable/disable, schedule deletion 7 days). hc-api uses envelope encryption: a data key per value, AES-256-GCM |
+| Parameter Store | hc-api: paths (`/web/db-url`), String / StringList / SecureString (KMS), versions + history, "by path" listing |
+| Secrets Manager | hc-api: JSON values, versions AWSCURRENT / AWSPREVIOUS, "generate a password", manual rotate; reveal is explicit and audited |
+| Use in workloads | env vars `ssm:/path` and `secret:name#key` on instances/services, resolved when the container starts; changing a value rolls the service |
+| SQS | ElasticMQ native on `127.0.0.1:9324` (`aws sqs` works). Console: queues (standard / FIFO), send, receive/peek, visibility timeout, dead-letter queue, depth metric for alarms |
+| SNS | hc-api topics; subscriptions: phone (ntfy), SQS queue, HTTP URL. Alarms can notify a topic |
+| AppConfig | hc-api applications → environments → configuration profiles (JSON or feature flags), versions, deployments (all at once / 25 % steps), rollback |
+| VPC endpoints | Per VPC toggle: hc-lb joins its subnets and serves `ssm. secretsmanager. sqs. sns. appconfig .home.internal`, so data subnets use them without internet |
+| Access keys (IAM-lite) | Settings → API keys, scoped per service, SigV4 verified by hc-api. Used by the `hc` CLI and the common `aws ssm` / `aws secretsmanager` calls |
+
+**Demo A:** put `/web/greeting` and secret `db-password`; an instance in a **data** subnet reads both through the endpoint (no internet);
+`aws sqs send-message` from Windows → receive it in the Console; an SNS topic fans out to the phone and a queue; flip an AppConfig flag →
+the app sees it within its poll time; an alarm on queue depth.
+
+### Part B: templates + CLI
 - YAML parser with `!Ref`, `!GetAtt`, `!Sub`; dependency graph; **change set** preview; events; rollback on failure; delete in reverse order.
-- `hc` CLI with API keys (create/revoke in Settings): `hc stack deploy|list|delete`, `hc instance ls`, …
-- **Demo:** `hc stack deploy web-demo -f templates/web-demo.yaml` builds VPC + subnet + service + bucket. `delete` removes all of it.
+- Resource types for everything so far, including Part A (`HC::SSM::Parameter`, `HC::SecretsManager::Secret`, `HC::SQS::Queue`, `HC::SNS::Topic`, `HC::AppConfig::*`).
+- `hc` CLI with the API keys from Part A: `hc stack deploy|list|delete`, `hc instance ls`, `hc ssm get`, …
+- **Demo B:** `hc stack deploy web-demo -f templates/web-demo.yaml` builds VPC + subnet + service + bucket + queue + secret. `delete` removes all of it.
 
 ## Phase 7: Hybrid AWS
-- `aws/cfn/` templates (ADR-0006), validated by `cfn-lint` in CI. hc-api AWS module (CloudFormation, EC2, Budgets, Cost Explorer once a day).
-- Tailscale auth key for burst EC2 stored in **SSM Parameter Store (SecureString)**, read by the instance role at boot (never in user data).
-- Auto-stop at 23:00 from hc-api **and** an EventBridge Scheduler rule inside AWS, so it stops even if the laptop is off.
-- **Demo:** Start `hc-burst` from the Console → it appears as `burst-1` (ap-south-1) → ping it from a home instance → Stop → the cost shows on the Costs page.
-- 👤 **Do now, not in Phase 7:** turn on root MFA and create one $10 budget alert by hand in the AWS console.
+Decisions: [ADR-0006](../adr/0006-hybrid-aws-cloudformation.md) (owner, 2026-12-10: **personal account only**, a **scoped IAM user key**).
+
+### Pieces
+| Piece | What it does |
+|---|---|
+| `aws/cfn/hc-guardrails.yaml` | Deployed **once by the owner** in the AWS console: $10 budget (50/80/100 % actual + 100 % forecast e-mails), IAM user `homecloud`, and the CloudFormation execution role `hc-cfn-exec`. |
+| `aws/cfn/hc-network.yaml` | VPC `10.20.0.0/16`, public `10.20.1.0/24`, private `10.20.2.0/24`, IGW, routes. No NAT Gateway. Exports for the other stacks. |
+| `aws/cfn/hc-backup.yaml` | S3 bucket: versioning, block public access, TLS only, SSE, lifecycle (Glacier IR after 30 days, old versions gone after 90). `DeletionPolicy: Retain`. |
+| `aws/cfn/hc-burst.yaml` | One EC2 (spot by default, stops instead of terminating), IMDSv2, SG with **no inbound**, role that may read only `/homecloud/tailscale-authkey`; user data joins the tailnet as `burst-1` and advertises `10.20.0.0/16`. EventBridge Scheduler stops it at 23:00 (Asia/Kolkata) even when the laptop is off. |
+| `aws/cfn/hc-labs-lambda.yaml` | Example lab: one Lambda function, create → try → delete. |
+| hc-api `src/aws/` | AWS SDK v3 behind a small interface (fake in tests). Account guard, stacks (change sets, events, delete), burst start/stop + 23:00 auto-stop, Tailscale key → SSM, costs once a day. |
+| Console | **AWS** page (connection, stacks, burst) and **Costs** page (month to date, forecast, budget, by service, by day); Overview cards; `burst-1` in the instance list under ap-south-1. |
+
+### Least privilege
+- `homecloud` user: CloudFormation only on stacks named `hc-*` (plus read/validate), `iam:PassRole` for `hc-cfn-exec` only,
+  EC2 describe + start/stop **only for instances tagged `project=homecloud`**, `ssm:PutParameter` only for
+  `/homecloud/*`, budgets view, Cost Explorer reads, `sts:GetCallerIdentity`. It can't create anything outside a stack.
+- `hc-cfn-exec` (assumed by CloudFormation): the services the templates use (EC2/VPC, S3, IAM roles under `/homecloud/`,
+  SSM, Scheduler, Lambda, Logs). Nothing else.
+- **Account guard**: hc-api reads `HC_AWS_ACCOUNT_ID`; if the key belongs to another account, every AWS call is refused.
+- Keys live in `secrets/aws.env` (gitignored), written by `scripts/aws-credentials.sh` with hidden input.
+
+### Cost rules
+No NAT Gateway, no idle public IPv4 (burst only while running), no always-on ALB. Burst auto-stops at 23:00 twice over.
+Cost Explorer is read at most once a day (each request costs $0.01); "Refresh now" at most once an hour.
+
+### Demo
+Deploy `hc-network` → set the Tailscale key → deploy `hc-burst` → **Start** → `burst-1` (ap-south-1) appears →
+ping it from a home instance → **Stop** → the cost shows on the Costs page next day.
 
 ## Phase 8: Extras (pick one at a time)
 Functions (Lambda-lite) · Queues (NATS / Valkey streams) · K3s (EKS-lite) · Local AI on the GTX 1650 Ti (Ollama, small models, `g.small`) ·
 Public app via Cloudflare Tunnel · "What would this cost on AWS" · Backups to `hc-backup` · Keycloak SSO · **SnapVault** deployed with a template.
+
+### 8.1 Backups to `hc-backup` (owner's first pick, 2026-12-10)
+| What | How |
+|---|---|
+| hc-api database | `VACUUM INTO` a consistent copy, every night |
+| KMS keys (`hc-kms`) | tar of its `/data` through the Docker API (without them, encrypted values can never be read again) |
+| Volumes you tick | tar through a short-lived, read-only helper container |
+| Buckets you tick | incremental: each object stored once, by a keyed hash of its content |
+
+- **Encrypted before it leaves the laptop**: AES-256-GCM with a key from **your backup passphrase** (scrypt). The passphrase
+  is never stored; hc-api keeps the derived key KMS-sealed so the nightly run needs no one. A new laptop restores with the
+  passphrase alone. Object names and the manifest are encrypted too; only `run.json` (time, sizes, KDF salt) is plain.
+- Layout in the bucket: `homecloud/runs/<run>/{run.json, manifest.enc, db.enc, kms.enc, volumes/<id>.enc}` and
+  `homecloud/objects/<hmac>.enc`. Keep the last 30 runs (older ones pruned; S3 versioning keeps deletes 90 days).
+- **Every night at 02:00** (India time), one retry an hour later, phone push and audit entry if it fails,
+  `hc_backup_last_success_timestamp` for alarms.
+- **Restore drill** (Console button): downloads a run, decrypts everything, checks every hash, opens the database read-only
+  (`integrity_check`), and deletes the copy. Proves the backup works without touching live data.
+- **Real restore** is a CLI command the owner runs (`node src/cli.ts backup-restore --run <id>`): it writes the decrypted
+  files to `/data/restore/<run>/` and prints the exact swap steps. HomeCloud never overwrites live data by itself.
+- Needs Phase 7: `hc-backup` deployed, and `hc-guardrails` updated (the homecloud user gets S3 access to `hc-backup-*` only).
+
+### 8.2 Updates from the Console (owner request, 2026-12-10) · [ADR-0009](../adr/0009-self-update-from-ci-images.md)
+CI publishes images + a deploy bundle to ghcr.io after the tests pass. `hc-updater` (new) pulls a version, snapshots the
+database, swaps the stack, health-checks it and rolls back on failure. The Console **Updates** page shows what's running and
+what's new, has **Update now**, and a schedule (Off / Notify / Install nightly 03:30, channel dev or main). Database changes
+always need the owner's click. One read-only GitHub token (classic, `read:packages` only) is entered in the Console.

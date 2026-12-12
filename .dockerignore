@@ -1,0 +1,13 @@
+**/node_modules
+**/dist
+.git
+docs
+# Phase 9: the Assistant's knowledge (copied into the hc-api image)
+!docs/adr
+!docs/v2/00-v2-plan.md
+!docs/v2/02-phase-plans.md
+!docs/02-tasks.md
+design
+secrets
+ansible
+*.pdf

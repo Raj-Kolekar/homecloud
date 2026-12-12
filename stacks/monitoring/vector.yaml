@@ -1,0 +1,47 @@
+# Vector (Phase 5): reads every container's logs through the Docker guard (no host mounts) and sends them to
+# VictoriaLogs, with HomeCloud's labels as searchable fields (hc_kind, hc_id, hc_service, hc_name).
+data_dir: /var/lib/vector
+# Local health endpoint for the container healthcheck (not reachable from outside the container).
+api:
+  enabled: true
+  address: 127.0.0.1:8686
+
+sources:
+  docker:
+    type: docker_logs
+    docker_host: http://hc-docker-proxy:2375
+    exclude_containers: [hc-vector]
+
+transforms:
+  shape:
+    type: remap
+    inputs: [docker]
+    source: |
+      kind, err = string(.label."hc.kind")
+      if err != null {
+        kind = if exists(.label."hc.platform") { "platform" } else { "other" }
+      }
+      .hc_kind = kind
+      .hc_id = string(.label."hc.id") ?? ""
+      .hc_service = string(.label."hc.service") ?? ""
+      .hc_name = string(.label."hc.name") ?? ""
+      del(.label)
+      del(.container_created_at)
+      del(.source_type)
+      del(.host)
+
+sinks:
+  vlogs:
+    type: http
+    inputs: [shape]
+    uri: http://hc-logs:9428/insert/jsonline?_stream_fields=container_name&_msg_field=message&_time_field=timestamp
+    encoding:
+      codec: json
+    framing:
+      method: newline_delimited
+    compression: none
+    healthcheck:
+      enabled: false
+    batch:
+      max_events: 500
+      timeout_secs: 2

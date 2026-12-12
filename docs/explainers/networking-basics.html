@@ -1,0 +1,581 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>HomeCloud: Networking Basics</title>
+<style>
+  @page { size: A4; margin: 17mm 16mm 16mm 16mm;
+    @top-left  { content: "HomeCloud · Networking basics"; font: 700 8.5pt 'Segoe UI', Arial, sans-serif; color: #1f2430; vertical-align: bottom; padding-bottom: 3mm; border-bottom: 0.4pt solid #c9ced8; }
+    @top-right { content: "Read before Phase 2 · 2026-12-09"; font: 400 8pt 'Segoe UI', Arial, sans-serif; color: #7a8394; vertical-align: bottom; padding-bottom: 3mm; border-bottom: 0.4pt solid #c9ced8; }
+    @bottom-right { content: counter(page); font: 400 8pt 'Segoe UI', Arial, sans-serif; color: #7a8394; vertical-align: top; padding-top: 3mm; border-top: 0.4pt solid #c9ced8; }
+    @bottom-left { content: ""; border-top: 0.4pt solid #c9ced8; }
+  }
+  @page cover { margin: 0; @top-left { content: none; border: 0 } @top-right { content: none; border: 0 } @bottom-right { content: none; border: 0 } @bottom-left { content: none; border: 0 } }
+
+  * { box-sizing: border-box; }
+  html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body { margin: 0; font-family: 'Segoe UI', 'DejaVu Sans Condensed', Arial, sans-serif; font-size: 9.6pt; line-height: 1.42; color: #1f2430; }
+  code, .mono { font-family: Consolas, 'DejaVu Sans Mono', monospace; font-size: 0.95em; }
+
+  .cover { page: cover; height: 297mm; background: #1f2430; color: #fff; position: relative; break-after: page; }
+  .cover .stripe { position: absolute; top: 78mm; left: 0; right: 0; height: 3.2mm; background: #f39c12; }
+  .cover .inner { position: absolute; top: 92mm; left: 17mm; right: 17mm; }
+  .cover h1 { font-size: 30pt; margin: 0 0 3mm; letter-spacing: -0.3pt; }
+  .cover .sub { color: #f39c12; font-weight: 700; font-size: 13.5pt; margin-bottom: 3mm; }
+  .cover .tag { color: #aab2c0; font-size: 10pt; margin-bottom: 14mm; }
+  .cover ol { list-style: none; padding: 0; margin: 0; font-size: 9.6pt; color: #dfe3ea; }
+  .cover li { margin: 0 0 2.4mm; }
+  .cover li b { display: inline-block; width: 9mm; color: #f39c12; font-weight: 600; }
+  .cover .foot { position: absolute; bottom: 13mm; left: 17mm; color: #7d8696; font-style: italic; font-size: 8.4pt; }
+
+  h2 { font-size: 19pt; margin: 0 0 2.5mm; letter-spacing: -0.2pt; }
+  h3 { color: #c87a12; font-size: 12pt; margin: 5mm 0 1.5mm; }
+  p { margin: 0 0 2.4mm; }
+  .chapter { break-before: page; }
+  .lead { font-size: 10.2pt; }
+
+  table { width: 100%; border-collapse: collapse; margin: 1.5mm 0 3.5mm; font-size: 8.7pt; break-inside: avoid; }
+  th { background: #2b303b; color: #fff; text-align: left; font-weight: 600; padding: 1.4mm 2mm; }
+  td { padding: 1.3mm 2mm; border-bottom: 0.4pt solid #dde1e8; vertical-align: top; }
+  tr:nth-child(even) td { background: #f4f6f9; }
+  td:first-child { font-weight: 600; }
+
+  figure { margin: 2mm 0 4mm; break-inside: avoid; }
+  figure svg { width: 100%; height: auto; display: block; }
+  figure img { width: 100%; display: block; border: 0.5pt solid #c9ced8; border-radius: 2.5mm; }
+  figcaption { color: #7a8394; font-style: italic; font-size: 8.4pt; margin-top: 1.2mm; }
+
+  .box { border-left: 2.2mm solid #f39c12; background: #fff7ea; padding: 2.4mm 3.2mm; margin: 2mm 0 3.5mm; break-inside: avoid; }
+  .box.green { border-color: #3f9142; background: #eef8ee; }
+  .box.blue  { border-color: #3b6fd6; background: #eef3fc; }
+  .box b:first-child { margin-right: 1mm; }
+  .cols { display: flex; gap: 5mm; }
+  .cols > div { flex: 1; }
+  .ok { color: #2f7d32; font-weight: 700; }
+  .no { color: #c0392b; font-weight: 700; }
+  .sw { display: inline-block; width: 3.4mm; height: 3.4mm; border-radius: 0.8mm; vertical-align: -0.6mm; margin-right: 1.2mm; border: 0.4pt solid #c9ced8; }
+</style>
+</head>
+<body>
+<!-- ============================================================ COVER -->
+<section class="cover">
+  <div class="stripe"></div>
+  <div class="inner">
+    <h1>Networking Basics for HomeCloud</h1>
+    <div class="sub">Everything you need for Phase 2, explained with pictures</div>
+    <div class="tag">IP addresses · CIDR · subnets · routes · ports · firewalls · DNS · NAT, in plain words</div>
+    <ol>
+      <li><b>1</b>A network in one picture</li>
+      <li><b>2</b>IP addresses: the house numbers</li>
+      <li><b>3</b>Private and public addresses</li>
+      <li><b>4</b>CIDR: writing a block of addresses</li>
+      <li><b>5</b>Subnets: slicing a block</li>
+      <li><b>6</b>Gateways and route tables: finding the way</li>
+      <li><b>7</b>Public, private and isolated subnets</li>
+      <li><b>8</b>Ports, 127.0.0.1 and 0.0.0.0</li>
+      <li><b>9</b>Firewalls: security groups</li>
+      <li><b>10</b>DNS and NAT</li>
+      <li><b>11</b>How it all maps to AWS and HomeCloud</li>
+      <li><b>12</b>Cheat sheet and practice questions</li>
+    </ol>
+  </div>
+  <div class="foot">No maths beyond doubling numbers · every idea has a picture · answers to the practice questions at the end</div>
+</section>
+
+<!-- ============================================================ HOW TO READ -->
+<section>
+  <h2>How to read this</h2>
+  <p class="lead">Networking sounds hard because of the words, not the ideas. Every idea here is something you already know
+  from everyday life: <b>house numbers, streets, post offices, apartment doors and security guards</b>. Each chapter starts
+  with that everyday picture, then gives the real word.</p>
+  <table>
+    <tr><th style="width:24%">Real word</th><th style="width:46%">Everyday picture</th><th>Chapter</th></tr>
+    <tr><td>IP address</td><td>A house number, so post can find you</td><td>2</td></tr>
+    <tr><td>Network / VPC</td><td>A gated neighbourhood with its own street names</td><td>1, 5</td></tr>
+    <tr><td>CIDR (<code>10.10.0.0/16</code>)</td><td>“All houses on streets 10.10.anything”</td><td>4</td></tr>
+    <tr><td>Subnet</td><td>One street inside the neighbourhood</td><td>5</td></tr>
+    <tr><td>Gateway / router</td><td>The neighbourhood's post office: sends post out and brings it in</td><td>6</td></tr>
+    <tr><td>Route table</td><td>The post office's sign: “for this area, go that way”</td><td>6</td></tr>
+    <tr><td>Port</td><td>The flat number inside a building</td><td>8</td></tr>
+    <tr><td>Security group / firewall</td><td>A guard at the door with a guest list</td><td>9</td></tr>
+    <tr><td>DNS</td><td>The phone book: name → number</td><td>10</td></tr>
+    <tr><td>NAT</td><td>A receptionist who makes all calls on everyone's behalf</td><td>10</td></tr>
+  </table>
+  <div class="box"><b>The one thing to remember:</b> every device has an <b>address</b>, addresses come in <b>blocks</b>,
+  blocks are cut into <b>subnets</b>, and <b>rules</b> decide who may talk to whom. That's all of Phase 2.</div>
+</section>
+
+<!-- ============================================================ 1 ONE PICTURE -->
+<section class="chapter">
+  <h2>1. A network in one picture</h2>
+  <p>A <b>network</b> is just devices that can send each other messages. Each message (a <b>packet</b>) carries a
+  <i>from</i> address and a <i>to</i> address, exactly like an envelope. Routers read the <i>to</i> address and pass the
+  packet along until it arrives.</p>
+  <figure>
+    <svg viewBox="0 0 680 230" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial" font-size="11">
+      <defs><marker id="a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#455064"/></marker></defs>
+      <!-- home -->
+      <rect x="10" y="20" width="250" height="190" rx="12" fill="#eaf6e9" stroke="#3f9142" stroke-width="1.5"/>
+      <text x="135" y="40" text-anchor="middle" font-weight="700">Your home network</text>
+      <text x="135" y="56" text-anchor="middle" fill="#5c6779" font-size="10">192.168.1.x</text>
+      <rect x="24" y="70" width="100" height="40" rx="7" fill="#fff" stroke="#3f9142"/><text x="74" y="88" text-anchor="middle" font-weight="700">Laptop</text><text x="74" y="102" text-anchor="middle" font-family="Consolas" font-size="9.5">192.168.1.7</text>
+      <rect x="146" y="70" width="100" height="40" rx="7" fill="#fff" stroke="#3f9142"/><text x="196" y="88" text-anchor="middle" font-weight="700">Phone</text><text x="196" y="102" text-anchor="middle" font-family="Consolas" font-size="9.5">192.168.1.12</text>
+      <rect x="85" y="150" width="100" height="44" rx="7" fill="#fff7ea" stroke="#e8820c" stroke-width="1.4"/><text x="135" y="169" text-anchor="middle" font-weight="700">Wi-Fi router</text><text x="135" y="184" text-anchor="middle" fill="#5c6779" font-size="9.5">the post office</text>
+      <line x1="74" y1="110" x2="118" y2="148" stroke="#455064" marker-end="url(#a1)"/>
+      <line x1="196" y1="110" x2="152" y2="148" stroke="#455064" marker-end="url(#a1)"/>
+      <!-- internet -->
+      <line x1="185" y1="172" x2="330" y2="172" stroke="#455064" stroke-width="1.8" marker-end="url(#a1)"/>
+      <ellipse cx="420" cy="115" rx="92" ry="62" fill="#eef3fc" stroke="#3b6fd6" stroke-width="1.4"/>
+      <text x="420" y="110" text-anchor="middle" font-weight="700" fill="#3b6fd6">The internet</text>
+      <text x="420" y="127" text-anchor="middle" fill="#5c6779" font-size="10">many routers passing</text>
+      <text x="420" y="141" text-anchor="middle" fill="#5c6779" font-size="10">packets along</text>
+      <line x1="512" y1="115" x2="548" y2="115" stroke="#455064" stroke-width="1.8" marker-end="url(#a1)"/>
+      <rect x="550" y="80" width="120" height="70" rx="9" fill="#f6f7f9" stroke="#8a94a6"/>
+      <text x="610" y="105" text-anchor="middle" font-weight="700">A website</text>
+      <text x="610" y="122" text-anchor="middle" font-family="Consolas" font-size="9.5">142.250.x.x</text>
+      <!-- envelope -->
+      <rect x="300" y="190" width="170" height="34" rx="5" fill="#fff" stroke="#8a94a6"/>
+      <text x="385" y="204" text-anchor="middle" font-size="9.5"><tspan font-weight="700">from</tspan> 192.168.1.7 → <tspan font-weight="700">to</tspan> 142.250.x.x</text>
+      <text x="385" y="218" text-anchor="middle" font-size="9" fill="#7a8394">a packet = an envelope</text>
+    </svg>
+    <figcaption>Figure 1.1: Devices, a router (post office), and the internet (lots of post offices).</figcaption>
+  </figure>
+  <h3>1.1 Three sizes of network you'll meet</h3>
+  <table>
+    <tr><th style="width:24%">Network</th><th style="width:42%">What it is</th><th>Example in your life</th></tr>
+    <tr><td>Home network (LAN)</td><td>Devices behind your Wi-Fi router</td><td>Laptop + phone at home: <code>192.168.1.x</code></td></tr>
+    <tr><td>Virtual network (VPC)</td><td>A private network that only exists in software</td><td>HomeCloud's <code>home-vpc</code> inside Docker; your AWS VPC</td></tr>
+    <tr><td>Overlay (Tailscale)</td><td>A private network laid on top of the internet</td><td>Laptop ↔ phone from anywhere: <code>100.x.x.x</code></td></tr>
+  </table>
+</section>
+
+<!-- ============================================================ 2 IP ADDRESSES -->
+<section class="chapter">
+  <h2>2. IP addresses: the house numbers</h2>
+  <p>An <b>IPv4 address</b> is four numbers, each from 0 to 255, separated by dots: <code>10.10.1.25</code>. Each number is
+  one <b>byte</b> (8 bits), so the whole address is <b>32 bits</b>. You never need to convert to binary in your head, but
+  seeing it once makes CIDR obvious in chapter 4.</p>
+  <figure>
+    <svg viewBox="0 0 680 150" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial" font-size="11">
+      <g font-family="Consolas" text-anchor="middle">
+        <rect x="20" y="20" width="150" height="46" rx="7" fill="#eef3fc" stroke="#3b6fd6"/><text x="95" y="50" font-size="20" font-weight="700">10</text>
+        <rect x="185" y="20" width="150" height="46" rx="7" fill="#eef3fc" stroke="#3b6fd6"/><text x="260" y="50" font-size="20" font-weight="700">10</text>
+        <rect x="350" y="20" width="150" height="46" rx="7" fill="#eaf6e9" stroke="#3f9142"/><text x="425" y="50" font-size="20" font-weight="700">1</text>
+        <rect x="515" y="20" width="150" height="46" rx="7" fill="#fff7ea" stroke="#e8820c"/><text x="590" y="50" font-size="20" font-weight="700">25</text>
+        <text x="95" y="88" font-size="10.5">00001010</text><text x="260" y="88" font-size="10.5">00001010</text><text x="425" y="88" font-size="10.5">00000001</text><text x="590" y="88" font-size="10.5">00011001</text>
+      </g>
+      <text x="177" y="50" text-anchor="middle" font-size="20" font-weight="700">.</text><text x="342" y="50" text-anchor="middle" font-size="20" font-weight="700">.</text><text x="507" y="50" text-anchor="middle" font-size="20" font-weight="700">.</text>
+      <text x="95" y="112" text-anchor="middle" fill="#5c6779" font-size="10">8 bits</text><text x="260" y="112" text-anchor="middle" fill="#5c6779" font-size="10">8 bits</text>
+      <text x="425" y="112" text-anchor="middle" fill="#5c6779" font-size="10">8 bits</text><text x="590" y="112" text-anchor="middle" fill="#5c6779" font-size="10">8 bits</text>
+      <text x="340" y="138" text-anchor="middle" fill="#1f2430">4 × 8 = <tspan font-weight="700">32 bits</tspan> · each part is 0–255 · about 4.3 billion addresses in total</text>
+    </svg>
+    <figcaption>Figure 2.1: One address, four parts. Read it like “neighbourhood 10.10, street 1, house 25”.</figcaption>
+  </figure>
+  <h3>2.1 Addresses you already have</h3>
+  <table>
+    <tr><th style="width:28%">Address</th><th style="width:36%">Who</th><th>Where it came from</th></tr>
+    <tr><td><code>192.168.1.7</code></td><td>Your laptop on home Wi-Fi</td><td>Given by your router (DHCP)</td></tr>
+    <tr><td><code>100.101.102.103</code></td><td>Your laptop on Tailscale</td><td>Given by Tailscale</td></tr>
+    <tr><td><code>172.18.0.x</code></td><td>Containers on <code>hc-platform</code></td><td>Given by Docker from our pool</td></tr>
+    <tr><td><code>127.0.0.1</code></td><td>“This same computer”</td><td>Always the same, on every device (chapter 8)</td></tr>
+  </table>
+  <div class="box blue"><b>IPv6 exists too</b> (long addresses like <code>fd7a:115c:a1e0::1</code>). Tailscale uses it quietly,
+  but everything in HomeCloud's Phase 2 uses IPv4, so you can ignore IPv6 for now.</div>
+</section>
+
+<!-- ============================================================ 3 PRIVATE / PUBLIC -->
+<section class="chapter">
+  <h2>3. Private and public addresses</h2>
+  <p>A few blocks of addresses are reserved as <b>private</b>: anyone may use them inside their own network, and the
+  internet never routes them. Everything else is <b>public</b>: unique worldwide, like a real postal address.</p>
+  <table>
+    <tr><th style="width:24%">Block</th><th style="width:22%">Size</th><th>Typical use</th></tr>
+    <tr><td><code>10.0.0.0/8</code></td><td>16.7 million</td><td>Big private networks, cloud VPCs. <b>HomeCloud and AWS VPCs live here</b> (10.10.x, 10.20.x)</td></tr>
+    <tr><td><code>172.16.0.0/12</code></td><td>1 million</td><td>Docker's favourite. Our Docker pool is <code>172.18.0.0/15</code> inside it</td></tr>
+    <tr><td><code>192.168.0.0/16</code></td><td>65,536</td><td>Home routers: your Wi-Fi is <code>192.168.1.0/24</code></td></tr>
+    <tr><td><code>100.64.0.0/10</code></td><td>4 million</td><td>“Shared” space; Tailscale uses it for <code>100.x</code> addresses</td></tr>
+    <tr><td><code>127.0.0.0/8</code></td><td>—</td><td>Loopback: “this computer” (<code>127.0.0.1</code>)</td></tr>
+  </table>
+  <figure>
+    <svg viewBox="0 0 680 120" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial" font-size="11">
+      <defs><marker id="a3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#455064"/></marker></defs>
+      <rect x="10" y="20" width="250" height="80" rx="10" fill="#eaf6e9" stroke="#3f9142"/>
+      <text x="135" y="44" text-anchor="middle" font-weight="700">Inside (private)</text>
+      <text x="135" y="64" text-anchor="middle" font-family="Consolas" font-size="10">192.168.1.7, 10.10.1.25…</text>
+      <text x="135" y="84" text-anchor="middle" fill="#5c6779" font-size="10">many homes reuse the same numbers</text>
+      <rect x="290" y="38" width="110" height="44" rx="8" fill="#fff7ea" stroke="#e8820c"/>
+      <text x="345" y="57" text-anchor="middle" font-weight="700">Router (NAT)</text>
+      <text x="345" y="72" text-anchor="middle" fill="#5c6779" font-size="9.5">swaps the address</text>
+      <rect x="430" y="20" width="240" height="80" rx="10" fill="#eef3fc" stroke="#3b6fd6"/>
+      <text x="550" y="44" text-anchor="middle" font-weight="700">Outside (public)</text>
+      <text x="550" y="64" text-anchor="middle" font-family="Consolas" font-size="10">your one public address, e.g. 49.x.x.x</text>
+      <text x="550" y="84" text-anchor="middle" fill="#5c6779" font-size="10">unique worldwide</text>
+      <line x1="260" y1="60" x2="288" y2="60" stroke="#455064" stroke-width="1.6" marker-end="url(#a3)"/>
+      <line x1="400" y1="60" x2="428" y2="60" stroke="#455064" stroke-width="1.6" marker-end="url(#a3)"/>
+    </svg>
+    <figcaption>Figure 3.1: Private addresses stay inside; the router swaps them for your single public address on the way out (NAT, chapter 10).</figcaption>
+  </figure>
+</section>
+
+<!-- ============================================================ 4 CIDR -->
+<section class="chapter">
+  <h2>4. CIDR: writing a block of addresses</h2>
+  <p><b>CIDR</b> (say “cider”) is a short way to write a <b>block of addresses</b>: a starting address, a slash, and a number.
+  The number after the slash says <b>how many of the 32 bits are fixed</b>. Fixed bits are the “neighbourhood”; the rest are
+  free for houses.</p>
+  <figure>
+    <svg viewBox="0 0 680 170" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial" font-size="11">
+      <text x="20" y="22" font-weight="700" font-family="Consolas" font-size="14">10.10.0.0/16</text>
+      <text x="200" y="22" fill="#5c6779">16 bits fixed (blue) · 16 bits free (green) → 2<tspan baseline-shift="super" font-size="8">16</tspan> = 65,536 addresses</text>
+      <g font-family="Consolas" font-size="13" text-anchor="middle" font-weight="700">
+        <rect x="20" y="34" width="150" height="34" rx="6" fill="#3b6fd6"/><text x="95" y="56" fill="#fff">10</text>
+        <rect x="185" y="34" width="150" height="34" rx="6" fill="#3b6fd6"/><text x="260" y="56" fill="#fff">10</text>
+        <rect x="350" y="34" width="150" height="34" rx="6" fill="#3f9142"/><text x="425" y="56" fill="#fff">0–255</text>
+        <rect x="515" y="34" width="150" height="34" rx="6" fill="#3f9142"/><text x="590" y="56" fill="#fff">0–255</text>
+      </g>
+      <text x="20" y="104" font-weight="700" font-family="Consolas" font-size="14">10.10.1.0/24</text>
+      <text x="200" y="104" fill="#5c6779">24 bits fixed · 8 bits free → 2<tspan baseline-shift="super" font-size="8">8</tspan> = 256 addresses (10.10.1.0 – 10.10.1.255)</text>
+      <g font-family="Consolas" font-size="13" text-anchor="middle" font-weight="700">
+        <rect x="20" y="116" width="150" height="34" rx="6" fill="#3b6fd6"/><text x="95" y="138" fill="#fff">10</text>
+        <rect x="185" y="116" width="150" height="34" rx="6" fill="#3b6fd6"/><text x="260" y="138" fill="#fff">10</text>
+        <rect x="350" y="116" width="150" height="34" rx="6" fill="#3b6fd6"/><text x="425" y="138" fill="#fff">1</text>
+        <rect x="515" y="116" width="150" height="34" rx="6" fill="#3f9142"/><text x="590" y="138" fill="#fff">0–255</text>
+      </g>
+    </svg>
+    <figcaption>Figure 4.1: A bigger number after the slash = more bits fixed = a <b>smaller</b> block.</figcaption>
+  </figure>
+  <h3>4.1 The only table you need</h3>
+  <p>Each step down the table halves the block. That's the whole trick: <b>+1 on the prefix = half the addresses</b>.</p>
+  <table>
+    <tr><th style="width:14%">Prefix</th><th style="width:20%">Addresses</th><th style="width:22%">Usable in AWS*</th><th>Feels like</th></tr>
+    <tr><td><code>/16</code></td><td>65,536</td><td>—</td><td>A whole VPC (our <code>home-vpc</code>, <code>aws-vpc</code>)</td></tr>
+    <tr><td><code>/20</code></td><td>4,096</td><td>4,091</td><td>A big subnet</td></tr>
+    <tr><td><code>/22</code></td><td>1,024</td><td>1,019</td><td>A large subnet</td></tr>
+    <tr><td><code>/24</code></td><td>256</td><td>251</td><td><b>The usual subnet</b> (ours: 10.10.1.0/24…)</td></tr>
+    <tr><td><code>/26</code></td><td>64</td><td>59</td><td>A small subnet</td></tr>
+    <tr><td><code>/28</code></td><td>16</td><td>11</td><td>The smallest AWS allows</td></tr>
+    <tr><td><code>/32</code></td><td>1</td><td>—</td><td>Exactly one address (a single device)</td></tr>
+  </table>
+  <p style="font-size:8.6pt;color:#5c6779">* AWS keeps 5 addresses in every subnet: the first four (network, router, DNS, spare) and the
+  last one. HomeCloud loses 3 per subnet (the first for the network, <code>.1</code> for the gateway, and the last for “broadcast”), so a /24 has 253 usable addresses.</p>
+  <div class="box green"><b>Quick way to read any CIDR:</b> 32 − prefix = free bits. Then double 1 that many times.
+  <code>/26</code> → 32 − 26 = 6 → 2·2·2·2·2·2 = <b>64</b>.</div>
+</section>
+
+<!-- ============================================================ 5 SUBNETS -->
+<section class="chapter">
+  <h2>5. Subnets: slicing a block</h2>
+  <p>A <b>subnet</b> is a smaller block cut out of a bigger one. Your VPC <code>10.10.0.0/16</code> has room for
+  <b>256 subnets of size /24</b>: <code>10.10.0.0/24</code>, <code>10.10.1.0/24</code>, … <code>10.10.255.0/24</code>.
+  Each subnet is a “street”; devices on the same street talk directly.</p>
+  <figure>
+    <svg viewBox="0 0 680 200" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial" font-size="11">
+      <rect x="10" y="10" width="660" height="180" rx="12" fill="#eaf6e9" stroke="#3f9142" stroke-width="1.5"/>
+      <text x="26" y="32" font-weight="700">home-vpc <tspan font-family="Consolas" font-weight="400">10.10.0.0/16</tspan> <tspan fill="#5c6779" font-weight="400">(65,536 addresses)</tspan></text>
+      <g font-size="10">
+        <rect x="26" y="46" width="200" height="66" rx="8" fill="#fff" stroke="#3f9142"/>
+        <text x="126" y="66" text-anchor="middle" font-weight="700">public</text><text x="126" y="82" text-anchor="middle" font-family="Consolas">10.10.1.0/24</text><text x="126" y="99" text-anchor="middle" fill="#5c6779">10.10.1.0 – 10.10.1.255</text>
+        <rect x="240" y="46" width="200" height="66" rx="8" fill="#fff" stroke="#3f9142"/>
+        <text x="340" y="66" text-anchor="middle" font-weight="700">private</text><text x="340" y="82" text-anchor="middle" font-family="Consolas">10.10.2.0/24</text><text x="340" y="99" text-anchor="middle" fill="#5c6779">10.10.2.0 – 10.10.2.255</text>
+        <rect x="454" y="46" width="200" height="66" rx="8" fill="#fff" stroke="#3f9142"/>
+        <text x="554" y="66" text-anchor="middle" font-weight="700">data</text><text x="554" y="82" text-anchor="middle" font-family="Consolas">10.10.3.0/24</text><text x="554" y="99" text-anchor="middle" fill="#5c6779">10.10.3.0 – 10.10.3.255</text>
+      </g>
+      <rect x="26" y="124" width="628" height="50" rx="8" fill="#fff" stroke="#b9c0cc" stroke-dasharray="5 3"/>
+      <text x="340" y="146" text-anchor="middle" fill="#5c6779">still free: 10.10.0.0/24, 10.10.4.0/24 … 10.10.255.0/24</text>
+      <text x="340" y="162" text-anchor="middle" fill="#5c6779" font-size="10">(253 more /24 subnets, or fewer bigger ones)</text>
+    </svg>
+    <figcaption>Figure 5.1: One VPC, three subnets used, plenty of room to grow.</figcaption>
+  </figure>
+  <h3>5.1 The golden rule: no overlaps</h3>
+  <p>Two blocks <b>overlap</b> if any address is in both. Overlaps break routing (the post office wouldn't know which
+  street you mean), so HomeCloud refuses them, and so does AWS.</p>
+  <table>
+    <tr><th style="width:38%">Pair</th><th style="width:14%">Overlap?</th><th>Why</th></tr>
+    <tr><td><code>10.10.1.0/24</code> and <code>10.10.2.0/24</code></td><td class="ok">No</td><td>Different third number; side by side</td></tr>
+    <tr><td><code>10.10.0.0/16</code> and <code>10.10.5.0/24</code></td><td class="no">Yes</td><td>The /24 sits <i>inside</i> the /16 (fine for a subnet, not for a second VPC)</td></tr>
+    <tr><td><code>10.10.0.0/16</code> and <code>10.20.0.0/16</code></td><td class="ok">No</td><td>Different second number: our home and AWS VPCs</td></tr>
+    <tr><td><code>10.10.1.0/24</code> and <code>10.10.1.128/25</code></td><td class="no">Yes</td><td>The /25 is the upper half of the /24</td></tr>
+  </table>
+  <div class="box"><b>Subnet inside VPC = good. Two VPCs sharing addresses = bad.</b> A subnet must sit inside its VPC and must
+  not overlap other subnets. VPCs must not overlap each other or anything they'll connect to (home Wi-Fi, Tailscale, AWS).</div>
+</section>
+
+<!-- ============================================================ 6 ROUTES -->
+<section class="chapter">
+  <h2>6. Gateways and route tables: finding the way</h2>
+  <p>On the same subnet, devices talk directly. To reach <i>another</i> subnet or the internet, a device hands the packet to
+  its <b>gateway</b> (the router, usually the <code>.1</code> address). The router checks its <b>route table</b>: a list of
+  “for this block, go that way”. The <b>most specific</b> match wins.</p>
+  <figure>
+    <svg viewBox="0 0 680 190" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial" font-size="11">
+      <defs><marker id="a6" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#455064"/></marker></defs>
+      <rect x="10" y="20" width="170" height="70" rx="9" fill="#fff" stroke="#3f9142"/>
+      <text x="95" y="42" text-anchor="middle" font-weight="700">web-1</text><text x="95" y="58" text-anchor="middle" font-family="Consolas" font-size="10">10.10.1.25</text>
+      <text x="95" y="76" text-anchor="middle" fill="#5c6779" font-size="9.5">gateway 10.10.1.1</text>
+      <line x1="180" y1="55" x2="248" y2="55" stroke="#455064" stroke-width="1.6" marker-end="url(#a6)"/>
+      <rect x="250" y="14" width="190" height="86" rx="9" fill="#fff7ea" stroke="#e8820c" stroke-width="1.4"/>
+      <text x="345" y="36" text-anchor="middle" font-weight="700">Router</text>
+      <text x="345" y="54" text-anchor="middle" fill="#5c6779" font-size="10">reads the “to” address,</text>
+      <text x="345" y="69" text-anchor="middle" fill="#5c6779" font-size="10">checks the route table,</text>
+      <text x="345" y="84" text-anchor="middle" fill="#5c6779" font-size="10">picks the closest match</text>
+      <line x1="440" y1="40" x2="508" y2="30" stroke="#455064" stroke-width="1.6" marker-end="url(#a6)"/>
+      <line x1="440" y1="75" x2="508" y2="90" stroke="#455064" stroke-width="1.6" marker-end="url(#a6)"/>
+      <rect x="510" y="10" width="160" height="40" rx="8" fill="#fff" stroke="#3f9142"/><text x="590" y="28" text-anchor="middle" font-weight="700">db-1</text><text x="590" y="43" text-anchor="middle" font-family="Consolas" font-size="10">10.10.3.8 (data)</text>
+      <rect x="510" y="70" width="160" height="40" rx="8" fill="#eef3fc" stroke="#3b6fd6"/><text x="590" y="88" text-anchor="middle" font-weight="700">Internet</text><text x="590" y="103" text-anchor="middle" fill="#5c6779" font-size="9.5">everything else</text>
+      <rect x="10" y="118" width="660" height="64" rx="9" fill="#f6f7f9" stroke="#8a94a6"/>
+      <text x="26" y="138" font-weight="700">Route table</text>
+      <text x="26" y="156" font-family="Consolas" font-size="10.5">10.10.0.0/16  → local (inside the VPC)</text>
+      <text x="26" y="172" font-family="Consolas" font-size="10.5">0.0.0.0/0     → internet gateway   <tspan font-family="Segoe UI, Arial" fill="#5c6779" font-size="10">← “0.0.0.0/0” means “anything not listed above”</tspan></text>
+    </svg>
+    <figcaption>Figure 6.1: To reach 10.10.3.8, the /16 line matches (more specific). Anything else matches 0.0.0.0/0 and goes out.</figcaption>
+  </figure>
+  <table>
+    <tr><th style="width:28%">Word</th><th>Plain meaning</th></tr>
+    <tr><td>Gateway</td><td>The door out of a subnet; HomeCloud uses the <code>.1</code> address (e.g. <code>10.10.1.1</code>)</td></tr>
+    <tr><td>Route table</td><td>The list of “for this block → go this way”</td></tr>
+    <tr><td><code>0.0.0.0/0</code></td><td>The “default route”: every address that nothing more specific matched</td></tr>
+    <tr><td>Internet gateway (AWS IGW)</td><td>The door from a VPC to the public internet, for things with public addresses</td></tr>
+    <tr><td>NAT gateway</td><td>A door that lets private machines go <i>out</i> but lets nobody start a connection <i>in</i></td></tr>
+  </table>
+</section>
+
+<!-- ============================================================ 7 SUBNET TYPES -->
+<section class="chapter">
+  <h2>7. Public, private and isolated subnets</h2>
+  <p>A subnet's “type” is just <b>what its route table allows</b>. This is the part people mix up most, so here it is
+  side by side.</p>
+  <figure>
+    <svg viewBox="0 0 680 210" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial" font-size="11">
+      <defs>
+        <marker id="g7" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="#3f9142"/></marker>
+        <marker id="r7" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#c0392b"/></marker>
+      </defs>
+      <rect x="230" y="6" width="220" height="34" rx="8" fill="#eef3fc" stroke="#3b6fd6"/>
+      <text x="340" y="28" text-anchor="middle" font-weight="700" fill="#3b6fd6">The internet</text>
+      <!-- public -->
+      <rect x="10" y="90" width="210" height="110" rx="10" fill="#eaf6e9" stroke="#3f9142" stroke-width="1.4"/>
+      <text x="115" y="112" text-anchor="middle" font-weight="700">public</text>
+      <text x="115" y="130" text-anchor="middle" fill="#5c6779" font-size="10">in and out</text>
+      <text x="115" y="152" text-anchor="middle" font-size="10">web servers, load balancer</text>
+      <text x="115" y="170" text-anchor="middle" fill="#5c6779" font-size="9.5">AWS: route to internet gateway</text>
+      <text x="115" y="186" text-anchor="middle" fill="#5c6779" font-size="9.5">HomeCloud: only via Traefik</text>
+      <line x1="115" y1="88" x2="260" y2="42" stroke="#3f9142" stroke-width="2" marker-start="url(#g7)" marker-end="url(#g7)"/>
+      <!-- private -->
+      <rect x="235" y="90" width="210" height="110" rx="10" fill="#fff7ea" stroke="#e8820c" stroke-width="1.4"/>
+      <text x="340" y="112" text-anchor="middle" font-weight="700">private</text>
+      <text x="340" y="130" text-anchor="middle" fill="#5c6779" font-size="10">out only</text>
+      <text x="340" y="152" text-anchor="middle" font-size="10">APIs, workers, updates</text>
+      <text x="340" y="170" text-anchor="middle" fill="#5c6779" font-size="9.5">AWS: route to NAT gateway</text>
+      <text x="340" y="186" text-anchor="middle" fill="#5c6779" font-size="9.5">HomeCloud: normal Docker network</text>
+      <line x1="340" y1="88" x2="340" y2="44" stroke="#3f9142" stroke-width="2" marker-end="url(#g7)"/>
+      <!-- isolated -->
+      <rect x="460" y="90" width="210" height="110" rx="10" fill="#fdecea" stroke="#c0392b" stroke-width="1.4"/>
+      <text x="565" y="112" text-anchor="middle" font-weight="700">isolated (“data”)</text>
+      <text x="565" y="130" text-anchor="middle" fill="#5c6779" font-size="10">no internet at all</text>
+      <text x="565" y="152" text-anchor="middle" font-size="10">databases, secrets</text>
+      <text x="565" y="170" text-anchor="middle" fill="#5c6779" font-size="9.5">AWS: no 0.0.0.0/0 route</text>
+      <text x="565" y="186" text-anchor="middle" fill="#5c6779" font-size="9.5">HomeCloud: Docker “internal”</text>
+      <line x1="565" y1="88" x2="430" y2="44" stroke="#c0392b" stroke-width="2" stroke-dasharray="5 3" marker-end="url(#r7)"/>
+      <text x="520" y="62" fill="#c0392b" font-weight="700" font-size="14">✗</text>
+    </svg>
+    <figcaption>Figure 7.1: Public = in and out · private = out only · isolated = neither. Inside the VPC, all three can still talk (if the firewall allows).</figcaption>
+  </figure>
+  <div class="box green"><b>Typical 3-tier app:</b> the website in <b>public</b>, its API in <b>private</b>, the database in
+  <b>data</b>. Even if someone broke into the website, the database has no route to the internet to send your data out.</div>
+  <p>That's exactly the Phase 2 demo: a container in the <code>data</code> subnet tries to reach the internet, and fails, on
+  purpose.</p>
+</section>
+
+<!-- ============================================================ 8 PORTS -->
+<section class="chapter">
+  <h2>8. Ports, 127.0.0.1 and 0.0.0.0</h2>
+  <p>An IP address gets you to the right <b>building</b>; a <b>port</b> (a number from 1 to 65535) picks the right
+  <b>flat</b>. One computer runs many services, each listening on its own port. Written together: <code>address:port</code>.</p>
+  <table>
+    <tr><th style="width:18%">Port</th><th style="width:32%">Usually</th><th>In HomeCloud</th></tr>
+    <tr><td>22</td><td>SSH (remote terminal)</td><td>Not used (WSL has no SSH server)</td></tr>
+    <tr><td>80 / 443</td><td>Web (HTTP / HTTPS)</td><td>Tailscale serves the Console on 443 (HTTPS)</td></tr>
+    <tr><td>3000</td><td>Dev web apps</td><td>The Console on <code>127.0.0.1:3000</code></td></tr>
+    <tr><td>3001</td><td>—</td><td>hc-api, only for hc-agent and hc-netd (on 127.0.0.1)</td></tr>
+    <tr><td>5432</td><td>PostgreSQL database</td><td>A database in the <code>data</code> subnet (the PostgreSQL 17 image in the catalog)</td></tr>
+    <tr><td>2375</td><td>Docker API</td><td>Only the socket proxy, on an internal network</td></tr>
+  </table>
+  <figure>
+    <svg viewBox="0 0 680 120" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial" font-size="11">
+      <rect x="10" y="10" width="320" height="100" rx="10" fill="#eaf6e9" stroke="#3f9142" stroke-width="1.4"/>
+      <text x="170" y="34" text-anchor="middle" font-weight="700" font-family="Consolas" font-size="13">127.0.0.1:3000</text>
+      <text x="170" y="56" text-anchor="middle">“loopback”: only programs on <tspan font-weight="700">this</tspan> computer</text>
+      <text x="170" y="76" text-anchor="middle" fill="#5c6779" font-size="10">like a door inside your flat</text>
+      <text x="170" y="96" text-anchor="middle" fill="#2f7d32" font-weight="700" font-size="10">✓ HomeCloud's rule for every service</text>
+      <rect x="350" y="10" width="320" height="100" rx="10" fill="#fdecea" stroke="#c0392b" stroke-width="1.4"/>
+      <text x="510" y="34" text-anchor="middle" font-weight="700" font-family="Consolas" font-size="13">0.0.0.0:3000</text>
+      <text x="510" y="56" text-anchor="middle">“every address”: anyone on any network</text>
+      <text x="510" y="76" text-anchor="middle" fill="#5c6779" font-size="10">like a door onto the street</text>
+      <text x="510" y="96" text-anchor="middle" fill="#c0392b" font-weight="700" font-size="10">✗ never in HomeCloud</text>
+    </svg>
+    <figcaption>Figure 8.1: The same port, two very different doors. (In a route table, <code>0.0.0.0/0</code> means “everything else”, chapter 6.)</figcaption>
+  </figure>
+  <p><b>TCP vs UDP:</b> most things (web, databases, SSH) use <b>TCP</b>, which is like a phone call: connect first, then talk,
+  and lost words get repeated. <b>UDP</b> is like posting postcards: fast, with no guarantee. Tailscale's encrypted tunnel uses UDP.</p>
+</section>
+
+<!-- ============================================================ 9 FIREWALLS -->
+<section class="chapter">
+  <h2>9. Firewalls: security groups</h2>
+  <p>Routing decides whether a packet <i>can</i> get somewhere. A <b>firewall</b> decides whether it's <i>allowed</i>. In AWS
+  (and in HomeCloud Phase 2) the main firewall is a <b>security group</b>: a guard at the door with a guest list. In AWS the door is each instance; in HomeCloud a security group is attached to a <b>subnet</b> and checks connections coming into it from other subnets.</p>
+  <figure>
+    <svg viewBox="0 0 680 170" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial" font-size="11">
+      <defs>
+        <marker id="g9" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3f9142"/></marker>
+        <marker id="r9" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#c0392b"/></marker>
+      </defs>
+      <rect x="10" y="20" width="150" height="44" rx="8" fill="#fff" stroke="#3f9142"/><text x="85" y="40" text-anchor="middle" font-weight="700">api-1</text><text x="85" y="55" text-anchor="middle" font-family="Consolas" font-size="9.5">10.10.2.10 (private)</text>
+      <rect x="10" y="104" width="150" height="44" rx="8" fill="#fff" stroke="#3f9142"/><text x="85" y="124" text-anchor="middle" font-weight="700">web-1</text><text x="85" y="139" text-anchor="middle" font-family="Consolas" font-size="9.5">10.10.1.25 (public)</text>
+      <rect x="250" y="10" width="190" height="150" rx="10" fill="#f6f7f9" stroke="#8a94a6"/>
+      <text x="345" y="30" text-anchor="middle" font-weight="700">Security group “db-sg”</text>
+      <text x="262" y="52" font-size="10" font-weight="700">Inbound rules</text>
+      <text x="262" y="70" font-size="9.5" font-family="Consolas">TCP 5432 from 10.10.2.0/24</text>
+      <text x="262" y="88" font-size="9.5" fill="#5c6779">(everything else: denied)</text>
+      <text x="262" y="112" font-size="10" font-weight="700">Outbound rules</text>
+      <text x="262" y="130" font-size="9.5" font-family="Consolas">all → 10.10.0.0/16</text>
+      <text x="262" y="148" font-size="9.5" fill="#5c6779">replies are always allowed</text>
+      <rect x="530" y="60" width="140" height="54" rx="9" fill="#eaf6e9" stroke="#3f9142" stroke-width="1.4"/>
+      <text x="600" y="83" text-anchor="middle" font-weight="700">db-1</text><text x="600" y="99" text-anchor="middle" font-family="Consolas" font-size="9.5">10.10.3.8 :5432</text>
+      <line x1="160" y1="42" x2="248" y2="70" stroke="#3f9142" stroke-width="1.8" marker-end="url(#g9)"/>
+      <line x1="440" y1="76" x2="528" y2="84" stroke="#3f9142" stroke-width="1.8" marker-end="url(#g9)"/>
+      <text x="200" y="45" fill="#2f7d32" font-weight="700" font-size="10">✓</text>
+      <line x1="160" y1="126" x2="248" y2="112" stroke="#c0392b" stroke-width="1.8" stroke-dasharray="5 3" marker-end="url(#r9)"/>
+      <text x="166" y="152" fill="#c0392b" font-weight="700" font-size="10">✗ not on the list</text>
+    </svg>
+    <figcaption>Figure 9.1: Only the private subnet may reach the database port. The website can't, even though they share a VPC.</figcaption>
+  </figure>
+  <table>
+    <tr><th style="width:28%">Word</th><th>Plain meaning</th></tr>
+    <tr><td>Inbound / ingress</td><td>Connections coming <i>to</i> the instance</td></tr>
+    <tr><td>Outbound / egress</td><td>Connections the instance starts <i>to</i> somewhere else</td></tr>
+    <tr><td>Stateful</td><td>If a connection was allowed, its replies are allowed automatically (security groups are stateful)</td></tr>
+    <tr><td>Default deny</td><td>Anything not on the list is refused: you list what's allowed, never what's blocked</td></tr>
+    <tr><td>Source</td><td>Who may connect: a CIDR (<code>10.10.2.0/24</code>) or another security group</td></tr>
+    <tr><td>NACL (AWS)</td><td>A second, simpler filter per subnet; stateless. HomeCloud skips it</td></tr>
+  </table>
+  <div class="box blue"><b>How HomeCloud does it:</b> Linux has a built-in firewall (<code>iptables</code>). In Phase 2 a tiny
+  helper, <b>hc-netd</b>, turns the security groups into iptables rules in its own chains (<code>HC-VPC</code>, <code>HC-SG-…</code>), hooked in from the chain Docker reserves for us (<code>DOCKER-USER</code>).</div>
+</section>
+
+<!-- ============================================================ 10 DNS + NAT -->
+<section class="chapter">
+  <h2>10. DNS and NAT</h2>
+  <h3 style="margin-top:0">10.1 DNS: the phone book</h3>
+  <p>People remember names, computers need numbers. <b>DNS</b> turns one into the other:
+  <code>my-laptop.tail1a2b3c.ts.net</code> → <code>100.101.102.103</code>. Tailscale's <b>MagicDNS</b> does this for your devices.
+  In Phase 3, HomeCloud adds names like <code>web-1.home.internal</code> so you never type container addresses.</p>
+  <figure>
+    <svg viewBox="0 0 680 80" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial" font-size="11">
+      <defs><marker id="a10" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#455064"/></marker></defs>
+      <rect x="10" y="16" width="190" height="46" rx="8" fill="#eef3fc" stroke="#3b6fd6"/><text x="105" y="36" text-anchor="middle" font-weight="700">You type a name</text><text x="105" y="52" text-anchor="middle" font-family="Consolas" font-size="9.5">web-1.home.internal</text>
+      <line x1="200" y1="39" x2="245" y2="39" stroke="#455064" stroke-width="1.6" marker-end="url(#a10)"/>
+      <rect x="247" y="16" width="186" height="46" rx="8" fill="#fff7ea" stroke="#e8820c"/><text x="340" y="36" text-anchor="middle" font-weight="700">DNS server</text><text x="340" y="52" text-anchor="middle" fill="#5c6779" font-size="9.5">looks it up</text>
+      <line x1="433" y1="39" x2="478" y2="39" stroke="#455064" stroke-width="1.6" marker-end="url(#a10)"/>
+      <rect x="480" y="16" width="190" height="46" rx="8" fill="#eaf6e9" stroke="#3f9142"/><text x="575" y="36" text-anchor="middle" font-weight="700">Gets a number</text><text x="575" y="52" text-anchor="middle" font-family="Consolas" font-size="9.5">10.10.1.25</text>
+    </svg>
+    <figcaption>Figure 10.1: A DNS lookup, every time you open a website.</figcaption>
+  </figure>
+  <h3>10.2 NAT: one public address for many devices</h3>
+  <p><b>NAT</b> (network address translation) lets many private devices share one public address. Your router rewrites the
+  <i>from</i> address on the way out and remembers who asked, so replies find their way back. Outsiders can't start a
+  connection in, because the router doesn't know where to send it. That's why <b>port forwarding</b> exists: a manual
+  “send port 443 to this laptop” rule, which also opens you to the whole internet.</p>
+  <table>
+    <tr><th style="width:30%">Approach</th><th>Effect</th></tr>
+    <tr><td>Port forwarding</td><td>Opens a door on your router to everyone on the internet</td></tr>
+    <tr><td>AWS NAT Gateway</td><td>Private subnets can go out; costs about $1+/day even when idle, so we skip it</td></tr>
+    <tr><td>Tailscale (what we use)</td><td>Devices dial <i>out</i> to each other; no doors opened, encrypted end to end</td></tr>
+  </table>
+</section>
+
+<!-- ============================================================ 11 MAPPING -->
+<section class="chapter">
+  <h2>11. How it all maps to AWS and HomeCloud</h2>
+  <p>HomeCloud runs on one laptop, so it <b>simulates</b> a VPC with Docker. It behaves the same way (isolation, address
+  blocks, rules); the table shows what each AWS idea becomes. Phase 7 then gives you the real thing on AWS.</p>
+  <table>
+    <tr><th style="width:22%">Idea</th><th style="width:30%">In AWS</th><th>In HomeCloud (Phase 2)</th></tr>
+    <tr><td>VPC</td><td>A private network, e.g. <code>10.20.0.0/16</code></td><td>A record in hc-api that reserves <code>10.10.0.0/16</code> and checks overlaps</td></tr>
+    <tr><td>Subnet</td><td>A slice of the VPC in one zone</td><td>A Docker bridge network created with exactly that CIDR</td></tr>
+    <tr><td>Gateway <code>.1</code></td><td>The VPC router</td><td>Docker's gateway for that network</td></tr>
+    <tr><td>Public subnet</td><td>Route to internet gateway</td><td>Normal network; the only way in is Traefik (Phase 3)</td></tr>
+    <tr><td>Private subnet</td><td>Route to NAT gateway</td><td>Normal network, no published ports</td></tr>
+    <tr><td>Isolated subnet</td><td>No default route</td><td>A normal Docker bridge plus an hc-netd rule that drops anything leaving the VPC</td></tr>
+    <tr><td>Security group</td><td>Stateful rules per instance</td><td>Stateful iptables rules per subnet (chain <code>HC-SG-…</code>), applied by hc-netd</td></tr>
+    <tr><td>IPAM</td><td>VPC IP Address Manager</td><td>hc-api's CIDR checker: valid, inside the VPC, no overlap, next free /24</td></tr>
+    <tr><td>VPN / peering</td><td>Client VPN, Transit Gateway</td><td>Tailscale (joins home ↔ AWS in Phase 7)</td></tr>
+  </table>
+  <h3>11.1 Our full address plan</h3>
+  <figure>
+    <svg viewBox="0 0 680 196" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial" font-size="11">
+      <g>
+        <rect x="10" y="10" width="330" height="54" rx="9" fill="#f6f7f9" stroke="#8a94a6"/>
+        <text x="26" y="32" font-weight="700">Home Wi-Fi <tspan font-family="Consolas" font-weight="400">192.168.1.0/24</tspan></text>
+        <text x="26" y="50" fill="#5c6779" font-size="10">your router's; never reused by HomeCloud</text>
+        <rect x="350" y="10" width="320" height="54" rx="9" fill="#eef3fc" stroke="#3b6fd6"/>
+        <text x="366" y="32" font-weight="700">Tailscale <tspan font-family="Consolas" font-weight="400">100.64.0.0/10</tspan></text>
+        <text x="366" y="50" fill="#5c6779" font-size="10">your laptop, phone, PC (and later AWS)</text>
+        <rect x="10" y="74" width="330" height="54" rx="9" fill="#ede7f6" stroke="#6a4fd3"/>
+        <text x="26" y="96" font-weight="700">Docker pool <tspan font-family="Consolas" font-weight="400">172.18.0.0/15</tspan></text>
+        <text x="26" y="114" fill="#5c6779" font-size="10">HomeCloud's own networks (hc-platform, hc-obs…)</text>
+        <rect x="350" y="74" width="320" height="54" rx="9" fill="#f6f7f9" stroke="#8a94a6" stroke-dasharray="4 3"/>
+        <text x="366" y="96" font-weight="700">Docker default <tspan font-family="Consolas" font-weight="400">172.17.0.0/16</tspan></text>
+        <text x="366" y="114" fill="#5c6779" font-size="10">reserved, not used</text>
+        <rect x="10" y="138" width="330" height="54" rx="9" fill="#eaf6e9" stroke="#3f9142" stroke-width="1.4"/>
+        <text x="26" y="160" font-weight="700">home-vpc <tspan font-family="Consolas" font-weight="400">10.10.0.0/16</tspan></text>
+        <text x="26" y="178" fill="#5c6779" font-size="10">your VPC on the laptop (Phase 2)</text>
+        <rect x="350" y="138" width="320" height="54" rx="9" fill="#fff7ea" stroke="#e8820c" stroke-width="1.4"/>
+        <text x="366" y="160" font-weight="700">aws-vpc <tspan font-family="Consolas" font-weight="400">10.20.0.0/16</tspan></text>
+        <text x="366" y="178" fill="#5c6779" font-size="10">your real AWS VPC (Phase 7)</text>
+      </g>
+    </svg>
+    <figcaption>Figure 11.1: Six blocks, no two overlapping. That's what lets them all connect later without confusion.</figcaption>
+  </figure>
+</section>
+
+<!-- ============================================================ 12 CHEAT SHEET -->
+<section class="chapter">
+  <h2>12. Cheat sheet and practice questions</h2>
+  <table>
+    <tr><th style="width:30%">If you see…</th><th>Think…</th></tr>
+    <tr><td><code>10.10.1.25</code></td><td>One device (house number)</td></tr>
+    <tr><td><code>10.10.1.0/24</code></td><td>A block of 256 addresses: 10.10.1.0 to 10.10.1.255 (a street)</td></tr>
+    <tr><td><code>/16</code> vs <code>/24</code></td><td>/16 = 65,536 (a VPC) · /24 = 256 (a subnet) · each +1 = half</td></tr>
+    <tr><td><code>10.x</code>, <code>172.16–31.x</code>, <code>192.168.x</code></td><td>Private: never on the public internet</td></tr>
+    <tr><td><code>100.x.x.x</code></td><td>Tailscale (in your setup)</td></tr>
+    <tr><td><code>127.0.0.1</code></td><td>This computer only</td></tr>
+    <tr><td><code>0.0.0.0</code> (listening)</td><td>Every network: avoid</td></tr>
+    <tr><td><code>0.0.0.0/0</code> (route)</td><td>“Everything else”: the default route</td></tr>
+    <tr><td><code>:443</code></td><td>A port: which service on that computer</td></tr>
+    <tr><td>Public / private / isolated</td><td>In and out / out only / neither</td></tr>
+    <tr><td>Security group</td><td>Guest list for a door; default deny; replies allowed</td></tr>
+  </table>
+  <h3>12.1 Try these (answers below)</h3>
+  <ol style="margin:0 0 3mm 4mm; padding-left:4mm">
+    <li>How many addresses are in <code>10.10.8.0/22</code>?</li>
+    <li>Is <code>10.10.2.37</code> inside <code>10.10.2.0/24</code>? Inside <code>10.10.3.0/24</code>?</li>
+    <li>You want a second VPC on the laptop. Is <code>10.10.0.0/16</code> OK? Is <code>10.30.0.0/16</code>?</li>
+    <li>Your database lives in <code>data</code>. Should it be able to download from the internet?</li>
+    <li>A service listens on <code>0.0.0.0:5432</code>. What's wrong?</li>
+    <li>What's the gateway address of the subnet <code>10.10.4.0/24</code> in HomeCloud?</li>
+  </ol>
+  <div class="box green">
+    <b>Answers:</b><br>
+    1. 32 − 22 = 10 free bits → 2<sup>10</sup> = <b>1,024</b> (10.10.8.0 – 10.10.11.255).<br>
+    2. <b>Yes</b>, it's 10.10.2.anything. <b>No</b> for 10.10.3.0/24.<br>
+    3. <code>10.10.0.0/16</code>: <b>no</b>, it overlaps home-vpc. <code>10.30.0.0/16</code>: <b>yes</b>, it overlaps nothing in our plan.<br>
+    4. <b>No.</b> That's the point of an isolated subnet; updates come from a new image instead.<br>
+    5. It accepts connections from every network: anyone who can reach the machine can try the database. Use <code>127.0.0.1</code> or an internal network.<br>
+    6. <code>10.10.4.1</code> (HomeCloud uses the first usable address).
+  </div>
+  <p style="color:#5c6779">You now know every word the Phase 2 Console uses: VPC, CIDR, subnet types, overlap, gateway and security group.</p>
+</section>
+
+</body>
+</html>

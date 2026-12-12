@@ -11,13 +11,18 @@ ansible/inventory.ini
 .last_good
 
 # Terraform
-terraform/.terraform/
-terraform/*.tfstate*
-terraform/*.tfvars
-!terraform/*.example.tfvars
 
 # OS / editor
 .DS_Store
 Thumbs.db
 .vscode/
 .idea/
+
+# Node
+node_modules/
+dist/
+*.tsbuildinfo
+
+# Playwright
+test-results/
+playwright-report/
