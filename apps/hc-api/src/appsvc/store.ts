@@ -54,7 +54,8 @@ export class ParamStore {
     if (b.type === 'StringList' && /,\s*,|^,|,$/.test(b.value)) throw new HttpError(400, 'Value: a StringList is comma-separated, with no empty items.');
     const cur = this.db.prepare('SELECT * FROM parameters WHERE name = ?').get(b.name) as unknown as ParamRow | undefined;
     if (cur && !b.overwrite) throw new HttpError(409, `Parameter ${b.name} already exists. Choose "overwrite" to make a new version.`);
-    const key = b.type === 'SecureString' ? (b.kmsKey || DEFAULT_ALIAS) : null;
+    // A new version keeps the key it had unless another is chosen (it used to fall back to the default).
+    const key = b.type === 'SecureString' ? (b.kmsKey || (cur?.type === 'SecureString' ? cur.kms_key : null) || DEFAULT_ALIAS) : null;
     const stored = key ? await this.kms().seal(key, b.value) : b.value;
     const version = (cur?.version ?? 0) + 1;
     const now = Date.now();

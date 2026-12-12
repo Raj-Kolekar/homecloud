@@ -167,3 +167,42 @@ test('/aws door: an API key with the ssm scope reads a SecureString; without the
     assert.deepEqual(audit.sort(), ['CreateAccessKey', 'CreateAccessKey', 'GetSecretValue', 'PutParameter']);
   } finally { await app.close(); k.server.close(); }
 });
+
+test('KMS key choice: a SecureString and a secret use the chosen key, keep it on new versions; disabled or unknown keys are refused', async () => {
+  const k = await fakeKms();
+  const config: Config = {
+    port: 0, host: '127.0.0.1', dataDir: ':memory:', agentToken: 'a'.repeat(40), dockerUrl: 'http://x', consoleHealthUrl: null,
+    sessionIdleMin: 30, cookieSecure: false, defaultWorkloadRamGiB: 2.5, reservedCidrs: [], lbDir: null, lbApiUrl: null, lbContainer: null, garage: null,
+    s3PublicEndpoint: 'http://127.0.0.1:3900', vmUrl: null, vlUrl: null, ntfyUrl: null, kmsUrl: k.url, sqsUrl: null, vpceToken: null, updater: null, aws: { enabled: false, region: 'ap-south-1', accountId: null, templateDir: 'aws/cfn', stopAt: '23:00', timeZone: 'Asia/Kolkata' },
+  };
+  const docker = { gpuRuntime: async () => false, workloads: async () => [], imageTags: async () => new Set() } as unknown as Docker;
+  const db = openDb(':memory:');
+  // Test-only account in an in-memory database.
+  db.prepare('INSERT INTO users (username, pass_hash, created_at) VALUES (?, ?, ?)').run('tester', hashPassword('test-password-123'), Date.now());
+  const app = buildApp({ config, db, store: new HostStore(), docker });
+  await app.ready();
+  try {
+    const csrf = { 'x-hc-csrf': '1' };
+    const login = await app.inject({ method: 'POST', url: '/v1/auth/login', headers: csrf, payload: { username: 'tester', password: 'test-password-123' } });
+    const cookie = String(login.headers['set-cookie']).split(';')[0]!;
+    const { secret: totpSecret } = (await app.inject({ url: '/v1/auth/totp/setup', headers: { cookie } })).json();
+    await app.inject({ method: 'POST', url: '/v1/auth/totp', headers: { cookie, ...csrf }, payload: { code: totp(totpSecret) } });
+    const h = { cookie, ...csrf };
+    const put = (payload: object) => app.inject({ method: 'PUT', url: '/v1/parameters/item', headers: h, payload });
+    const team = await app.inject({ method: 'POST', url: '/v1/kms/keys', headers: h, payload: { alias: 'team-a', description: 'Team A data' } });
+    assert.equal(team.statusCode, 200, team.body);
+    const keyId = (await app.inject({ url: '/v1/kms/keys', headers: h })).json().find((x: { alias: string | null }) => x.alias === 'alias/team-a').id as string;
+
+    assert.equal((await put({ name: '/a/token', type: 'SecureString', value: 'v1', kmsKey: 'alias/team-a' })).json().kmsKey, 'alias/team-a');
+    assert.equal((await put({ name: '/a/token', type: 'SecureString', value: 'v2', overwrite: true })).json().kmsKey, 'alias/team-a', 'a new version keeps its key');
+    assert.equal((await put({ name: '/a/other', type: 'SecureString', value: 'x', kmsKey: keyId })).json().kmsKey, 'alias/team-a', 'a key id is stored as its alias');
+    assert.match((await put({ name: '/a/nope', type: 'SecureString', value: 'x', kmsKey: 'alias/missing' })).json().error, /doesn't exist/);
+    const sec = await app.inject({ method: 'POST', url: '/v1/secrets', headers: h, payload: { name: 'team-a/db', generate: 24, kmsKey: 'alias/team-a' } });
+    assert.equal(sec.json().kmsKey, 'alias/team-a');
+    assert.equal((await app.inject({ url: '/v1/parameters/item?name=/a/token&decrypt=1', headers: h })).json().value, 'v2');
+
+    assert.equal((await app.inject({ method: 'POST', url: `/v1/kms/keys/${keyId}/disable`, headers: h, payload: {} })).statusCode, 200);
+    assert.match((await put({ name: '/a/later', type: 'SecureString', value: 'x', kmsKey: 'alias/team-a' })).json().error, /alias\/team-a is disabled; pick an enabled key/);
+    assert.equal((await put({ name: '/a/default', type: 'SecureString', value: 'x' })).json().kmsKey, 'alias/homecloud-default', 'no choice → the default key');
+  } finally { await app.close(); k.server.close(); }
+});

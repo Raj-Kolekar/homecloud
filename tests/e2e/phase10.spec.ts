@@ -123,3 +123,22 @@ test('alarm email: addresses are checked, turned on, and a test email goes out t
   await section.getByRole('button', { name: 'Send test email' }).click();
   await expect(page.getByText('Test email sent to me@example.com')).toBeVisible();
 });
+
+test('KMS key choice: a SecureString parameter is encrypted with the key picked in the form', async ({ page }) => {
+  const alias = `team-${uid()}`;
+  expect((await page.request.post('/api/v1/kms/keys', { headers: csrf, data: { alias, description: 'e2e key' } })).status()).toBe(200);
+  const name = `/kms-${uid()}/token`;
+  await open(page, 'parameters');
+  await main(page).getByRole('button', { name: 'Create parameter' }).first().click();
+  const dlg = page.getByRole('dialog', { name: 'Create parameter' });
+  await dlg.getByLabel('Name').fill(name);
+  await dlg.getByRole('button', { name: 'SecureString' }).click();
+  await expect(dlg.getByLabel('KMS key')).toHaveValue('alias/homecloud-default'); // the default is preselected
+  await dlg.getByLabel('KMS key').selectOption(`alias/${alias}`);
+  await expect(dlg.locator("span.font-mono", { hasText: new RegExp(`^alias/${alias}$`) }).first()).toBeVisible(); // in the Summary
+  await dlg.getByLabel('Value').fill('not-a-real-token');
+  await dlg.getByRole('button', { name: 'Create parameter' }).click();
+  await expect(page.getByText(`Created ${name}`)).toBeVisible();
+  const p = await (await page.request.get(`/api/v1/parameters/item?name=${encodeURIComponent(name)}`)).json();
+  expect(p.kmsKey).toBe(`alias/${alias}`);
+});

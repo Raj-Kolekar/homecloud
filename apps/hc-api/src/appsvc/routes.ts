@@ -62,6 +62,14 @@ export function registerAppSvcRoutes(app: FastifyInstance, d: AppSvcDeps): AppSv
   const keys = new ApiKeyStore(db, kms);
   let ready = false; // default KMS key exists
   const ensureKms = async () => { if (!ready && d.kms) { await d.kms.ensureDefault(); ready = true; } };
+  /** A chosen key (id or alias) must exist and be enabled; returns how it's stored (the alias when it has one). */
+  const usableKey = async (ref: string | null | undefined): Promise<string | null> => {
+    if (!ref) return null;
+    const k = (await kms().list()).find((x) => x.id === ref || x.alias === ref);
+    if (!k) throw new HttpError(400, `KMS key ${ref} doesn't exist. Pick one from KMS keys.`);
+    if (k.state !== 'Enabled') throw new HttpError(400, `KMS key ${k.alias ?? k.id} is ${k.state === 'PendingDeletion' ? 'scheduled for deletion' : k.state.toLowerCase()}; pick an enabled key.`);
+    return k.alias ?? k.id;
+  };
 
   // ------------------------------------------------------------ env references (instances, services)
   const resolveEnv = async (env: Record<string, string>): Promise<string[]> => {
@@ -235,9 +243,9 @@ export function registerAppSvcRoutes(app: FastifyInstance, d: AppSvcDeps): AppSv
   });
   app.put('/v1/parameters/item', async (req) => {
     const b = z.object({ name: z.string().max(200), type: PType, value: z.string().max(4096), description: z.string().max(200).optional(), kmsKey: z.string().max(80).nullable().optional(), overwrite: z.boolean().default(false) }).parse(req.body);
-    if (b.type === 'SecureString') await ensureKms();
+    if (b.type === 'SecureString') { await ensureKms(); b.kmsKey = await usableKey(b.kmsKey); }
     const p = await params.put(b, who(req));
-    audit(req, who(req), 'PutParameter', b.name, 'OK', `${b.type} v${p.version}`);
+    audit(req, who(req), 'PutParameter', b.name, 'OK', `${b.type} v${p.version}${p.kmsKey ? ` · ${p.kmsKey}` : ''}`);
     return p;
   });
   app.delete('/v1/parameters/item', async (req) => {
@@ -252,8 +260,9 @@ export function registerAppSvcRoutes(app: FastifyInstance, d: AppSvcDeps): AppSv
   app.post('/v1/secrets', async (req) => {
     const b = z.object({ name: z.string().max(128), value: z.string().max(16384).optional(), generate: z.number().int().min(12).max(64).optional(), description: z.string().max(200).optional(), kmsKey: z.string().max(80).nullable().optional() }).parse(req.body);
     await ensureKms();
+    b.kmsKey = await usableKey(b.kmsKey);
     await secrets.create(b);
-    audit(req, who(req), 'CreateSecret', b.name, 'OK', b.value === undefined ? 'generated password' : 'value given');
+    audit(req, who(req), 'CreateSecret', b.name, 'OK', `${b.value === undefined ? 'generated password' : 'value given'} · ${b.kmsKey ?? 'alias/homecloud-default'}`);
     return secretView(b.name);
   });
   app.get('/v1/secrets/item', async (req) => secretView(z.object({ name: z.string().max(128) }).parse(req.query).name));
@@ -496,7 +505,7 @@ export function registerAppSvcRoutes(app: FastifyInstance, d: AppSvcDeps): AppSv
       case 'PutParameter': {
         const type = (b.Type as ParamType | undefined) ?? (params.exists(String(b.Name)) ? (await params.get(String(b.Name), false)).type : 'String');
         if (type === 'SecureString') await ensureKms();
-        const p = await params.put({ name: String(b.Name ?? ''), type, value: String(b.Value ?? ''), description: b.Description as string | undefined, kmsKey: (b.KeyId as string | undefined) ?? null, overwrite: b.Overwrite === true }, actor(c));
+        const p = await params.put({ name: String(b.Name ?? ''), type, value: String(b.Value ?? ''), description: b.Description as string | undefined, kmsKey: type === 'SecureString' ? await usableKey(b.KeyId as string | undefined) : null, overwrite: b.Overwrite === true }, actor(c));
         audit(null, actor(c), 'PutParameter', p.name, 'OK', `${type} v${p.version} via API`);
         return { Version: p.version, Tier: 'Standard' };
       }
@@ -521,7 +530,7 @@ export function registerAppSvcRoutes(app: FastifyInstance, d: AppSvcDeps): AppSv
       case 'DescribeSecret': { const s = secretView(name); return { ARN: arn('secretsmanager', `secret:${name}`), Name: name, Description: s.description, KmsKeyId: s.kmsKey, LastChangedDate: s.updatedAt / 1000, VersionIdsToStages: Object.fromEntries(s.versions.map((v) => [v.id, v.stages])) }; }
       case 'CreateSecret': {
         await ensureKms();
-        await secrets.create({ name, value: b.SecretString as string | undefined, description: b.Description as string | undefined, kmsKey: (b.KmsKeyId as string | undefined) ?? null });
+        await secrets.create({ name, value: b.SecretString as string | undefined, description: b.Description as string | undefined, kmsKey: await usableKey(b.KmsKeyId as string | undefined) });
         audit(null, actor(c), 'CreateSecret', name, 'OK', 'via API');
         return { ARN: arn('secretsmanager', `secret:${name}`), Name: name, VersionId: secrets.currentId(name) };
       }

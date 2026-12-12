@@ -123,12 +123,37 @@ export function ParametersPage() {
   );
 }
 
+const DEFAULT_KEY = 'alias/homecloud-default';
+/** Phase 10: which KMS key encrypts a value (AWS: KeyId / KmsKeyId). Enabled keys only; the default first. */
+function useKmsKeys(): KmsKeyView[] | null {
+  const [keys, setKeys] = useState<KmsKeyView[] | null>(null);
+  usePoll(async (alive) => { const x = await api<KmsKeyView[]>('/v1/kms/keys').catch(() => [] as KmsKeyView[]); if (alive()) setKeys(x); }, 60_000, []);
+  return keys;
+}
+function KmsKeyPicker({ value, onChange, keys, hint }: { value: string; onChange: (v: string) => void; keys: KmsKeyView[] | null; hint?: ReactNode }) {
+  const usable = (keys ?? []).filter((k) => k.state === 'Enabled').sort((a, b) => Number(b.isDefault) - Number(a.isDefault) || (a.alias ?? a.id).localeCompare(b.alias ?? b.id));
+  const chosen = (keys ?? []).find((k) => (k.alias ?? k.id) === value);
+  const err = chosen && chosen.state !== 'Enabled' ? `${value} is ${chosen.state === 'PendingDeletion' ? 'scheduled for deletion' : 'disabled'}; pick an enabled key.` : null;
+  return (
+    <Field label="KMS key" error={err} hint={hint ?? <>Encrypts the value before it's stored. Make more keys on the KMS keys page. AWS: KMS key (KeyId)</>}>
+      {!keys ? <Skeleton className="h-9" /> : (
+        <select className={fieldCls(err, 'font-mono')} value={value} onChange={(e) => onChange(e.target.value)}>
+          {usable.map((k) => <option key={k.id} value={k.alias ?? k.id}>{k.alias ?? k.id}{k.isDefault ? ' (default)' : ''}{k.description ? ` · ${k.description.slice(0, 40)}` : ''}</option>)}
+          {chosen && chosen.state !== 'Enabled' && <option value={value}>{value} ({chosen.state.toLowerCase()})</option>}
+        </select>
+      )}
+    </Field>
+  );
+}
+
 function EditParam({ p, taken, onClose, onDone }: { p: ParamView | null; taken: string[]; onClose: () => void; onDone: () => void }) {
   const { toast } = useApp();
   const [name, setName] = useState(p?.name ?? '/');
   const [type, setType] = useState<ParamType>(p?.type ?? 'String');
   const [value, setValue] = useState(p && p.type !== 'SecureString' ? p.value ?? '' : '');
   const [desc, setDesc] = useState(p?.description ?? '');
+  const [kmsKey, setKmsKey] = useState(p?.kmsKey ?? DEFAULT_KEY);
+  const keys = useKmsKeys();
   const [busy, setBusy] = useState(false);
   const nameErr = p ? null : name === '/' ? 'Enter a name like /web/db-url.' : checkParamName(name).error ?? (taken.includes(name) ? 'That name is taken; open it and make a new version instead.' : null);
   const valErr = !value ? 'Enter a value.' : value.length > 4096 ? 'Up to 4 KB (use Secrets Manager or a bucket for bigger things).' : type === 'StringList' && /,\s*,|^,|,$/.test(value) ? 'Comma-separated, with no empty items.' : null;
@@ -138,20 +163,22 @@ function EditParam({ p, taken, onClose, onDone }: { p: ParamView | null; taken: 
       summary={[
         { label: 'Name', value: <span className="font-mono">{name}</span> },
         { label: 'Type', value: type === 'SecureString' ? 'SecureString (encrypted with KMS)' : type },
+        ...(type === 'SecureString' ? [{ label: 'KMS key', value: <span className="font-mono">{kmsKey}</span> }] : []),
         { label: 'Value', value: type === 'SecureString' ? (value ? 'hidden' : '') : value ? <span className="font-mono">{value.length > 60 ? `${value.slice(0, 60)}…` : value}</span> : '' },
         { label: 'Version', value: p ? `${p.version} → ${p.version + 1}` : '1' },
       ]}
       footer={<FormFooter problem={problem}><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={busy || !!problem} onClick={async () => {
         setBusy(true);
-        try { await api('/v1/parameters/item', { method: 'PUT', body: { name, type, value, description: desc, overwrite: !!p } }); toast(p ? `Saved ${name} as a new version` : `Created ${name}`); onDone(); }
+        try { await api('/v1/parameters/item', { method: 'PUT', body: { name, type, value, description: desc, kmsKey: type === 'SecureString' ? kmsKey : null, overwrite: !!p } }); toast(p ? `Saved ${name} as a new version` : `Created ${name}`); onDone(); }
         catch (e) { toast((e as Error).message, 'error'); setBusy(false); }
       }}>{busy ? 'Saving…' : p ? 'Save new version' : 'Create parameter'}</Button></FormFooter>}>
       <Field label="Name" hint="Folders keep things tidy: /app/setting" error={name !== '/' || p ? nameErr : null}>
         <input value={name} disabled={!!p} onChange={(e) => setName(e.target.value.trim())} spellCheck={false} aria-invalid={!!nameErr} className={fieldCls(name !== '/' ? nameErr : null, 'font-mono')} />
       </Field>
-      <Field group label="Type" hint={type === 'SecureString' ? 'Encrypted with KMS (alias/homecloud-default) before it is stored.' : type === 'StringList' ? 'Comma-separated values, e.g. a,b,c' : 'Plain text.'}>
+      <Field group label="Type" hint={type === 'SecureString' ? 'Encrypted with the KMS key below before it is stored.' : type === 'StringList' ? 'Comma-separated values, e.g. a,b,c' : 'Plain text.'}>
         <Segmented value={type} onChange={setType} options={[{ value: 'String', label: 'String' }, { value: 'StringList', label: 'StringList' }, { value: 'SecureString', label: 'SecureString' }]} />
       </Field>
+      {type === 'SecureString' && <KmsKeyPicker value={kmsKey} onChange={setKmsKey} keys={keys} />}
       <Field label="Value" error={value ? valErr : null}>
         <textarea value={value} onChange={(e) => setValue(e.target.value)} rows={3} spellCheck={false} placeholder={p?.type === 'SecureString' ? 'Type the new value' : ''} className={fieldCls(value ? valErr : null, 'font-mono !h-auto py-2')} />
       </Field>
@@ -214,20 +241,22 @@ function CreateSecret({ taken, onClose, onDone }: { taken: string[]; onClose: ()
   const [mode, setMode] = useState<'generate' | 'type'>('generate');
   const [value, setValue] = useState('');
   const [length, setLength] = useState('24');
+  const [kmsKey, setKmsKey] = useState(DEFAULT_KEY);
+  const keys = useKmsKeys();
   const [busy, setBusy] = useState(false);
   const nameErr = checkSecretName(name).error ?? (taken.includes(name) ? 'That name is taken.' : null);
   const len = Number(length);
   const problem = firstProblem([['Name', nameErr], [mode === 'type' ? 'Value' : 'Length', mode === 'type' ? (!value ? 'Enter the value, or let HomeCloud generate one.' : null) : !(len >= 12 && len <= 64) ? 'Choose 12 to 64 characters.' : null]]);
   return (
-    <SlideOver title="Create secret" sub="Stored encrypted with KMS (alias/homecloud-default)." onClose={onClose}
+    <SlideOver title="Create secret" sub="Stored encrypted with the KMS key you choose." onClose={onClose}
       summary={[
         { label: 'Name', value: name },
         { label: 'Value', value: mode === 'generate' ? `generated, ${length} characters` : value ? 'typed (hidden)' : '' },
-        { label: 'Encryption', value: <span className="font-mono">alias/homecloud-default</span> },
+        { label: 'KMS key', value: <span className="font-mono">{kmsKey}</span> },
       ]}
       footer={<FormFooter problem={problem}><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={busy || !!problem} onClick={async () => {
         setBusy(true);
-        try { await api('/v1/secrets', { method: 'POST', body: mode === 'type' ? { name, value } : { name, generate: len } }); toast(`Created ${name}`); onDone(); }
+        try { await api('/v1/secrets', { method: 'POST', body: mode === 'type' ? { name, value, kmsKey } : { name, generate: len, kmsKey } }); toast(`Created ${name}`); onDone(); }
         catch (e) { toast((e as Error).message, 'error'); setBusy(false); }
       }}>{busy ? 'Creating…' : 'Create secret'}</Button></FormFooter>}>
       <Field label="Name" hint="e.g. db-password or web/api-key" error={name ? nameErr : null}><input value={name} onChange={(e) => setName(e.target.value.trim())} spellCheck={false} aria-invalid={!!(name && nameErr)} className={fieldCls(name ? nameErr : null, 'font-mono')} /></Field>
@@ -235,6 +264,7 @@ function CreateSecret({ taken, onClose, onDone }: { taken: string[]; onClose: ()
       {mode === 'generate'
         ? <Field label="Length" hint="Letters, digits and - _ . (safe in URLs and shells)"><input value={length} onChange={(e) => setLength(e.target.value.replace(/\D/g, ''))} inputMode="numeric" className={fieldCls(null, '!w-[120px]')} /></Field>
         : <Field label="Secret value" hint='Plain text, or JSON like {"user":"app","password":"..."}'><textarea value={value} onChange={(e) => setValue(e.target.value)} rows={3} spellCheck={false} className={fieldCls(null, 'font-mono !h-auto py-2')} /></Field>}
+      <KmsKeyPicker value={kmsKey} onChange={setKmsKey} keys={keys} hint={<>Encrypts every version of this secret. AWS: KmsKeyId</>} />
     </SlideOver>
   );
 }

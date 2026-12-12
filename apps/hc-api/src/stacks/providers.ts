@@ -133,16 +133,16 @@ export function providers(api: Api): Record<string, Provider> {
     },
 
     'HC::SSM::Parameter': {
-      async create(p) { await api('PUT', '/v1/parameters/item', { name: str(p.Name), type: str(p.Type) ?? 'String', value: str(p.Value), description: str(p.Description), overwrite: false }); return String(p.Name); },
+      async create(p) { await api('PUT', '/v1/parameters/item', { name: str(p.Name), type: str(p.Type) ?? 'String', value: str(p.Value), description: str(p.Description), kmsKey: str(p.KeyId) ?? null, overwrite: false }); return String(p.Name); },
       async attrs(id) { const r = await api<{ type: string; version: number }>('GET', `/v1/parameters/item?name=${encodeURIComponent(id)}`); return { ref: id, attrs: { Name: id, Type: r.type, Version: String(r.version) } }; },
-      async update(id, _o, n) { await api('PUT', '/v1/parameters/item', { name: id, type: str(n.Type) ?? 'String', value: str(n.Value), description: str(n.Description), overwrite: true }); },
+      async update(id, _o, n) { await api('PUT', '/v1/parameters/item', { name: id, type: str(n.Type) ?? 'String', value: str(n.Value), description: str(n.Description), kmsKey: str(n.KeyId) ?? null, overwrite: true }); },
       async remove(id) { await api('DELETE', `/v1/parameters/item?name=${encodeURIComponent(id)}`).catch((e) => { if (!notFound(e)) throw e; }); },
     },
 
     'HC::SecretsManager::Secret': {
       async create(p) {
         const gen = p.GenerateSecretString as P | undefined;
-        await api('POST', '/v1/secrets', { name: str(p.Name), description: str(p.Description), value: str(p.SecretString), generate: p.SecretString === undefined ? num(gen?.PasswordLength) ?? 24 : undefined });
+        await api('POST', '/v1/secrets', { name: str(p.Name), description: str(p.Description), value: str(p.SecretString), kmsKey: str(p.KmsKeyId) ?? null, generate: p.SecretString === undefined ? num(gen?.PasswordLength) ?? 24 : undefined });
         return String(p.Name);
       },
       async attrs(id) { return { ref: id, attrs: { Name: id, Arn: `arn:aws:secretsmanager:home-1:000000000000:secret:${id}` } }; },
