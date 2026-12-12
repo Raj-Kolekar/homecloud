@@ -42,6 +42,7 @@ import { SdkAws, type AwsApi } from './aws/client.ts';
 import { registerAwsRoutes } from './aws/routes.ts';
 import { registerBackupRoutes } from './backup/routes.ts';
 import { registerUpdateRoutes } from './updates/routes.ts';
+import { registerAssistantRoutes } from './assistant/routes.ts';
 import { volumeName } from './storage/store.ts';
 
 export interface Deps { config: Config; db: Db; store: HostStore; docker: Docker; /** Phase 7: tests pass a fake AWS and a clock. */ aws?: AwsApi; awsClock?: () => Date }
@@ -51,7 +52,7 @@ interface SessionRow { id_hash: string; user_id: number; totp_ok: number; create
 
 declare module 'fastify' {
   interface FastifyRequest { user?: UserRow; session?: SessionRow; sigv4?: boolean; rawBody?: string; apiKey?: string }
-  interface FastifyInstance { netReconciler: NetReconciler; computeReconciler: ComputeReconciler; storage: { start: () => void; stop: () => void }; monitoring: { start: () => void; stop: () => void }; appsvc: AppSvc; stacks: StackEngine; backups: ReturnType<typeof registerBackupRoutes>; updates: ReturnType<typeof registerUpdateRoutes>; awsSide: { start: () => void; stop: () => void; tick: () => Promise<void> } }
+  interface FastifyInstance { netReconciler: NetReconciler; computeReconciler: ComputeReconciler; storage: { start: () => void; stop: () => void }; monitoring: { start: () => void; stop: () => void }; appsvc: AppSvc; stacks: StackEngine; backups: ReturnType<typeof registerBackupRoutes>; updates: ReturnType<typeof registerUpdateRoutes>; assistant: ReturnType<typeof registerAssistantRoutes>; awsSide: { start: () => void; stop: () => void; tick: () => Promise<void> } }
 }
 
 const COOKIE = 'hc_session';
@@ -679,6 +680,18 @@ export function buildApp({ config, db, store, docker, aws, awsClock }: Deps): Fa
   stacks.recover();
   registerStackRoutes(app, stacks);
   app.decorate('stacks', stacks);
+
+  // ------------------------------------------------------------ Phase 9: the Assistant (ADR-0010)
+  // Its tools read hc-api's own GET routes in-process, as the user who asked (the stack engine's door).
+  const assistant = registerAssistantRoutes(app, {
+    db, audit, log: app.log, ai: config.ai ?? null,
+    read: async (user, url) => {
+      const r = await app.inject({ method: 'GET', url, headers: { 'x-hc-internal': internalToken, 'x-hc-user': user } });
+      if (r.statusCode >= 400) throw new Error(`${url}: HTTP ${r.statusCode}`);
+      return JSON.parse(r.body) as unknown;
+    },
+  });
+  app.decorate('assistant', assistant);
 
   const net = registerNetRoutes(app, { store: netStore, reconciler: netReconciler, docker, audit, subnetInUse: (id) => computeStore.subnetInUse(id) });
   netdStatus = net.netdStatus;

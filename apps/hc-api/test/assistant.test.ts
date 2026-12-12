@@ -1,0 +1,105 @@
+process.env.LOG_LEVEL = 'silent';
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { buildApp } from '../src/app.ts';
+import { openDb } from '../src/db.ts';
+import { HostStore } from '../src/hoststore.ts';
+import { hashPassword, totp } from '../src/auth/crypto.ts';
+import { chunkMarkdown, knowledgeFiles } from '../src/assistant/knowledge.ts';
+import type { Config } from '../src/config.ts';
+import type { AssistantEvent } from '@homecloud/shared';
+import { asDocker, fakeDocker } from './fake-docker.ts';
+import { fakeOllama } from '../../../tests/e2e/fake-ollama.ts';
+
+test('knowledge: markdown is split along headings, long sections at paragraphs, tiny bits dropped; the repo docs are found', () => {
+  const md = `# ADR-0005: Keep Windows\n\n## Context\n${'The laptop runs Windows 11 Home and has to keep doing so. '.repeat(3)}\n\n## Decision\n${'Run HomeCloud inside WSL2 with Docker Engine. '.repeat(10)}\n\n${'A second paragraph about the VM memory cap. '.repeat(30)}\n\n## Tiny\nok`;
+  const c = chunkMarkdown(md, 'ADR-0005');
+  assert.deepEqual(c.map((x) => x.heading), ['ADR-0005: Keep Windows › Context', 'ADR-0005: Keep Windows › Decision', 'ADR-0005: Keep Windows › Decision']);
+  assert.ok(c.every((x) => x.text.length <= 1500));
+  const files = knowledgeFiles(join(import.meta.dirname, '../../..'));
+  assert.ok(files.some((f) => f.label === 'ADR-0010'), 'ADRs from the repo');
+  assert.ok(!files.some((f) => f.label === 'ADR-0000'), 'not the template');
+});
+
+async function stack(ai: Config['ai']) {
+  const config: Config = {
+    port: 0, host: '127.0.0.1', dataDir: ':memory:', agentToken: 'd'.repeat(40), dockerUrl: 'http://x', consoleHealthUrl: null,
+    sessionIdleMin: 30, cookieSecure: false, defaultWorkloadRamGiB: 2.5, reservedCidrs: [], lbDir: null, lbApiUrl: null, lbContainer: null,
+    garage: null, s3PublicEndpoint: 'http://127.0.0.1:3900', vmUrl: null, vlUrl: null, ntfyUrl: null, kmsUrl: null, sqsUrl: null, vpceToken: null, updater: null,
+    aws: { enabled: false, region: 'ap-south-1', accountId: null, templateDir: 'aws/cfn', stopAt: '23:00', timeZone: 'Asia/Kolkata' }, ai,
+  };
+  const db = openDb(':memory:');
+  db.prepare('INSERT INTO users (username, pass_hash, created_at) VALUES (?, ?, ?)').run('tester', hashPassword('test-password-123'), Date.now());
+  const app = buildApp({ config, db, store: new HostStore(), docker: asDocker(fakeDocker()) });
+  await app.ready();
+  const csrf = { 'x-hc-csrf': '1' };
+  const cookie = String((await app.inject({ method: 'POST', url: '/v1/auth/login', headers: csrf, payload: { username: 'tester', password: 'test-password-123' } })).headers['set-cookie']).split(';')[0]!;
+  const { secret } = (await app.inject({ url: '/v1/auth/totp/setup', headers: { cookie } })).json();
+  await app.inject({ method: 'POST', url: '/v1/auth/totp', headers: { cookie, ...csrf }, payload: { code: totp(secret) } });
+  const h = { cookie, ...csrf };
+  const ask = async (q: string, history: { role: string; content: string }[] = []) => {
+    const r = await app.inject({ method: 'POST', url: '/v1/assistant/chat', headers: h, payload: { messages: [...history, { role: 'user', content: q }] } });
+    if (r.statusCode !== 200) return { status: r.statusCode, error: r.json().error as string, events: [] as AssistantEvent[] };
+    return { status: 200, error: null, events: r.body.split('\n\n').filter((l) => l.startsWith('data: ')).map((l) => JSON.parse(l.slice(6)) as AssistantEvent) };
+  };
+  return { app, h, ask };
+}
+
+test('assistant: off without AI_URL', async () => {
+  const { app, h, ask } = await stack(null);
+  assert.equal((await app.inject({ url: '/v1/assistant/status', headers: h })).json().state, 'off');
+  assert.equal((await ask('why WSL2?')).status, 503);
+});
+
+test('assistant: setup pulls the models and reads the docs; answers cite sources, refuse off-topic, use tools for live state', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'hc-knowledge-'));
+  mkdirSync(join(dir, 'docs/adr'), { recursive: true });
+  writeFileSync(join(dir, 'README.md'), `# HomeCloud\n\n## Host\nHomeCloud runs inside WSL2 with Docker Engine because Windows 11 Home stays on the laptop. The WSL2 virtual machine is capped at 4.5 GB of memory so Windows keeps working.\n`);
+  writeFileSync(join(dir, 'docs/adr/0008-backups.md'), `# ADR-0008: Backups\n\n## Decision\nBackups are encrypted on the laptop with AES-256-GCM before they go to the S3 bucket hc-backup. The passphrase is never stored. Restores go to a new folder and never overwrite live data.\n`);
+  const ollama = await fakeOllama();
+  try {
+    const { app, h, ask } = await stack({ url: ollama.url, chatModel: 'qwen2.5:3b', embedModel: 'nomic-embed-text', knowledgeDir: dir });
+    const status = async () => (await app.inject({ url: '/v1/assistant/status', headers: h })).json();
+    assert.equal((await status()).state, 'setup');
+    assert.equal((await ask('why WSL2?')).status, 409, 'no docs read yet');
+
+    const setup = (await app.inject({ method: 'POST', url: '/v1/assistant/setup', headers: h })).json();
+    assert.deepEqual(setup.downloading, ['nomic-embed-text', 'qwen2.5:3b']);
+    let st = await status();
+    for (let i = 0; i < 50 && st.state !== 'ready'; i++) { await new Promise((r) => setTimeout(r, 50)); st = await status(); }
+    assert.equal(st.state, 'ready');
+    assert.equal(st.index.sources, 2);
+
+    // On topic: sources first, streamed tokens, done.
+    const a = await ask('Why does HomeCloud run inside WSL2 with Docker Engine on Windows?');
+    assert.equal(a.status, 200);
+    const src = a.events.find((e) => e.type === 'sources');
+    assert.ok(src && src.type === 'sources' && src.sources[0]?.source === 'README');
+    assert.ok(a.events.some((e) => e.type === 'token'));
+    const done = a.events.at(-1)!;
+    assert.ok(done.type === 'done' && !done.refused);
+
+    // Off topic: refused by the gate, the model never runs.
+    const chats = ollama.calls.chat;
+    const off = await ask('Write me a poem about the ocean and pirates');
+    assert.ok(off.events.some((e) => e.type === 'done' && e.refused));
+    assert.equal(ollama.calls.chat, chats, 'the gate stops it before the model');
+
+    // Live state: the model asks for a tool, hc-api runs it in-process, the answer uses the result.
+    const live = await ask('Is HomeCloud healthy right now?');
+    assert.ok(live.events.some((e) => e.type === 'tool' && e.name === 'platform_status'));
+    assert.ok(live.events.filter((e) => e.type === 'token').map((e) => (e as { text: string }).text).join('').includes('platform says'));
+
+    // Re-indexing unchanged docs embeds nothing new.
+    const re = (await app.inject({ method: 'POST', url: '/v1/assistant/reindex', headers: h })).json();
+    assert.equal(re.added, 0);
+
+    // Limits: long questions refused with the reason.
+    const long = await ask('x'.repeat(1001));
+    assert.equal(long.status, 400);
+    assert.match(long.error!, /under 1000/);
+  } finally { await ollama.close(); }
+});

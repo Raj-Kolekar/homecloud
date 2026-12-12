@@ -18,6 +18,7 @@ import type { Config } from '../../apps/hc-api/src/config.ts';
 import { asDocker, fakeDocker } from '../../apps/hc-api/test/fake-docker.ts';
 import { fakeAwsCloud, fakeKms, fakeSqs } from '../../apps/hc-api/test/fake-aws.ts';
 import { fakeGarage } from './fake-garage.ts';
+import { fakeOllama } from './fake-ollama.ts';
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'node:http';
 
@@ -94,12 +95,14 @@ const logStore = createServer((req, res) => {
 await new Promise<void>((r) => logStore.listen(0, '127.0.0.1', r));
 // Fake Garage (bucket storage), so buckets, uploads and share links work on the throwaway stack.
 const garageFake = await fakeGarage();
+const ollamaFake = await fakeOllama(); // Phase 9: the Assistant's model server (no models until Set up)
 const sqs = await fakeSqs();
 const agentToken = randomBytes(24).toString('hex'); // random per run, only lives in this process
 const config: Config = {
   port: API_PORT, host: '127.0.0.1', dataDir: dir, agentToken, dockerUrl: 'http://fake', consoleHealthUrl: null,
   sessionIdleMin: 240, cookieSecure: false, defaultWorkloadRamGiB: 2.5, reservedCidrs: ['192.168.1.0/24'], lbDir: null, lbApiUrl: null, lbContainer: null, garage: { adminUrl: garageFake.adminUrl, s3Url: garageFake.s3Url, adminToken: randomBytes(24).toString('hex'), keyId: `GK${randomBytes(12).toString('hex')}`, secret: randomBytes(32).toString('hex') }, s3PublicEndpoint: 'http://127.0.0.1:3900', vmUrl: `http://127.0.0.1:${(vmStore.address() as AddressInfo).port}`, vlUrl: `http://127.0.0.1:${(logStore.address() as AddressInfo).port}`, ntfyUrl: null, kmsUrl: kms.url, sqsUrl: sqs.url, vpceToken: randomBytes(32).toString('hex'),
   updater: { url: `http://127.0.0.1:${(updater.address() as import('node:net').AddressInfo).port}`, token: UPD_TOKEN },
+  ai: { url: ollamaFake.url, chatModel: 'qwen2.5:3b', embedModel: 'nomic-embed-text', knowledgeDir: fileURLToPath(new URL('../../', import.meta.url)), gate: 0.2 }, // word-count fake embeddings score low
   // Phase 7: a fake AWS account (in memory; no real AWS calls)
   aws: { enabled: true, region: 'ap-south-1', accountId: '123456789012', templateDir: fileURLToPath(new URL('../../aws/cfn', import.meta.url)), stopAt: '23:00', timeZone: 'Asia/Kolkata' },
 };

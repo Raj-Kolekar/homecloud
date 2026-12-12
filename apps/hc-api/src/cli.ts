@@ -3,6 +3,7 @@
 //   docker compose -f stacks/console.yml exec -it hc-api node src/cli.ts reset-totp --username admin
 //   ... list-users | delete-user --username <name> | reset-password --username <name>
 //   ... backup-list | backup-restore --run <id>   (Phase 8.1: restores into /data/restore/<id>/, never over live data)
+//   ... assistant-eval [--answers]   (Phase 9: retrieval + off-topic gate on the evaluation set; --answers also asks the model)
 // The password is typed interactively (never on the command line, so it stays out of shell history).
 import { createInterface } from 'node:readline';
 import { openDb } from './db.ts';
@@ -106,8 +107,50 @@ Done. To put it in place (on the laptop, in WSL, from ~/homecloud), stop what us
   docker compose -f stacks/console.yml up -d
 Then delete ${r} when you're happy.`);
   }
+} else if (cmd === 'assistant-eval') {
+  // Phase 9 (ADR-0010): how well the Assistant finds the right docs, and where the off-topic cut-off should be.
+  const { loadConfig } = await import('./config.ts');
+  const { Knowledge } = await import('./assistant/knowledge.ts');
+  const { Ollama } = await import('./assistant/ollama.ts');
+  const { GATE, SYSTEM } = await import('./assistant/routes.ts');
+  const ai = loadConfig().ai;
+  if (!ai) throw new Error('AI_URL is not set: the Assistant is off on this host.');
+  const ollama = new Ollama(ai.url);
+  const k = new Knowledge(db, ollama, ai.embedModel, ai.knowledgeDir);
+  if (!k.size.chunks) throw new Error('The docs are not indexed yet (Console → Assistant → Set up).');
+  const gate = ai.gate ?? GATE;
+  const set = JSON.parse((await import('node:fs')).readFileSync(new URL('./assistant/eval-questions.json', import.meta.url), 'utf8')) as { questions: { q: string; source?: string; facts?: string[]; live?: boolean; offTopic?: boolean }[] };
+  const answers = process.argv.includes('--answers');
+  const on: number[] = [], off: number[] = [];
+  let hits = 0, withSource = 0, factsOk = 0, asked = 0;
+  console.log(`Evaluating ${set.questions.length} questions · ${k.size.chunks} passages · gate ${gate}${answers ? ` · answers by ${ai.chatModel}` : ''}\n`);
+  for (const x of set.questions) {
+    const found = await k.search(x.q, 5);
+    const best = found[0]?.score ?? 0;
+    (x.offTopic ? off : x.live ? [] : on).push(best);
+    const hit = !x.source || found.some((f) => f.source.startsWith(x.source!));
+    if (x.source) { withSource++; if (hit) hits++; }
+    const pass = best >= gate;
+    const ok = x.offTopic ? !pass : x.live ? true : pass && hit;
+    let note = '';
+    if (answers && !x.offTopic && !x.live && x.facts?.length) {
+      asked++;
+      const context = found.filter((f) => f.score >= 0.4).map((f, i) => `[${i + 1}] ${f.source} › ${f.heading}\n${f.text}`).join('\n\n');
+      let text = '';
+      for await (const c of ollama.chat({ model: ai.chatModel, messages: [{ role: 'system', content: `${SYSTEM}\n\nContext:\n${context}` }, { role: 'user', content: x.q }], maxTokens: 400, signal: AbortSignal.timeout(120_000) })) text += c.message?.content ?? '';
+      const missing = x.facts.filter((f) => !text.toLowerCase().includes(f.toLowerCase()));
+      if (!missing.length) factsOk++;
+      note = missing.length ? ` · answer missing: ${missing.join(', ')}` : ' · answer has the facts';
+    }
+    console.log(`${ok ? 'ok  ' : 'MISS'} ${best.toFixed(3)} ${(found[0]?.source ?? '-').padEnd(26).slice(0, 26)} ${x.offTopic ? '(off-topic)' : x.live ? '(live: tools)' : ''} ${x.q}${note}`);
+  }
+  const lowOn = Math.min(...on), highOff = Math.max(...off);
+  console.log(`\nRetrieval: right doc in the top 5 for ${hits}/${withSource}`);
+  console.log(`Gate ${gate}: lets through ${on.filter((v) => v >= gate).length}/${on.length} on-topic, refuses ${off.filter((v) => v < gate).length}/${off.length} off-topic`);
+  console.log(`Weakest on-topic match ${lowOn.toFixed(3)}, strongest off-topic ${highOff.toFixed(3)} → ${lowOn > highOff ? `a cut-off of ${((lowOn + highOff) / 2).toFixed(2)} separates them (set AI_GATE)` : 'they overlap: keep the gate below the weakest on-topic one and rely on the system prompt for the rest'}`);
+  if (answers) console.log(`Answers with all expected facts: ${factsOk}/${asked}`);
 } else {
-  console.log('Usage: node src/cli.ts <create-admin|reset-password|reset-totp|delete-user|list-users|backup-list|backup-restore> [--username admin] [--run <id>]');
+  console.log('Usage: node src/cli.ts <create-admin|reset-password|reset-totp|delete-user|list-users|backup-list|backup-restore|assistant-eval> [--username admin] [--run <id>] [--answers]');
   process.exit(cmd ? 1 : 0);
 }
 db.close();

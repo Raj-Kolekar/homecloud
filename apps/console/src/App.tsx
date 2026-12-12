@@ -20,6 +20,7 @@ import { StackDetail, StackList } from './pages/Stacks.tsx';
 import { AwsPage, CostsPage } from './pages/Aws.tsx';
 import { BackupsPage } from './pages/Backups.tsx';
 import { UpdatesPage } from './pages/Updates.tsx';
+import { AssistantPage } from './pages/Assistant.tsx';
 import { gb } from './format.ts';
 
 const viewFromHash = () => window.location.hash.replace(/^#\/?/, '') || 'overview';
@@ -102,6 +103,7 @@ function Main({ session, theme, setTheme, onSignOut }: { session: SessionInfo; t
         : base === 'appconfig' ? <AppConfigPage />
         : base === 'backups' ? <BackupsPage go={go} />
         : base === 'updates' ? <UpdatesPage />
+        : base === 'assistant' ? <AssistantPage />
         : base === 'aws' ? <AwsPage go={go} />
         : base === 'costs' ? <CostsPage go={go} />
         : base === 'templates' ? (param ? <StackDetail key={param} name={decodeURIComponent(param)} go={go} /> : <StackList go={go} />)

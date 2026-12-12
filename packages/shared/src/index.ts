@@ -110,6 +110,7 @@ export * from './stacks.ts';
 export * from './aws.ts';
 export * from './backups.ts';
 export * from './updates.ts';
+export * from './assistant.ts';
 
 // ---------------------------------------------------------------- Phase 2: network resources (API views)
 export const SubnetType = z.enum(['public', 'private', 'data']);

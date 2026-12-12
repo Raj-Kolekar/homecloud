@@ -14,6 +14,7 @@ for (const sig of ['SIGINT', 'SIGTERM'] as const) {
     app.netReconciler.stop();
     app.computeReconciler.stop();
     app.storage.stop();
+    app.assistant.stop();
     app.monitoring.stop();
     app.appsvc.stop();
     app.awsSide.stop();
@@ -32,3 +33,4 @@ app.appsvc.start();
 app.awsSide.start();
 app.backups.start();
 app.updates.start();
+app.assistant.start();

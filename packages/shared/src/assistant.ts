@@ -1,0 +1,44 @@
+// Phase 9 (ADR-0010): the HomeCloud Assistant. A local model on the GPU answers questions about HomeCloud from its own
+// docs (RAG) and a few read-only tools. Shared so the Console and hc-api use the same limits and words.
+
+export const ASSISTANT_LIMITS = {
+  questionChars: 1000,
+  historyMessages: 6,
+  answerTokens: 600,
+  perTenMinutes: 20,
+  toolCalls: 3,
+} as const;
+
+export interface AssistantModelState { name: string; present: boolean; sizeBytes: number | null }
+export interface AssistantStatus {
+  /** off = no AI_URL on this host; down = hc-ai not reachable; setup = models missing; ready = can answer. */
+  state: 'off' | 'down' | 'setup' | 'ready';
+  detail: string | null;
+  chat: AssistantModelState;
+  embed: AssistantModelState;
+  /** Models loaded right now, and how much of each sits in GPU memory. */
+  loaded: { name: string; sizeBytes: number; vramBytes: number }[];
+  index: { chunks: number; sources: number; indexing: boolean; lastError: string | null; builtAt: number | null };
+  pull: { model: string; status: string; completed: number; total: number } | null;
+}
+
+export interface AssistantSource { n: number; source: string; heading: string; score: number }
+export interface AssistantMessage { role: 'user' | 'assistant'; content: string }
+
+/** Server-sent events of POST /v1/assistant/chat (one JSON object per `data:` line). */
+export type AssistantEvent =
+  | { type: 'sources'; sources: AssistantSource[] }
+  | { type: 'tool'; name: string; args: Record<string, unknown> }
+  | { type: 'token'; text: string }
+  | { type: 'done'; ms: number; tokens: number; refused: boolean }
+  | { type: 'error'; message: string };
+
+/** Questions the Console offers to start with. */
+export const ASSISTANT_STARTERS = [
+  'Why does HomeCloud run in WSL2 instead of replacing Windows with Linux?',
+  'How do VPCs and security groups work here?',
+  'How are backups encrypted, and how would I restore one?',
+  'Is everything healthy right now?',
+  'What happens when an instance keeps crashing?',
+  'How does HomeCloud update itself safely?',
+] as const;

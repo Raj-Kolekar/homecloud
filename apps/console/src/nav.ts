@@ -1,6 +1,6 @@
 import {
   Home, Cpu, Share2, LayoutGrid, Shield, Globe, Server, Layers, Box, HardDrive, Database, FileText, Gauge, Bell, List,
-  LayoutTemplate, Cloud, DollarSign, Settings, SlidersHorizontal, KeyRound, Lock, MessageSquare, Webhook, Rocket, Archive, ArrowDownCircle, type LucideIcon,
+  LayoutTemplate, Cloud, DollarSign, Settings, SlidersHorizontal, KeyRound, Lock, MessageSquare, Webhook, Rocket, Archive, ArrowDownCircle, Sparkles, type LucideIcon,
 } from 'lucide-react';
 
 export interface NavItem { key: string; label: string; icon: LucideIcon; aws?: string; phase?: number; explainer?: string }
@@ -32,6 +32,9 @@ export const NAV: NavGroup[] = [
     { key: 'metrics', label: 'Metrics & dashboards', icon: Gauge, aws: 'CloudWatch Metrics', explainer: 'Graphs for every instance and the host.' },
     { key: 'alarms', label: 'Alarms', icon: Bell, aws: 'CloudWatch Alarms', explainer: 'Rules that watch a metric and push a notification to your phone.' },
     { key: 'audit', label: 'Audit log', icon: List, aws: 'CloudTrail' },
+  ] },
+  { label: 'AI', items: [
+    { key: 'assistant', label: 'Assistant', icon: Sparkles, aws: 'Amazon Q', explainer: 'Ask HomeCloud about itself. A local model on the laptop GPU answers from the docs, with sources.' },
   ] },
   { label: 'App integration', items: [
     { key: 'parameters', label: 'Parameter Store', icon: SlidersHorizontal, aws: 'SSM Parameter Store', explainer: 'Settings your apps read at start-up (/web/db-url); SecureString values are encrypted.' },

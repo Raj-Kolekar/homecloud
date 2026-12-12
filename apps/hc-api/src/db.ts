@@ -240,6 +240,11 @@ const MIGRATIONS: string[] = [
   `CREATE INDEX IF NOT EXISTS audit_resource ON audit_log (resource, id DESC);
    CREATE INDEX IF NOT EXISTS stack_events_stack ON stack_events (stack_id, ts DESC);
    CREATE INDEX IF NOT EXISTS deliveries_topic ON deliveries (topic_id, ts DESC);`,
+  // 9 · Phase 9 Assistant (ADR-0010): doc chunks and their embeddings (float32 BLOB). Rebuilt from the docs any time.
+  `CREATE TABLE assistant_chunks (
+     id INTEGER PRIMARY KEY, source TEXT NOT NULL, heading TEXT NOT NULL, text TEXT NOT NULL,
+     hash TEXT NOT NULL UNIQUE, model TEXT NOT NULL, embedding BLOB NOT NULL
+   );`,
 ];
 /** How many migrations this version has (CI labels images with it; the updater compares it with the live DB). */
 export const MIGRATION_COUNT = MIGRATIONS.length;

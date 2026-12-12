@@ -28,6 +28,12 @@ COPY apps/hc-api/package.json ./apps/hc-api/
 COPY apps/hc-api/src ./apps/hc-api/src
 # Phase 7: the AWS CloudFormation templates hc-api deploys (read at start; src/aws/routes.ts)
 COPY aws/cfn ./aws/cfn
+# Phase 9: what the Assistant knows (ADR-0010): the docs, indexed at start when they change
+ENV KNOWLEDGE_DIR=/app/knowledge
+COPY README.md CLAUDE.md ./knowledge/
+COPY docs/adr ./knowledge/docs/adr
+COPY docs/02-tasks.md ./knowledge/docs/
+COPY docs/v2/00-v2-plan.md docs/v2/02-phase-plans.md ./knowledge/docs/v2/
 # /lb: the load balancer config hc-api writes for hc-lb (shared volume; owned by node so hc-api can write it)
 RUN mkdir -p /data /lb && chown node:node /data /lb
 USER node

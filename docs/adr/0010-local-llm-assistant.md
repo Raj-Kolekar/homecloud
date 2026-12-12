@@ -1,0 +1,46 @@
+# ADR-0010: A local HomeCloud Assistant (RAG + read-only tools) on the laptop's GPU
+
+- **Status:** Accepted
+- **Date:** 2026-12-12
+- **Phase:** 9 (owner request: an assistant that answers HomeCloud questions, "why this and why that and how it works",
+  running on the GPU without stressing the CPU; fine-tuning later)
+
+## Context
+The laptop's GTX 1650 Ti (4 GB VRAM) is idle while the CPU runs HomeCloud. HomeCloud's decisions and design are
+written down (README, ADRs, phase plans, task list), but nobody can ask them questions. The platform budget is tight:
+WSL VM 4.5 GB, platform ≈ 1.2 GB, workloads 2.5 GB. The assistant must not touch secrets, must not change anything,
+and must not let the CPU melt.
+
+## Options considered
+1. **Cloud LLM API** (Claude, Bedrock, OpenAI): best answers, but sends HomeCloud's docs and live state off the laptop,
+   costs per question, needs a key, and doesn't use the idle GPU.
+2. **Local LLM, fine-tuned on the docs**: weak at learning facts, hours to retrain when docs change, no sources.
+3. **Local LLM + RAG over the docs + read-only tools** (Ollama on the GPU; embeddings in hc-api's SQLite).
+
+## Decision
+Option 3.
+- **hc-ai** (new container, compose profile `ai`, opt-in): `ollama/ollama:0.13.0` with the NVIDIA GPU, no published
+  port, only on `hc-platform`, models in the `hc-ai-models` volume. One request at a time, models unload after 10 min.
+- **Models** (pulled from the Console with one click, ~2.3 GB): chat `qwen2.5:3b` (4-bit, ~1.9 GB, fits fully in VRAM,
+  supports tool calling) and embeddings `nomic-embed-text` (~0.3 GB). The evaluation set decides if another model is better.
+- **Knowledge**: README, `CLAUDE.md`, ADRs, phase plans and the task list are baked into the hc-api image, split by
+  headings into ~1,500-character chunks, embedded once (re-embedded only when a chunk's text changes) and stored in a
+  new `assistant_chunks` table (migration 9). Search is brute-force cosine similarity: a few hundred chunks, a
+  millisecond; no vector database, no new service.
+- **Answers**: top 5 chunks go into the prompt with numbered sources; the model must answer only from them and cite
+  `[n]`. A **retrieval gate** in code refuses off-topic questions before the model runs.
+- **Tools (read-only)**: platform health, resource lists (instances, services, VPCs, buckets, alarms), host summary.
+  They call hc-api's own GET routes in-process as the signed-in user (the stack engine's door, no new door). At most
+  3 tool calls per question. Tools never return secret values.
+- **Door**: `/v1/assistant/*` is a normal Console route (session + 2FA). Not open to API keys. Answers render as text.
+- **Guards**: one question at a time (a second gets "busy"), 20 questions per 10 minutes per user, 1,000-character
+  questions, 600-token answers, 90 s timeout, history limited to the last 6 messages.
+
+## Consequences
+- Answers can be wrong (a 3B model); every answer shows its sources so they can be checked, and an evaluation set
+  (`tests/assistant/questions.json`) measures retrieval hits, refusals and key facts after every change.
+- New migration (9): the updater asks before installing this version (ADR-0009).
+- hc-ai is opt-in: hosts without an NVIDIA GPU just don't enable the `ai` profile; the Console shows "not set up".
+- Fine-tuning (LoRA) is a later, optional step, done only if the evaluation shows a behaviour problem.
+- Prompt injection: the knowledge base is trusted repo docs only (no user files or logs), tools can't change anything,
+  and nothing secret reaches the prompt, so a tricked model has nothing to leak and nothing to break.

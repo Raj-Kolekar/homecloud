@@ -33,6 +33,8 @@ export interface Config {
   /** Phase 8.2: hc-updater (self-update), null = not on this host. */
   updater: { url: string; token: string } | null;
   aws: { enabled: boolean; region: string; accountId: string | null; templateDir: string; stopAt: string; timeZone: string };
+  /** Phase 9 (ADR-0010): the Assistant's model server (hc-ai / Ollama), its models, and the docs it knows. */
+  ai?: { url: string; chatModel: string; embedModel: string; knowledgeDir: string; /** Off-topic cut-off (0..1); calibrate with `cli.ts assistant-eval`. */ gate?: number } | null;
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
@@ -63,6 +65,14 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     sqsUrl: env.SQS_URL || null,
     vpceToken: env.HC_VPCE_TOKEN && env.HC_VPCE_TOKEN.length >= 32 ? env.HC_VPCE_TOKEN : null,
     updater: env.UPDATER_URL && (env.HC_UPDATER_TOKEN ?? '').length >= 32 ? { url: env.UPDATER_URL.replace(/\/$/, ''), token: env.HC_UPDATER_TOKEN! } : null,
+    ai: env.AI_URL ? {
+      url: env.AI_URL.replace(/\/$/, ''),
+      chatModel: env.AI_CHAT_MODEL || 'qwen2.5:3b',
+      embedModel: env.AI_EMBED_MODEL || 'nomic-embed-text',
+      // In the image: /app/knowledge (Dockerfile). Locally: the repo root, which has the same layout.
+      knowledgeDir: env.KNOWLEDGE_DIR || fileURLToPath(new URL('../../../', import.meta.url)),
+      gate: env.AI_GATE ? Number(env.AI_GATE) : undefined,
+    } : null,
     aws: {
       enabled: !!(env.AWS_ACCESS_KEY_ID && env.AWS_SECRET_ACCESS_KEY),
       region: env.AWS_REGION || 'ap-south-1',

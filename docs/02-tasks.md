@@ -267,6 +267,18 @@ Menu: [v2/02-phase-plans.md › Phase 8](v2/02-phase-plans.md). Picked first (20
 - [x] HEIC (Samsung/iPhone default format): decoded in the browser by libheif (LGPL-3.0, `libheif-js`, WebAssembly) in a Web Worker, loaded only when a HEIC photo is shown; stores a thumbnail + a 2048 px JPEG preview (`.hc/previews/`); download keeps the original. CSP allows `'wasm-unsafe-eval'` (WebAssembly only, no JS eval)
 - [ ] 👤 On the live Console: turn on versioning for `photos`, upload a few photos, replace one, restore it
 
+## Phase 9: HomeCloud Assistant (local LLM on the GPU) · [ADR-0010](adr/0010-local-llm-assistant.md) · [study guide](explainers/HomeCloud-LLM-Agents-Study-Guide.pdf)
+- [x] GPU ready in WSL: GTX 1650 Ti visible, NVIDIA Container Toolkit 1.20, Docker `nvidia` runtime + CDI (checked 2026-12-12)
+- [x] `hc-ai` (Ollama 0.13.0, compose profile `ai`, GPU, no port, models in `hc-ai-models`, one request at a time)
+- [x] Knowledge: README, CLAUDE.md, ADRs, phase plans, task list baked into hc-api; chunked by headings; embeddings in SQLite (migration 9); re-embeds only changed chunks
+- [x] `/v1/assistant/*`: status, one-click setup (pulls `qwen2.5:3b` + `nomic-embed-text`), reindex, streamed chat (SSE) with sources, off-topic gate, 3 read-only tools (platform health, resource lists, host), guards (1 at a time, 20 per 10 min, 90 s, 600 tokens)
+- [x] Console: AI → Assistant (setup with progress, chat, citations, sources, tool chips, stop, starters)
+- [x] Tests with a fake Ollama (setup, citations, gate refuses without running the model, tool call); fake also in the e2e stack
+- [x] Evaluation set (26 questions) + `node src/cli.ts assistant-eval [--answers]`
+- [ ] Deploy with `--profile ai`, download the models, run the evaluation on the real model, set `AI_GATE` from it
+- [ ] Measure: VRAM, tokens/s, answer time; compare a second model (e.g. llama3.2:3b) on the same set
+- [ ] Later: hybrid search (FTS5), a floating chat button, LoRA fine-tune only if the evaluation shows a behaviour problem
+
 ### v1 plan (superseded by ADR-0004, kept for reference)
 v1 phases were: 1 cloudflared/Traefik/Keycloak/Postgres/Valkey/MinIO/NATS · 2 SnapVault · 3 GitLab CI + Grafana stack ·
 4 hardening + restic DR · 5 K3s. Their good parts come back as v2 Phase 8 extras.
