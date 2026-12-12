@@ -18,7 +18,7 @@ services:
     image: tecnativa/docker-socket-proxy:0.3.0
     container_name: hc-docker-proxy
     restart: unless-stopped
-    read_only: true                   # it only renders its config into /run and /tmp (tmpfs below)
+    # Not read-only: its entrypoint writes HAProxy's config next to the binary at start (tried 2026-12-12: it crash-looped).
     security_opt: ["no-new-privileges:true"]
     environment:
       CONTAINERS: 1   # list + restart + prune stopped containers
