@@ -3,6 +3,7 @@
 // replaces HomeCloud's own chains atomically with iptables-restore. It never touches Docker's chains, apart from
 // keeping one jump at the top of DOCKER-USER (filter) and POSTROUTING (nat).
 import { execFile, spawn } from 'node:child_process';
+import { writeFileSync } from 'node:fs';
 import { promisify } from 'node:util';
 import type { NetdRuleset } from '@homecloud/shared';
 
@@ -92,6 +93,7 @@ let failing = false;
 for (;;) {
   try {
     await tick();
+    writeFileSync('/tmp/hc-netd.ok', String(Date.now())); // the container healthcheck reads this (fresh = working)
     if (failing) log('info', 'recovered');
     failing = false;
   } catch (e) {

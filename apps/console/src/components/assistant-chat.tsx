@@ -21,7 +21,8 @@ export function useAssistantChat(page?: AssistantPageContext) {
   useEffect(() => {
     const on = (e: Event) => { if ((e as CustomEvent<number>).detail !== me.current && !stop.current) setTurns(read()); };
     window.addEventListener(CHANGED, on);
-    return () => window.removeEventListener(CHANGED, on);
+    // Closing the chat (or leaving the page) mid-answer stops it, so the server isn't left busy for 90 s.
+    return () => { window.removeEventListener(CHANGED, on); stop.current?.abort(); };
   }, []);
   const save = (t: Turn[]) => {
     const next = JSON.stringify(t.filter((x) => !x.streaming).slice(-20));
@@ -37,7 +38,8 @@ export function useAssistantChat(page?: AssistantPageContext) {
     const history = turns.filter((t) => !t.error && !t.refused).map((t) => ({ role: t.role, content: t.content })).slice(-ASSISTANT_LIMITS.historyMessages);
     setBusy(true);
     setTurns((t) => [...t, { role: 'user', content: question }, { role: 'assistant', content: '', streaming: true, tools: [] }]);
-    const patch = (f: (t: Turn) => Turn) => setTurns((all) => [...all.slice(0, -1), f(all.at(-1)!)]);
+    // Only ever change the answer being streamed (New chat may have cleared the list meanwhile).
+    const patch = (f: (t: Turn) => Turn) => setTurns((all) => (all.at(-1)?.streaming ? [...all.slice(0, -1), f(all.at(-1)!)] : all));
     const ctrl = new AbortController();
     stop.current = ctrl;
     try {

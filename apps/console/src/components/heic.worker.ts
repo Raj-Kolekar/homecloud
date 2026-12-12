@@ -20,14 +20,15 @@ async function load(): Promise<Lib> {
 
 self.onmessage = async (e: MessageEvent<HeicJob>) => {
   const { id, buf, sizes } = e.data;
+  let images: HeifImage[] = [];
   try {
-    const images = new (await load()).HeifDecoder().decode(new Uint8Array(buf));
+    images = new (await load()).HeifDecoder().decode(new Uint8Array(buf));
     const img = images[0];
     if (!img) throw new Error('no image in this HEIC file');
     const width = img.get_width(), height = img.get_height();
     const data = new Uint8ClampedArray(width * height * 4);
     await new Promise<void>((ok, fail) => img.display({ data, width, height }, (out) => (out ? ok() : fail(new Error('HEIC decode failed')))));
-    for (const i of images) i.free?.();
+    for (const i of images.splice(0)) i.free?.();
     const bmp = await createImageBitmap(new ImageData(data, width, height));
     const blobs: Blob[] = [];
     for (const s of sizes) {
@@ -42,5 +43,7 @@ self.onmessage = async (e: MessageEvent<HeicJob>) => {
     (self as unknown as Worker).postMessage({ id, blobs } satisfies HeicReply);
   } catch (err) {
     (self as unknown as Worker).postMessage({ id, error: String((err as Error)?.message ?? err) } satisfies HeicReply);
+  } finally {
+    for (const i of images) i.free?.(); // WebAssembly memory isn't garbage-collected: free it on failure too
   }
 };

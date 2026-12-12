@@ -182,6 +182,17 @@ test('photos: versioning keeps old copies, restores them, lists recently deleted
     assert.equal((await app.inject({ url: '/v1/buckets/pics/object?key=cat.jpg', headers: h })).body, 'v2');
     assert.equal((await get('/v1/buckets/pics/versions?key=cat.jpg')).length, 2);
 
+    // A full set of 10 versions: restoring the OLDEST must work (it used to be pruned before the copy).
+    for (let i = 0; i < 12; i++) { await put('full.jpg', `f${i}`); await new Promise((r) => setTimeout(r, 3)); }
+    const full = await get('/v1/buckets/pics/versions?key=full.jpg');
+    assert.equal(full.length, 10);
+    const oldest = full.at(-1);
+    assert.equal((await app.inject({ url: `/v1/buckets/pics/object?key=.hc/versions/full.jpg/${oldest.id}`, headers: h })).body, 'f1');
+    const r = await post('/v1/buckets/pics/versions/restore', { key: 'full.jpg', id: oldest.id });
+    assert.equal(r.statusCode, 200, r.body);
+    assert.equal((await app.inject({ url: '/v1/buckets/pics/object?key=full.jpg', headers: h })).body, 'f1');
+    assert.equal((await get('/v1/buckets/pics/versions?key=full.jpg')).length, 10, 'still capped at 10 afterwards');
+
     // Delete: the file is gone but shows up in Recently deleted.
     await app.inject({ method: 'DELETE', url: '/v1/buckets/pics/object?key=cat.jpg', headers: h });
     const gone = await get('/v1/buckets/pics/deleted');
@@ -212,7 +223,7 @@ test('photos: versioning keeps old copies, restores them, lists recently deleted
     // HomeCloud's own files are hidden and can't be written as normal files.
     const list = await get('/v1/buckets/pics/objects');
     assert.deepEqual(list.folders, []);
-    assert.deepEqual(list.objects.map((o: { key: string }) => o.key), ['dog.jpg']);
+    assert.deepEqual(list.objects.map((o: { key: string }) => o.key), ['dog.jpg', 'full.jpg']);
     assert.equal((await put('.hc/versions/x/0000000000001', 'evil')).statusCode, 400);
 
     // Purge needs the typed bucket name.

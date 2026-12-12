@@ -66,6 +66,7 @@ export function registerAssistantRoutes(app: FastifyInstance, d: AssistantDeps):
   const ollama = d.ai ? new Ollama(d.ai.url) : null;
   const knowledge = d.ai && ollama ? new Knowledge(d.db, ollama, d.ai.embedModel, d.ai.knowledgeDir) : null;
   let pull: AssistantStatus['pull'] = null;
+  let settingUp = false;
   let busy = false;
   const asked = new Map<string, number[]>();
 
@@ -107,8 +108,9 @@ export function registerAssistantRoutes(app: FastifyInstance, d: AssistantDeps):
   /** Downloads whatever model is missing, then indexes the docs. Runs in the background; progress shows in status. */
   app.post('/v1/assistant/setup', async (req) => {
     const { ai, ollama: o } = need();
-    if (pull) throw new HttpError(409, `Already downloading ${pull.model}.`);
-    const names = (await o.tags().catch(() => { throw new HttpError(503, 'hc-ai is not reachable.'); })).map((t) => t.name);
+    if (pull || settingUp) throw new HttpError(409, pull ? `Already downloading ${pull.model}.` : 'Setup is already starting.');
+    settingUp = true; // set before the first await, so a double click can't start two downloads
+    const names = (await o.tags().catch(() => { settingUp = false; throw new HttpError(503, 'hc-ai is not reachable.'); })).map((t) => t.name);
     const missing = [ai.embedModel, ai.chatModel].filter((m) => !has(names, m));
     d.audit(req, req.user!.username, 'SetupAssistant', 'hc-ai', 'OK', missing.length ? `downloading ${missing.join(', ')}` : 'models present; indexing');
     void (async () => {
@@ -124,6 +126,7 @@ export function registerAssistantRoutes(app: FastifyInstance, d: AssistantDeps):
         d.log.warn({ err: (e as Error).message }, 'assistant: setup failed');
         d.audit(null, 'assistant', 'SetupAssistant', 'hc-ai', 'FAILED', (e as Error).message.slice(0, 200));
       }
+      settingUp = false;
       status.refresh().catch(() => {});
     })();
     return { started: true, downloading: missing };
@@ -162,8 +165,10 @@ export function registerAssistantRoutes(app: FastifyInstance, d: AssistantDeps):
     const send = (e: AssistantEvent) => { if (!res.writableEnded) res.write(`data: ${JSON.stringify(e)}\n\n`); };
     const abort = new AbortController();
     const timer = setTimeout(() => abort.abort(), 90_000);
-    req.raw.on('close', () => abort.abort());
-    let tokens = 0, answer = '', general = false;
+    // The browser went away (Stop, closed tab): stop generating. A request's own 'close' fires once its body is read,
+    // so it's the response that tells us the client disconnected.
+    res.on('close', () => { if (!res.writableEnded) abort.abort(); });
+    let tokens = 0, general = false;
     try {
       // "What does this do?" on the Buckets page means buckets: the page name joins the search, not the question.
       const hits: Hit[] = await k.search(body.page ? `${body.page.label}: ${question.content}` : question.content, 5);
@@ -174,7 +179,7 @@ export function registerAssistantRoutes(app: FastifyInstance, d: AssistantDeps):
         send({ type: 'sources', sources: [] });
         const history = body.messages.slice(0, -1).slice(-4).map((m) => ({ role: m.role, content: m.content.slice(0, 1000) }));
         for await (const c of o.chat({ model: ai.chatModel, messages: [{ role: 'system', content: GENERAL }, ...history, { role: 'user', content: question.content }], maxTokens: GENERAL_TOKENS, signal: abort.signal })) {
-          if (c.message?.content) { answer += c.message.content; send({ type: 'token', text: c.message.content }); }
+          if (c.message?.content) send({ type: 'token', text: c.message.content });
           if (c.eval_count) tokens += c.eval_count;
         }
       } else {
@@ -188,7 +193,7 @@ export function registerAssistantRoutes(app: FastifyInstance, d: AssistantDeps):
         for (let round = 0; round <= ASSISTANT_LIMITS.toolCalls; round++) {
           const calls: ToolCall[] = [];
           for await (const c of o.chat({ model: ai.chatModel, messages, tools: round < ASSISTANT_LIMITS.toolCalls ? TOOLS : undefined, maxTokens: ASSISTANT_LIMITS.answerTokens, signal: abort.signal })) {
-            if (c.message?.content) { answer += c.message.content; send({ type: 'token', text: c.message.content }); }
+            if (c.message?.content) send({ type: 'token', text: c.message.content });
             if (c.message?.tool_calls?.length) calls.push(...c.message.tool_calls);
             if (c.eval_count) tokens += c.eval_count;
           }

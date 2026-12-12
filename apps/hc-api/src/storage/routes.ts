@@ -216,13 +216,17 @@ export function registerStorageRoutes(app: FastifyInstance, d: StorageDeps): { s
       .filter((v) => /^\d{13}$/.test(v.id)).sort((a, b) => b.id.localeCompare(a.id));
   };
   /** Copies the current file (if any) into its versions; returns whether one was saved. */
-  async function saveVersion(name: string, key: string): Promise<boolean> {
+  async function saveVersion(name: string, key: string, o: { prune?: boolean } = {}): Promise<boolean> {
     const g = need();
     if (!(await g.exists(name, key).catch(() => false))) return false;
     try { await g.copy(name, key, `${vPrefix(key)}${String(Date.now()).padStart(13, '0')}`); } catch (e) { throw friendly(e); }
-    const old = (await versionsOf(name, key)).filter((v, i) => i >= VERSION_KEEP.max || Date.now() - Number(v.id) > VERSION_KEEP.days * 86_400_000);
-    for (const v of old) await g.del(name, `${vPrefix(key)}${v.id}`).catch(() => {});
+    if (o.prune !== false) await pruneVersions(name, key);
     return true;
+  }
+  /** Keeps the newest VERSION_KEEP.max copies, none older than VERSION_KEEP.days. */
+  async function pruneVersions(name: string, key: string): Promise<void> {
+    const old = (await versionsOf(name, key)).filter((v, i) => i >= VERSION_KEEP.max || Date.now() - Number(v.id) > VERSION_KEEP.days * 86_400_000);
+    for (const v of old) await need().del(name, `${vPrefix(key)}${v.id}`).catch(() => {});
   }
   const PREVIEWS = `${HIDDEN_PREFIX}previews/`;
   const thumbKey = (key: string, kind: 'thumb' | 'preview' = 'thumb') => (kind === 'preview' ? `${PREVIEWS}${key}.jpg` : `${THUMBS}${key}.webp`);
@@ -246,8 +250,11 @@ export function registerStorageRoutes(app: FastifyInstance, d: StorageDeps): { s
     await bucket(name);
     const from = `${vPrefix(b.key)}${b.id}`;
     if (!(await need().exists(name, from))) throw new HttpError(404, 'That version no longer exists (kept for 30 days).');
-    await saveVersion(name, b.key);
+    // Save the current file first, copy the chosen version back, and only then prune: pruning first could delete the
+    // very version being restored when it is the oldest of a full set (final review 2026-12-12).
+    await saveVersion(name, b.key, { prune: false });
     try { await need().copy(name, from, b.key); } catch (e) { throw friendly(e); }
+    await pruneVersions(name, b.key);
     await dropThumb(name, b.key);
     audit(req, who(req), 'RestoreObjectVersion', name, 'OK', `${b.key} ← version from ${new Date(Number(b.id)).toISOString()}`);
     await fresh();
@@ -323,6 +330,7 @@ export function registerStorageRoutes(app: FastifyInstance, d: StorageDeps): { s
     const size = Number(req.headers['content-length'] ?? NaN);
     if (!Number.isFinite(size) || size > LIMIT[kind]) throw new HttpError(413, `A ${kind} is at most ${formatSize(LIMIT[kind])}.`);
     await bucket(name);
+    if (!(await need().exists(name, key).catch(() => false))) throw new HttpError(404, 'There is no such file to make a thumbnail for.');
     try { await need().put(name, thumbKey(key, kind), req.body as Readable, size, type); } catch (e) { throw friendly(e); }
     return { ok: true };
   });

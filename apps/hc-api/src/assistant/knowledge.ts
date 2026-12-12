@@ -41,8 +41,10 @@ export function chunkMarkdown(md: string, source: string): Chunk[] {
     }
     if (piece.trim().length >= 80) out.push({ source, heading, text: piece.trim() });
   };
+  let fenced = false;
   for (const line of md.split('\n')) {
-    const h = /^(#{1,3})\s+(.*)$/.exec(line);
+    if (/^\s*(```|~~~)/.test(line)) fenced = !fenced; // a "# comment" inside a code block is not a heading
+    const h = fenced ? null : /^(#{1,3})\s+(.*)$/.exec(line);
     if (h) {
       flush();
       const level = h[1]!.length;

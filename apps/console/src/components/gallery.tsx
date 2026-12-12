@@ -21,8 +21,9 @@ const SIZES = { thumb: { max: 480, type: 'image/webp', quality: 0.8 }, preview: 
 
 /** Resizes with the browser's own decoder (all common formats; HEIC only in Safari). Null if it can't read it. */
 async function resizeNative(blob: Blob, sizes: HeicJob['sizes']): Promise<Blob[] | null> {
+  let bmp: ImageBitmap | null = null;
   try {
-    const bmp = await createImageBitmap(blob); // honours the photo's EXIF rotation
+    bmp = await createImageBitmap(blob); // honours the photo's EXIF rotation
     const out: Blob[] = [];
     for (const s of sizes) {
       const k = Math.min(1, s.max / Math.max(bmp.width, bmp.height));
@@ -35,16 +36,17 @@ async function resizeNative(blob: Blob, sizes: HeicJob['sizes']): Promise<Blob[]
       if (!b) return null;
       out.push(b);
     }
-    bmp.close();
     return out;
-  } catch { return null; }
+  } catch { return null; } finally { bmp?.close(); }
 }
 
 // One decoder worker for the page, started the first time a HEIC photo needs it.
 let worker: Worker | null = null;
 let jobId = 0;
 const pending = new Map<number, (r: HeicReply) => void>();
+let idle: ReturnType<typeof setTimeout> | undefined;
 function decodeHeic(blob: Blob, sizes: HeicJob['sizes']): Promise<Blob[] | null> {
+  clearTimeout(idle);
   worker ??= (() => {
     const w = new Worker(new URL('./heic.worker.ts', import.meta.url), { type: 'module' });
     w.onmessage = (e: MessageEvent<HeicReply>) => { pending.get(e.data.id)?.(e.data); pending.delete(e.data.id); };
@@ -60,7 +62,12 @@ function decodeHeic(blob: Blob, sizes: HeicJob['sizes']): Promise<Blob[] | null>
   return blob.arrayBuffer().then((buf) => new Promise<Blob[] | null>((resolve) => {
     const id = ++jobId;
     const timer = setTimeout(() => { pending.delete(id); resolve(null); }, 60_000);
-    pending.set(id, (r) => { clearTimeout(timer); resolve('blobs' in r ? r.blobs : null); });
+    pending.set(id, (r) => {
+      clearTimeout(timer);
+      resolve('blobs' in r ? r.blobs : null);
+      // A minute with nothing to decode: shut the worker down and give back its ~50 MB.
+      if (!pending.size) idle = setTimeout(() => { worker?.terminate(); worker = null; }, 60_000);
+    });
     worker!.postMessage({ id, buf, sizes } satisfies HeicJob, [buf]);
   }));
 }
@@ -152,6 +159,8 @@ const dayLabel = (t: number) => {
 
 /** Photos newest first, grouped by the day they were uploaded. */
 export function Gallery({ bucket, photos, onOpen }: { bucket: string; photos: ObjectView[]; onOpen: (index: number) => void }) {
+  // Leaving the gallery drops thumbnails still waiting to be made (no full-size downloads nobody will see).
+  useEffect(() => () => { queue.length = 0; }, [bucket]);
   const groups = useMemo(() => {
     const out: { label: string; items: { o: ObjectView; i: number }[] }[] = [];
     photos.forEach((o, i) => {
