@@ -2,11 +2,11 @@
 // Answers stream in as Server-Sent Events and are shown as plain text (never HTML), so nothing a model writes can
 // run in the page. One conversation per browser tab (sessionStorage), the same in both places.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Loader2, Send, Square, Wrench } from 'lucide-react';
+import { Globe, Loader2, Send, Square, Wrench } from 'lucide-react';
 import { ASSISTANT_LIMITS, type AssistantEvent, type AssistantPageContext, type AssistantSource } from '@homecloud/shared';
 import { Button } from './ui.tsx';
 
-export interface Turn { role: 'user' | 'assistant'; content: string; sources?: AssistantSource[]; tools?: string[]; ms?: number; refused?: boolean; error?: string; streaming?: boolean }
+export interface Turn { role: 'user' | 'assistant'; content: string; sources?: AssistantSource[]; tools?: string[]; ms?: number; refused?: boolean; general?: boolean; error?: string; streaming?: boolean }
 const KEY = 'hc-assistant-chat';
 const TOOL_WORDS: Record<string, string> = { platform_status: 'checked platform health', list_resources: 'listed your resources', host_summary: 'read the laptop’s stats' };
 const CHANGED = 'hc-assistant-chat-changed';
@@ -62,7 +62,7 @@ export function useAssistantChat(page?: AssistantPageContext) {
           if (e.type === 'sources') patch((t) => ({ ...t, sources: e.sources }));
           else if (e.type === 'token') patch((t) => ({ ...t, content: t.content + e.text }));
           else if (e.type === 'tool') patch((t) => ({ ...t, tools: [...(t.tools ?? []), TOOL_WORDS[e.name] ?? e.name] }));
-          else if (e.type === 'done') patch((t) => ({ ...t, ms: e.ms, refused: e.refused, streaming: false }));
+          else if (e.type === 'done') patch((t) => ({ ...t, ms: e.ms, refused: e.refused, general: e.general, streaming: false }));
           else if (e.type === 'error') patch((t) => ({ ...t, error: e.message, streaming: false }));
         }
       }
@@ -92,7 +92,7 @@ export function ChatBubble({ t, compact }: { t: Turn; compact?: boolean }) {
     <div className={`${compact ? 'max-w-full' : 'max-w-[92%]'} grid gap-2`}>
       {(t.tools?.length ?? 0) > 0 && <div className="flex flex-wrap gap-1.5">{t.tools!.map((x, i) => <span key={i} className="inline-flex items-center gap-1 text-[11.5px] text-muted bg-surface2 border border-line rounded-full px-2 py-0.5"><Wrench size={11} />{x}</span>)}</div>}
       <div className={`rounded-2xl rounded-bl-md border px-3.5 py-2.5 text-[13.5px] leading-relaxed whitespace-pre-wrap break-words ${t.refused ? 'bg-surface2 border-line text-muted' : 'bg-surface border-line'}`}>
-        {t.content ? withCitations(t.content) : t.streaming ? <span className="inline-flex items-center gap-2 text-muted"><Loader2 size={14} className="animate-spin" />{t.sources ? 'Thinking on the GPU…' : 'Searching the docs…'}</span> : null}
+        {t.content ? (t.general ? t.content : withCitations(t.content)) : t.streaming ? <span className="inline-flex items-center gap-2 text-muted"><Loader2 size={14} className="animate-spin" />{t.sources ? 'Thinking on the GPU…' : 'Searching the docs…'}</span> : null}
         {t.error && <div className="text-red text-[12.5px] mt-1">{t.error}</div>}
       </div>
       {(sources?.length ?? 0) > 0 && !t.streaming && (
@@ -105,7 +105,12 @@ export function ChatBubble({ t, compact }: { t: Turn; compact?: boolean }) {
           ))}
         </div>
       )}
-      {t.ms !== undefined && <div className="text-[11px] text-faint">{(t.ms / 1000).toFixed(1)} s{t.refused ? ' · not a HomeCloud question' : ''}</div>}
+      {t.ms !== undefined && (
+        <div className="text-[11px] text-faint flex flex-wrap items-center gap-x-1.5">
+          {t.general && <span className="inline-flex items-center gap-1 rounded-full border border-line px-1.5 py-px"><Globe size={10} />General knowledge · not from HomeCloud's docs</span>}
+          <span>{(t.ms / 1000).toFixed(1)} s{t.refused ? ' · not a HomeCloud question' : ''}</span>
+        </div>
+      )}
     </div>
   );
 }

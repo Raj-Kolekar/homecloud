@@ -82,11 +82,15 @@ test('assistant: setup pulls the models and reads the docs; answers cite sources
     const done = a.events.at(-1)!;
     assert.ok(done.type === 'done' && !done.refused);
 
-    // Off topic: refused by the gate, the model never runs.
+    // Not in the docs (greetings, basic facts): the short general mode. No sources, no tools, no HomeCloud context.
     const chats = ollama.calls.chat;
     const off = await ask('Compose sonnets featuring pirates sailing oceans');
-    assert.ok(off.events.some((e) => e.type === 'done' && e.refused));
-    assert.equal(ollama.calls.chat, chats, 'the gate stops it before the model');
+    assert.ok(off.events.some((e) => e.type === 'done' && e.general && !e.refused));
+    assert.deepEqual(off.events.find((e) => e.type === 'sources'), { type: 'sources', sources: [] });
+    assert.equal(ollama.calls.chat, chats + 1, 'the model answers it');
+    assert.equal(ollama.calls.lastChat?.tools, undefined, 'no tools in general mode');
+    assert.match(ollama.calls.lastChat!.messages[0]!.content, /small talk or a general question/);
+    assert.doesNotMatch(ollama.calls.lastChat!.messages[0]!.content, /Context:/, 'no HomeCloud docs in the prompt');
 
     // Live state: the model asks for a tool, hc-api runs it in-process, the answer uses the result.
     const live = await ask('Is HomeCloud healthy right now?');
@@ -100,7 +104,7 @@ test('assistant: setup pulls the models and reads the docs; answers cite sources
     // The floating help chat sends the page: it joins the search, and must be plain one-line text.
     const vague = 'Why is it encrypted before it leaves?';
     const noPage = await ask(vague);
-    assert.ok(noPage.events.some((e) => e.type === 'done' && e.refused), 'too vague on its own');
+    assert.ok(noPage.events.some((e) => e.type === 'done' && e.general), 'too vague on its own: general mode');
     const onPage = await app.inject({ method: 'POST', url: '/v1/assistant/chat', headers: h, payload: { messages: [{ role: 'user', content: vague }], page: { key: 'backups', label: 'Backups', about: 'Nightly encrypted copies to hc-backup' } } });
     assert.equal(onPage.statusCode, 200);
     assert.ok(onPage.body.includes('"source":"ADR-0008"'), 'on the Backups page it finds the backups ADR');

@@ -17,8 +17,8 @@ export interface AssistantDeps {
   read: (user: string, url: string) => Promise<unknown>;
 }
 
-/** Below this similarity the question isn't about HomeCloud's docs: refuse without running the model (AI_GATE overrides;
- *  calibrate on the real embedding model with `node src/cli.ts assistant-eval`). */
+/** Below this similarity the question isn't about HomeCloud's docs: it goes to the short general mode instead of the
+ *  docs (AI_GATE overrides; calibrate on the real embedding model with `node src/cli.ts assistant-eval`). */
 export const GATE = 0.61; // measured 2026-12-12: weakest on-topic 0.652, strongest off-topic 0.565 (nomic-embed-text)
 /** Chunks weaker than this aren't shown or used even when the question passes. */
 const MIN_SOURCE = 0.4;
@@ -35,6 +35,19 @@ Rules:
 - For live state (health, what is running, CPU, RAM, disk, alarms) call a tool instead of guessing.
 - Be concise: short paragraphs or bullets, plain words. Never invent commands, ports, file names or numbers.
 - You can't change anything. If asked to, say which Console page does it.`;
+
+/** Greetings and basic general questions (owner request 2026-12-12): short, no tools, no HomeCloud context. */
+export const GENERAL = `You are the HomeCloud Assistant, a friendly helper built into HomeCloud (a self-hosted "mini-AWS" on
+one laptop). This message is small talk or a general question, not something HomeCloud's docs cover.
+- Greetings, thanks, "who are you": reply warmly in one or two sentences. You're the HomeCloud Assistant: you explain
+  how HomeCloud works and why, check what it's running, and answer quick general questions.
+- General knowledge: answer in at most three short sentences from what you know. If you're not sure, say so. Never make
+  up facts, numbers, names or links.
+- You have no HomeCloud docs in this mode, so don't state details about how HomeCloud is built.
+- Politely decline anything harmful or unsafe.
+- If asked for an essay, story, poem, long list or code, don't write it: reply in one or two sentences that you keep
+  general answers short, and offer a two-sentence summary instead.`;
+const GENERAL_TOKENS = 250;
 
 const TOOLS: ToolSpec[] = [
   { type: 'function', function: { name: 'platform_status', description: "Health of HomeCloud's own services (hc-api, hc-lb, Garage, metrics, logs, KMS, ...).", parameters: { type: 'object', properties: {} } } },
@@ -150,17 +163,20 @@ export function registerAssistantRoutes(app: FastifyInstance, d: AssistantDeps):
     const abort = new AbortController();
     const timer = setTimeout(() => abort.abort(), 90_000);
     req.raw.on('close', () => abort.abort());
-    let tokens = 0, answer = '', refused = false;
+    let tokens = 0, answer = '', general = false;
     try {
       // "What does this do?" on the Buckets page means buckets: the page name joins the search, not the question.
       const hits: Hit[] = await k.search(body.page ? `${body.page.label}: ${question.content}` : question.content, 5);
       const best = hits[0]?.score ?? 0;
       if (best < (ai.gate ?? GATE) && !LIVE.test(question.content)) {
-        refused = true;
-        const text = "I only answer questions about HomeCloud: its design, its features, and what it's running. Try one of the suggestions, or ask why HomeCloud does something a certain way.";
+        // Not in the docs: a short general answer (greetings, basic facts). No tools, no HomeCloud context.
+        general = true;
         send({ type: 'sources', sources: [] });
-        send({ type: 'token', text });
-        answer = text;
+        const history = body.messages.slice(0, -1).slice(-4).map((m) => ({ role: m.role, content: m.content.slice(0, 1000) }));
+        for await (const c of o.chat({ model: ai.chatModel, messages: [{ role: 'system', content: GENERAL }, ...history, { role: 'user', content: question.content }], maxTokens: GENERAL_TOKENS, signal: abort.signal })) {
+          if (c.message?.content) { answer += c.message.content; send({ type: 'token', text: c.message.content }); }
+          if (c.eval_count) tokens += c.eval_count;
+        }
       } else {
         const used = hits.filter((h) => h.score >= Math.min(MIN_SOURCE, ai.gate ?? GATE));
         const sources: AssistantSource[] = used.map((h, i) => ({ n: i + 1, source: h.source, heading: h.heading, score: h.score }));
@@ -184,8 +200,8 @@ export function registerAssistantRoutes(app: FastifyInstance, d: AssistantDeps):
           }
         }
       }
-      send({ type: 'done', ms: Date.now() - now, tokens, refused });
-      d.audit(req, user, 'AskAssistant', 'hc-ai', 'OK', `${refused ? 'refused · ' : ''}${question.content.slice(0, 160)}`);
+      send({ type: 'done', ms: Date.now() - now, tokens, refused: false, general });
+      d.audit(req, user, 'AskAssistant', 'hc-ai', 'OK', `${general ? 'general · ' : ''}${question.content.slice(0, 160)}`);
     } catch (e) {
       const msg = abort.signal.aborted ? 'Stopped (took longer than 90 s, or the page was closed).' : `The Assistant failed: ${(e as Error).message.slice(0, 200)}`;
       send({ type: 'error', message: msg });

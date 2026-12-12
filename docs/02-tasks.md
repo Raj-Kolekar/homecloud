@@ -278,6 +278,8 @@ Menu: [v2/02-phase-plans.md › Phase 8](v2/02-phase-plans.md). Picked first (20
 - [x] Deployed (2026-12-12): hc-ai image 5.8 GB, models 2.2 GB; 181 passages from 15 docs
 - [x] Measured on the GTX 1650 Ti: both models 100 % on the GPU, 2.7 GB of 4 GB VRAM; qwen2.5:3b **35 tokens/s** (prompt 75 tokens/s); ~8 s per answer; hc-ai 1.27 GB RAM while loaded (cap 1.8 GB, unloads after 10 idle min)
 - [x] Evaluation (first run): right doc in top 5 for 12/16, answers with the expected facts 15/18; weakest on-topic 0.652 vs strongest off-topic 0.565 → `AI_GATE` 0.61
+- [x] Floating "Ask HomeCloud" help chat on every page, aware of the current page
+- [x] General mode (owner request): greetings and basic general knowledge answered briefly, no tools or docs, labelled in the chat
 - [ ] Compare a second model (e.g. llama3.2:3b) on the same set
 - [ ] Later: hybrid search (FTS5), a floating chat button, LoRA fine-tune only if the evaluation shows a behaviour problem
 

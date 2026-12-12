@@ -17,7 +17,7 @@ function embed(text: string): number[] {
 
 export async function fakeOllama(o: { models?: string[] } = {}) {
   const models = new Set(o.models ?? []);
-  const calls = { chat: 0, embed: 0 };
+  const calls = { chat: 0, embed: 0, lastChat: null as null | { messages: { role: string; content: string }[]; tools?: unknown[] } };
   const body = async (req: import('node:http').IncomingMessage) => { let s = ''; for await (const c of req) s += c; return s ? JSON.parse(s) : {}; };
   const server = createServer(async (req, res) => {
     const url = req.url ?? '';
@@ -34,6 +34,7 @@ export async function fakeOllama(o: { models?: string[] } = {}) {
     if (url === '/api/embed') { calls.embed++; return json({ embeddings: (b.input as string[]).map(embed) }); }
     if (url === '/api/chat') {
       calls.chat++;
+      calls.lastChat = b;
       const msgs = b.messages as { role: string; content: string }[];
       const q = [...msgs].reverse().find((m) => m.role === 'user')?.content ?? '';
       const toolResult = msgs.find((m) => m.role === 'tool');

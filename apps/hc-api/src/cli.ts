@@ -143,11 +143,11 @@ Then delete ${r} when you're happy.`);
       if (!missing.length) factsOk++;
       note = missing.length ? ` · answer missing: ${missing.join(', ')}` : ' · answer has the facts';
     }
-    console.log(`${ok ? 'ok  ' : 'MISS'} ${best.toFixed(3)} ${(found[0]?.source ?? '-').padEnd(26).slice(0, 26)} ${x.offTopic ? '(off-topic)' : x.live ? '(live: tools)' : ''} ${x.q}${note}`);
+    console.log(`${ok ? 'ok  ' : 'MISS'} ${best.toFixed(3)} ${(found[0]?.source ?? '-').padEnd(26).slice(0, 26)} ${x.offTopic ? '(general)' : x.live ? '(live: tools)' : ''} ${x.q}${note}`);
   }
   const lowOn = Math.min(...on), highOff = Math.max(...off);
   console.log(`\nRetrieval: right doc in the top 5 for ${hits}/${withSource}`);
-  console.log(`Gate ${gate}: lets through ${on.filter((v) => v >= gate).length}/${on.length} on-topic, refuses ${off.filter((v) => v < gate).length}/${off.length} off-topic`);
+  console.log(`Gate ${gate}: lets through ${on.filter((v) => v >= gate).length}/${on.length} on-topic, sends ${off.filter((v) => v < gate).length}/${off.length} general questions to the general mode`);
   console.log(`Weakest on-topic match ${lowOn.toFixed(3)}, strongest off-topic ${highOff.toFixed(3)} → ${lowOn > highOff ? `a cut-off of ${((lowOn + highOff) / 2).toFixed(2)} separates them (set AI_GATE)` : 'they overlap: keep the gate below the weakest on-topic one and rely on the system prompt for the rest'}`);
   if (answers) console.log(`Answers with all expected facts: ${factsOk}/${asked}`);
 } else {

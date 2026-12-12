@@ -60,7 +60,7 @@ export function HelpChat({ view, go, mobile }: { view: string; go: (k: string) =
           <div className="flex-1 min-h-0 overflow-y-auto p-3 grid gap-3 content-start">
             {chat.turns.length === 0 && (
               <div className="grid gap-2 py-2">
-                <div className="text-[13px] text-muted">Hi! Ask about {label}, why HomeCloud works the way it does, or what's running. A local model on the laptop's GPU answers from HomeCloud's own docs.</div>
+                <div className="text-[13px] text-muted">Hi! Ask about {label}, why HomeCloud works the way it does, or what's running, or just say hello. A local model on the laptop's GPU answers from HomeCloud's own docs.</div>
                 <div className="flex flex-wrap gap-1.5">{PAGE_STARTERS(label).map((s) => <Button key={s} small onClick={() => void chat.ask(s)}>{s}</Button>)}</div>
               </div>
             )}

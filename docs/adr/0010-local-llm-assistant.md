@@ -44,3 +44,11 @@ Option 3.
 - Fine-tuning (LoRA) is a later, optional step, done only if the evaluation shows a behaviour problem.
 - Prompt injection: the knowledge base is trusted repo docs only (no user files or logs), tools can't change anything,
   and nothing secret reaches the prompt, so a tricked model has nothing to leak and nothing to break.
+
+## Update 2026-12-12: a short general mode (owner request)
+Questions below the gate are no longer refused. Greetings ("hello", "thanks", "who are you") and basic general
+knowledge get a short answer from the model's own knowledge: a separate system prompt (at most three sentences, say so
+when unsure, decline harmful requests and long essays), **no tools, no HomeCloud context**, 250 tokens. The Console
+labels these answers "General knowledge · not from HomeCloud's docs" and shows no sources, so they're never mistaken for
+sourced answers. HomeCloud questions are unchanged (docs, citations, tools). The gate now decides *which* mode answers,
+not *whether* anything does.
