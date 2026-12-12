@@ -85,7 +85,7 @@ export function registerAssistantRoutes(app: FastifyInstance, d: AssistantDeps):
       if (!has(names, d.ai.embedModel)) return;
       const r = await knowledge.sync();
       if (r.added || r.removed) d.log.info({ ...r, chunks: knowledge.size.chunks }, 'assistant: docs indexed');
-    } catch (e) { d.log.warn({ err: (e as Error).message }, 'assistant: indexing failed (will try again in 30 min)'); }
+    } catch (e) { d.log.warn({ err: (e as Error).message }, 'assistant: indexing failed (will try again in 5 min)'); }
     status.refresh().catch(() => {});
   };
 
@@ -128,6 +128,8 @@ export function registerAssistantRoutes(app: FastifyInstance, d: AssistantDeps):
     const { ai, ollama: o, knowledge: k } = need();
     const body = z.object({
       messages: z.array(z.object({ role: z.enum(['user', 'assistant']), content: z.string().max(8000) })).min(1).max(40),
+      // The floating help chat says which Console page it's on; used for search and as a hint, never as instructions.
+      page: z.object({ key: z.string().regex(/^[a-z0-9/-]{1,60}$/), label: z.string().max(60).regex(/^[^\x00-\x1f]*$/), about: z.string().max(240).regex(/^[^\x00-\x1f]*$/).optional() }).optional(),
     }).parse(req.body);
     const question = body.messages.at(-1)!;
     if (question.role !== 'user' || !question.content.trim()) throw new HttpError(400, 'Ask a question.');
@@ -150,7 +152,8 @@ export function registerAssistantRoutes(app: FastifyInstance, d: AssistantDeps):
     req.raw.on('close', () => abort.abort());
     let tokens = 0, answer = '', refused = false;
     try {
-      const hits: Hit[] = await k.search(question.content, 5);
+      // "What does this do?" on the Buckets page means buckets: the page name joins the search, not the question.
+      const hits: Hit[] = await k.search(body.page ? `${body.page.label}: ${question.content}` : question.content, 5);
       const best = hits[0]?.score ?? 0;
       if (best < (ai.gate ?? GATE) && !LIVE.test(question.content)) {
         refused = true;
@@ -164,7 +167,8 @@ export function registerAssistantRoutes(app: FastifyInstance, d: AssistantDeps):
         send({ type: 'sources', sources });
         const context = used.map((h, i) => `[${i + 1}] ${h.source} › ${h.heading}\n${h.text}`).join('\n\n') || '(no matching docs)';
         const history = body.messages.slice(0, -1).slice(-ASSISTANT_LIMITS.historyMessages).map((m) => ({ role: m.role, content: m.content.slice(0, 2000) }));
-        const messages: ChatMessage[] = [{ role: 'system', content: `${SYSTEM}\n\nContext:\n${context}` }, ...history, { role: 'user', content: question.content }];
+        const where = body.page ? `\n\nThe user is looking at the Console page "${body.page.label}"${body.page.about ? ` (${body.page.about})` : ''}. "This page" or "here" means that page.` : '';
+        const messages: ChatMessage[] = [{ role: 'system', content: `${SYSTEM}${where}\n\nContext:\n${context}` }, ...history, { role: 'user', content: question.content }];
         for (let round = 0; round <= ASSISTANT_LIMITS.toolCalls; round++) {
           const calls: ToolCall[] = [];
           for await (const c of o.chat({ model: ai.chatModel, messages, tools: round < ASSISTANT_LIMITS.toolCalls ? TOOLS : undefined, maxTokens: ASSISTANT_LIMITS.answerTokens, signal: abort.signal })) {
@@ -218,7 +222,9 @@ export function registerAssistantRoutes(app: FastifyInstance, d: AssistantDeps):
 
   let timer: NodeJS.Timeout | null = null;
   return {
-    start: () => { void index(); timer = setInterval(() => { if (!knowledge?.size.chunks) void index(); }, 30 * 60_000); },
+    // At start hc-ai may still be booting (deploys restart both): retry every 5 min until one sync succeeds, so changed
+    // docs are never left unindexed. Never faster than that, and nothing at all once it worked.
+    start: () => { void index(); timer = setInterval(() => { if (!knowledge?.builtAt) void index(); }, 5 * 60_000); },
     stop: () => { if (timer) clearInterval(timer); },
   };
 }
