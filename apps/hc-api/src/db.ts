@@ -245,6 +245,26 @@ const MIGRATIONS: string[] = [
      id INTEGER PRIMARY KEY, source TEXT NOT NULL, heading TEXT NOT NULL, text TEXT NOT NULL,
      hash TEXT NOT NULL UNIQUE, model TEXT NOT NULL, embedding BLOB NOT NULL
    );`,
+  // 10 · Phase 10 (ADR-0011/0012). New tables only, no ALTER: a user without a user_access row is an admin (everyone
+  // before this). Invites store only the token's hash. DNS records you add; Auto Scaling groups for services.
+  `CREATE TABLE user_access (
+     user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+     role TEXT NOT NULL CHECK (role IN ('admin', 'viewer')), disabled INTEGER NOT NULL DEFAULT 0,
+     invited_by TEXT, updated_at INTEGER NOT NULL
+   );
+   CREATE TABLE invites (
+     id_hash TEXT PRIMARY KEY, username TEXT NOT NULL, role TEXT NOT NULL CHECK (role IN ('admin', 'viewer')),
+     created_by TEXT NOT NULL, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, used_at INTEGER
+   );
+   CREATE TABLE dns_records (
+     id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE, type TEXT NOT NULL CHECK (type IN ('ALIAS', 'CNAME', 'A')),
+     target TEXT NOT NULL, vpc_id TEXT, created_by TEXT NOT NULL, created_at INTEGER NOT NULL
+   );
+   CREATE TABLE scaling_groups (
+     id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE, service_id TEXT NOT NULL UNIQUE, min_count INTEGER NOT NULL,
+     max_count INTEGER NOT NULL, target_cpu INTEGER NOT NULL, enabled INTEGER NOT NULL DEFAULT 1,
+     last_scale_at INTEGER, last_reason TEXT, created_by TEXT NOT NULL, created_at INTEGER NOT NULL
+   );`,
 ];
 /** How many migrations this version has (CI labels images with it; the updater compares it with the live DB). */
 export const MIGRATION_COUNT = MIGRATIONS.length;

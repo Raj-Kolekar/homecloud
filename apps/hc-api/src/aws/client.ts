@@ -14,6 +14,7 @@ import { DeleteObjectsCommand, GetObjectCommand, ListObjectsV2Command, S3Client 
 import { Upload } from '@aws-sdk/lib-storage';
 import { Readable } from 'node:stream';
 import type { AwsChange, AwsEventView } from '@homecloud/shared';
+import { signFor } from '@homecloud/shared/sigv4';
 
 export interface StackInfo { name: string; status: string; reason: string | null; updatedAt: number; outputs: Record<string, string>; parameters: Record<string, string> }
 export interface ChangeSetInfo { status: string; reason: string | null; changes: AwsChange[] }
@@ -37,10 +38,13 @@ export interface AwsApi {
   costs(start: string, end: string): Promise<{ currency: string; byService: { service: string; amount: number }[]; daily: { day: string; amount: number }[] }>;
   forecast(start: string, end: string): Promise<number | null>;
   // Phase 8.1 backups (only under the homecloud/ prefix of hc-backup-*)
-  s3Put(bucket: string, key: string, body: Readable | Buffer): Promise<void>;
+  /** storageClass: Phase 10 log archive goes straight to Glacier Deep Archive (~$0.001/GB-month, 180-day minimum). */
+  s3Put(bucket: string, key: string, body: Readable | Buffer, opts?: { storageClass?: 'DEEP_ARCHIVE' }): Promise<void>;
   s3Get(bucket: string, key: string): Promise<Readable | null>;
   s3List(bucket: string, prefix: string): Promise<{ key: string; size: number }[]>;
   s3Delete(bucket: string, keys: string[]): Promise<void>;
+  /** Phase 10 alarm email (SES v2 SendEmail). In the SES sandbox both addresses must be verified identities. */
+  sendEmail(p: { from: string; to: string; subject: string; text: string }): Promise<void>;
 }
 
 const t = (d: Date | undefined) => (d ? d.getTime() : 0);
@@ -184,9 +188,22 @@ export class SdkAws implements AwsApi {
     } catch { return null; } // new accounts have no history to forecast from
   }
 
-  async s3Put(bucket: string, key: string, body: Readable | Buffer) {
+  async s3Put(bucket: string, key: string, body: Readable | Buffer, opts?: { storageClass?: 'DEEP_ARCHIVE' }) {
     // Multipart for big streams (volumes); one request for small buffers.
-    await new Upload({ client: this.s3, params: { Bucket: bucket, Key: key, Body: body, ServerSideEncryption: 'AES256' }, queueSize: 2, partSize: 8 * 1024 * 1024 }).done();
+    await new Upload({ client: this.s3, params: { Bucket: bucket, Key: key, Body: body, ServerSideEncryption: 'AES256', ...(opts?.storageClass ? { StorageClass: opts.storageClass } : {}) }, queueSize: 2, partSize: 8 * 1024 * 1024 }).done();
+  }
+  /** SES v2 over HTTPS, signed with HomeCloud's own SigV4 signer (no extra SDK package). */
+  async sendEmail(p: { from: string; to: string; subject: string; text: string }) {
+    const c = await this.sts.config.credentials();
+    const host = `email.${this.region}.amazonaws.com`, path = '/v2/email/outbound-emails';
+    const body = JSON.stringify({ FromEmailAddress: p.from, Destination: { ToAddresses: [p.to] }, Content: { Simple: { Subject: { Data: p.subject, Charset: 'UTF-8' }, Body: { Text: { Data: p.text, Charset: 'UTF-8' } } } } });
+    const headers: Record<string, string> = { 'content-type': 'application/json', ...(c.sessionToken ? { 'x-amz-security-token': c.sessionToken } : {}) };
+    const signed = signFor('ses', { method: 'POST', path, headers: { ...headers, host }, body, creds: { accessKeyId: c.accessKeyId, secretAccessKey: c.secretAccessKey, region: this.region } });
+    const r = await fetch(`https://${host}${path}`, { method: 'POST', headers: { ...headers, ...signed }, body, signal: AbortSignal.timeout(15_000) });
+    if (!r.ok) {
+      const t = await r.text();
+      throw new Error(r.status === 400 && /not verified/i.test(t) ? `SES: an address isn't verified yet (${(/identities failed the check[^"]*|Email address is not verified[^"]*/i.exec(t) ?? [t.slice(0, 160)])[0]}).` : `SES: HTTP ${r.status} ${t.slice(0, 200)}`);
+    }
   }
   async s3Get(bucket: string, key: string) {
     try {

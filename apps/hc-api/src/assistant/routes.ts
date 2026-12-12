@@ -203,7 +203,7 @@ export function registerAssistantRoutes(app: FastifyInstance, d: AssistantDeps):
       }
       if (abort.signal.aborted) throw new Error('stopped');
       timer = setTimeout(() => { timedOut = true; abort.abort(); }, ANSWER_MS);
-      const best = hits[0]?.score ?? 0;
+      const best = Math.max(0, ...hits.map((h) => h.score)); // the cut-off stays on meaning (measured, ADR-0010)
       if (best < (ai.gate ?? GATE) && !LIVE.test(question.content)) {
         // Not in the docs: a short general answer (greetings, basic facts). No tools, no HomeCloud context.
         general = true;
@@ -214,7 +214,8 @@ export function registerAssistantRoutes(app: FastifyInstance, d: AssistantDeps):
           if (c.eval_count) tokens += c.eval_count;
         }
       } else {
-        const used = hits.filter((h) => h.score >= Math.min(MIN_SOURCE, ai.gate ?? GATE));
+        // A passage is used if it's close in meaning, or the strongest keyword match (exact terms the question uses).
+        const used = hits.filter((h) => h.score >= Math.min(MIN_SOURCE, ai.gate ?? GATE) || h.keyword >= 0.6);
         const sources: AssistantSource[] = used.map((h, i) => ({ n: i + 1, source: h.source, heading: h.heading, score: h.score }));
         send({ type: 'sources', sources });
         const context = used.map((h, i) => `[${i + 1}] ${h.source} › ${h.heading}\n${h.text}`).join('\n\n') || '(no matching docs)';

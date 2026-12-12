@@ -247,3 +247,62 @@ test('Phase 6: GPU sizes need the NVIDIA runtime; GPU images need a GPU size; "#
   assert.equal(c.spec.image, 'ubuntu:24.04');
   assert.equal(c.spec.gpu, true);
 });
+
+test('Phase 10 DNS records: Alias/CNAME reach running containers and new ones; A records become hosts lines', async () => {
+  const { app, db, docker, h, post, get, priv, tick } = await stack();
+  const inst = (await post('/v1/instances', { name: 'web-1', image: 'nginx:1.27-alpine', size: 't.micro', subnetId: priv.id })).json();
+  await tick(); await tick();
+  const vpcId = (await get('/v1/vpcs'))[0].id;
+
+  // Alias → instance: validated, then the running container reconnects with the new name.
+  assert.equal((await post('/v1/dns/records', { name: 'Bad_Name', type: 'ALIAS', target: inst.id })).statusCode, 400);
+  assert.equal((await post('/v1/dns/records', { name: 'web-1', type: 'ALIAS', target: inst.id })).statusCode, 409, 'already an instance name');
+  const alias = await post('/v1/dns/records', { name: 'www', type: 'ALIAS', target: inst.id });
+  assert.equal(alias.statusCode, 200, alias.body);
+  assert.deepEqual(docker.reconnects.at(-1)?.aliases, ['web-1', 'web-1.home.internal', 'www', 'www.home.internal']);
+
+  // CNAME → a name that ends at the instance; a dangling one is refused.
+  assert.equal((await post('/v1/dns/records', { name: 'shop', type: 'CNAME', target: 'nothing-here' })).statusCode, 400);
+  assert.equal((await post('/v1/dns/records', { name: 'shop', type: 'CNAME', target: 'www.home.internal' })).statusCode, 200);
+  assert.ok(docker.reconnects.at(-1)?.aliases.includes('shop.home.internal'));
+
+  // A → fixed addresses: new containers in the VPC get hosts lines; bad addresses are explained.
+  assert.match((await post('/v1/dns/records', { name: 'printer', type: 'A', target: '192.168.1.300' })).json().error, /IPv4/);
+  assert.equal((await post('/v1/dns/records', { name: 'printer', type: 'A', target: '192.168.1.20', vpcId })).statusCode, 200);
+  const list = await get('/v1/dns');
+  assert.ok(list.some((r: { name: string; custom?: boolean; type: string }) => r.name === 'printer.home.internal' && r.custom && r.type === 'A'));
+
+  // A container created now (here: recreated after removal) gets every name and the hosts line from the start.
+  docker.containers_.clear();
+  await tick(); await tick();
+  const c = docker.byKind('instance').at(-1)!;
+  assert.deepEqual(c.spec.aliases, ['web-1', 'web-1.home.internal', 'shop', 'shop.home.internal', 'www', 'www.home.internal']);
+  assert.deepEqual(c.spec.extraHosts, ['printer.home.internal:192.168.1.20']);
+
+  // A record others point at can't go first; then both go, and the audit trail says so.
+  const idOf = (n: string) => list.find((r: { name: string }) => r.name === `${n}.home.internal`).id as string;
+  const del = (n: string) => app.inject({ method: 'DELETE', url: `/v1/dns/records/${idOf(n)}`, headers: h });
+  assert.match((await del('www')).json().error, /shop\.home\.internal points at it/);
+  assert.equal((await del('shop')).statusCode, 200);
+  assert.equal((await del('www')).statusCode, 200);
+  assert.equal((db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'ChangeResourceRecordSets'").get() as { n: number }).n, 5);
+  await app.close();
+});
+
+test('Phase 10 Auto Scaling routes: validation, one group per service, min applied at once, audit', async () => {
+  const { app, db, h, post, get, pub, tick } = await stack();
+  const svc = (await post('/v1/services', { name: 'api', image: 'traefik/whoami:v1.10.3', size: 't.nano', subnetId: pub.id, port: 80, desiredCount: 1 })).json();
+  await tick();
+  assert.match((await post('/v1/scaling-groups', { name: 'api-asg', serviceId: svc.id, min: 3, max: 2, targetCpu: 50 })).json().error, /Minimum can't be above maximum/);
+  assert.match((await post('/v1/scaling-groups', { name: 'api-asg', serviceId: svc.id, min: 1, max: 3, targetCpu: 95 })).json().error, /CPU target/);
+  const g = await post('/v1/scaling-groups', { name: 'api-asg', serviceId: svc.id, min: 2, max: 4, targetCpu: 50 });
+  assert.equal(g.statusCode, 200, g.body);
+  assert.equal(g.json().desired, 2, 'brought up to the minimum straight away');
+  assert.equal((await post('/v1/scaling-groups', { name: 'other', serviceId: svc.id, min: 1, max: 2, targetCpu: 50 })).statusCode, 409);
+  const activity = await get(`/v1/scaling-groups/${g.json().id}/activity`);
+  assert.ok(activity.some((a: { action: string; detail: string }) => a.action === 'SetDesiredCapacity' && /1 → 2 copies \(below the minimum of 2\)/.test(a.detail)));
+  const paused = await app.inject({ method: 'PUT', url: `/v1/scaling-groups/${g.json().id}`, headers: h, payload: { enabled: false } });
+  assert.equal(paused.json().enabled, false);
+  assert.equal((db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'CreateAutoScalingGroup'").get() as { n: number }).n, 1);
+  await app.close();
+});

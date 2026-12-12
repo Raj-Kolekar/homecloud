@@ -1,0 +1,134 @@
+# Interview demo: a three-tier app on HomeCloud from one template, in about two minutes, and gone in one click.
+#   Console: Templates (Stacks) → Create stack → paste this file → Preview (the change set) → Create
+#   Terminal: hc stack deploy shop -f templates/interview-demo.yaml   ·   hc stack delete shop
+# What to point at while it builds (Templates → the stack → Events): HomeCloud works out the order from !Ref/!GetAtt,
+# the same way CloudFormation builds a dependency graph (VPC → subnets → security groups → secret → instances → service).
+#
+#   internet ──► hc-lb ──► web (2 copies, public subnet) ──► api (private subnet) ──► db (data subnet: no internet)
+#
+# Talking points: least-privilege security groups chained by subnet, a generated DB password nobody sees (KMS-encrypted
+# secret), a volume so the database survives restarts, an alarm that notifies a topic, and one-click delete.
+Description: Three-tier demo - a load-balanced web tier, a private API and a PostgreSQL database in a subnet with no internet.
+
+Parameters:
+  WebCopies:
+    Type: Number
+    Default: 2
+    Description: Copies of the web tier behind the load balancer
+
+Resources:
+  Vpc:
+    Type: HC::EC2::VPC
+    Properties:
+      Name: !Sub "${HC::StackName}-vpc"
+      CidrBlock: 10.60.0.0/16
+      EnableEndpoints: true          # ssm./secretsmanager.home.internal answer inside the VPC
+
+  PublicSubnet:
+    Type: HC::EC2::Subnet
+    Properties: { VpcId: !Ref Vpc, Name: web, CidrBlock: 10.60.1.0/24, Type: public }
+  PrivateSubnet:
+    Type: HC::EC2::Subnet
+    Properties: { VpcId: !Ref Vpc, Name: app, CidrBlock: 10.60.2.0/24, Type: private }
+  DataSubnet:
+    Type: HC::EC2::Subnet
+    Properties: { VpcId: !Ref Vpc, Name: data, CidrBlock: 10.60.3.0/24, Type: data }
+
+  # Least privilege: each tier only accepts the tier in front of it.
+  ApiFromWeb:
+    Type: HC::EC2::SecurityGroup
+    Properties:
+      VpcId: !Ref Vpc
+      GroupName: api-from-web
+      Description: The API answers only the web subnet
+      Ingress: [{ Protocol: tcp, Port: 80, Source: 10.60.1.0/24, Description: web tier }]
+      SubnetIds: [!Ref PrivateSubnet]
+  DbFromApi:
+    Type: HC::EC2::SecurityGroup
+    Properties:
+      VpcId: !Ref Vpc
+      GroupName: db-from-api
+      Description: PostgreSQL answers only the API subnet
+      Ingress: [{ Protocol: tcp, Port: 5432, Source: 10.60.2.0/24, Description: api tier }]
+      SubnetIds: [!Ref DataSubnet]
+
+  DbPassword:
+    Type: HC::SecretsManager::Secret
+    Properties:
+      Name: !Sub "${HC::StackName}/db-password"
+      Description: Generated; encrypted with KMS; read by the database and the API when they start
+      GenerateSecretString: { PasswordLength: 24 }
+
+  DbData:
+    Type: HC::EBS::Volume
+    Properties: { Name: !Sub "${HC::StackName}-pgdata", SizeGiB: 1 }
+
+  Db:
+    Type: HC::EC2::Instance
+    Properties:
+      Name: !Sub "${HC::StackName}-db"
+      Image: postgres:17.6-alpine
+      Size: t.small
+      SubnetId: !Ref DataSubnet
+      Port: 5432
+      Environment:
+        POSTGRES_PASSWORD: !Sub "secret:${DbPassword}"
+        PGDATA: /var/lib/postgresql/data/pgdata
+      Volumes: [{ VolumeId: !Ref DbData, Path: /var/lib/postgresql/data }]
+
+  Api:
+    Type: HC::EC2::Instance
+    Properties:
+      Name: !Sub "${HC::StackName}-api"
+      Image: traefik/whoami:v1.10.3
+      Size: t.nano
+      SubnetId: !Ref PrivateSubnet
+      Port: 80
+      Environment:
+        DB_HOST: !GetAtt Db.DnsName            # <stack>-db.home.internal
+        DB_PASSWORD: !Sub "secret:${DbPassword}"
+
+  Web:
+    Type: HC::ECS::Service
+    Properties:
+      Name: !Sub "${HC::StackName}-web"
+      Image: traefik/whoami:v1.10.3
+      Size: t.nano
+      SubnetId: !Ref PublicSubnet
+      DesiredCount: !Ref WebCopies
+      Port: 80
+      Environment:
+        API_URL: !Sub "http://${Api.DnsName}"
+
+  Alerts:
+    Type: HC::SNS::Topic
+    Properties:
+      TopicName: !Sub "${HC::StackName}-alerts"
+      Subscriptions: [{ Protocol: phone, Endpoint: me }]
+
+  WebDown:
+    Type: HC::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "${HC::StackName}: web is missing copies"
+      Kind: service-unhealthy
+      Target: !Ref Web
+      Comparison: ">"
+      Threshold: 0
+      ForMinutes: 1
+      TopicId: !Ref Alerts
+
+  DbDown:
+    Type: HC::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "${HC::StackName}: database is down"
+      Kind: instance-down
+      Target: !Ref Db
+      Comparison: "<"
+      Threshold: 1
+      ForMinutes: 1
+      TopicId: !Ref Alerts
+
+Outputs:
+  WebUrl: { Value: !GetAtt Web.Url, Description: "Open on the laptop at http://127.0.0.1:8088<WebUrl>" }
+  ApiName: { Value: !GetAtt Api.DnsName, Description: Private - only the web subnet can reach it }
+  DbName: { Value: !GetAtt Db.DnsName, Description: Data subnet - no internet, only the API subnet on 5432 }

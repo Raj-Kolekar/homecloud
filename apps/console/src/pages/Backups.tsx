@@ -1,8 +1,8 @@
 // Phase 8.1: Backups to the hc-backup S3 bucket. Passphrase, what's included, run now, runs, restore drill, restore steps.
 // Rules from CLAUDE.md: poll only through usePoll, forms explain every problem, phones get cards, boxes are Panels.
 import { useState } from 'react';
-import { Archive, CheckCircle2, KeyRound, Play, ShieldCheck, Stethoscope, Terminal } from 'lucide-react';
-import { checkBackupPassphrase, checkBackupTime, formatMem, type BackupConfig, type BackupRunView, type BackupStatus, type BucketView, type DrillView, type VolumeView } from '@homecloud/shared';
+import { Archive, CheckCircle2, FileArchive, KeyRound, Play, ShieldCheck, Stethoscope, Terminal } from 'lucide-react';
+import { LOG_ARCHIVE, type LogArchiveStatus, checkBackupPassphrase, checkBackupTime, formatMem, type BackupConfig, type BackupRunView, type BackupStatus, type BucketView, type DrillView, type VolumeView } from '@homecloud/shared';
 import { api } from '../api.ts';
 import { Button, Card, PageHeader, RegionBadge, Skeleton, StatusPill } from '../components/ui.tsx';
 import { Field, fieldCls, firstProblem, inputCls } from '../components/forms.tsx';
@@ -102,6 +102,8 @@ export function BackupsPage({ go }: { go: Go }) {
             </Card>
           )}
 
+          <LogArchive />
+
           <Panel id="backups:restore" label="How to restore" title={<span className="flex items-center gap-2"><Terminal size={15} />How to restore</span>}>
             <div className="grid gap-2 text-[12.5px] text-muted">
               <div>A restore is yours to run, so HomeCloud never overwrites live data by itself. It works on a new laptop too: you only need the homecloud AWS key and your passphrase.</div>
@@ -194,6 +196,42 @@ function Included({ cfg, onDone }: { cfg: BackupConfig; onDone: () => void }) {
           }}>Save</Button>
         </div>
       </div>
+    </Panel>
+  );
+}
+
+/** Phase 10 (ADR-0012): logs live 7 days on the laptop; each day is also kept in S3 Glacier Deep Archive. */
+function LogArchive() {
+  const { toast } = useApp();
+  const [st, setSt] = useState<LogArchiveStatus | null>(null);
+  const [busy, setBusy] = useState(false);
+  const reload = usePoll(async (alive) => { const x = await api<LogArchiveStatus>('/v1/backups/log-archive'); if (alive()) setSt(x); }, st?.running ? 3000 : 30_000, [!!st?.running]);
+  return (
+    <Panel id="backups:logs" label="Log archive" title={<span className="flex items-center gap-2"><FileArchive size={15} />Log archive</span>}>
+      {!st ? <Skeleton className="h-20" /> : (
+        <div className="grid gap-3 text-[12.5px]">
+          <div className="text-muted">Logs stay {LOG_ARCHIVE.keepLocalDays} days on the laptop. With this on, every day at {LOG_ARCHIVE.at} the previous day is gzip'd, encrypted with your backup key and stored in <b>S3 Glacier Deep Archive</b> (about ${LOG_ARCHIVE.usdPerGbMonth} per GB a month; reading one back takes up to 48 hours). AWS: CloudWatch Logs export to S3</div>
+          {!st.ready && <div className="text-amber">{st.reason}</div>}
+          <div className="flex flex-wrap items-center gap-2">
+            <StatusPill tone={st.enabled ? 'green' : 'muted'}>{st.enabled ? 'on' : 'off'}</StatusPill>
+            <span className="text-muted">{st.lastDay ? `archived up to ${st.lastDay}${st.lastAt ? ` (${ago(st.lastAt)})` : ''}` : 'nothing archived yet'}{st.pending.length ? ` · ${st.pending.length} day(s) waiting` : ''}{st.running ? ` · archiving ${st.running}…` : ''}</span>
+          </div>
+          {st.lastError && <div className="text-red">Last try: {st.lastError}</div>}
+          <div className="flex flex-wrap gap-2">
+            <Button variant={st.enabled ? 'secondary' : 'primary'} disabled={busy} onClick={async () => {
+              setBusy(true);
+              try { await api('/v1/backups/log-archive', { method: 'PUT', body: { enabled: !st.enabled } }); toast(st.enabled ? 'Log archive off' : `Log archive on: every day at ${LOG_ARCHIVE.at}`); reload(); }
+              catch (e) { toast((e as Error).message, 'error'); } finally { setBusy(false); }
+            }}>{st.enabled ? 'Turn off' : 'Turn on'}</Button>
+            <Button disabled={busy || !st.ready || !st.pending.length || !!st.running} onClick={async () => {
+              setBusy(true);
+              try { const r = await api<{ archived: string[] }>('/v1/backups/log-archive/run', { method: 'POST' }); toast(r.archived.length ? `Archived ${r.archived.length} day(s)` : 'Nothing to archive'); reload(); }
+              catch (e) { toast((e as Error).message, 'error'); } finally { setBusy(false); }
+            }}>Archive waiting days now</Button>
+          </div>
+          <div className="text-faint">To read a day: in S3, restore its object (homecloud/logs/…) with Bulk retrieval, download it, then <span className="font-mono">docker exec -it hc-api node src/cli.ts logs-decrypt --in &lt;file&gt;</span>.</div>
+        </div>
+      )}
     </Panel>
   );
 }

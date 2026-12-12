@@ -14,13 +14,17 @@ import { SettingsPage } from './pages/Settings.tsx';
 import { BucketDetail, BucketList, VolumeList } from './pages/Storage.tsx';
 import { AlarmsPage, LogsPage, MetricsPage } from './pages/Monitoring.tsx';
 import { DashboardDetail } from './pages/Dashboards.tsx';
-import { DnsPage, ImagesPage, InstanceDetail, InstanceList, ServiceDetail, ServiceList } from './pages/Compute.tsx';
+import { ImagesPage, InstanceDetail, InstanceList, ServiceDetail, ServiceList } from './pages/Compute.tsx';
+import { DnsPage } from './pages/Dns.tsx';
+import { ScalingPage } from './pages/Scaling.tsx';
 import { AppConfigPage, KmsPage, ParametersPage, QueuesPage, SecretsPage, TopicsPage } from './pages/AppServices.tsx';
 import { StackDetail, StackList } from './pages/Stacks.tsx';
 import { AwsPage, CostsPage } from './pages/Aws.tsx';
 import { BackupsPage } from './pages/Backups.tsx';
 import { UpdatesPage } from './pages/Updates.tsx';
 import { AssistantPage } from './pages/Assistant.tsx';
+import { UsersPage } from './pages/Users.tsx';
+import { JoinPage } from './pages/Join.tsx';
 import { gb } from './format.ts';
 
 const viewFromHash = () => window.location.hash.replace(/^#\/?/, '') || 'overview';
@@ -39,6 +43,13 @@ export function App() {
     api<SessionInfo>('/v1/session', { quiet401: true }).then(setSession).catch(() => setSession(null));
   }, []);
   useEffect(check, [check]);
+  // An invite link (#/join/<token>) opens the join page, signed in or not (ADR-0011).
+  const [join, setJoin] = useState(() => /^#\/join\/([\w-]{20,100})$/.exec(window.location.hash)?.[1] ?? null);
+  useEffect(() => {
+    const on = () => setJoin(/^#\/join\/([\w-]{20,100})$/.exec(window.location.hash)?.[1] ?? null);
+    window.addEventListener('hashchange', on);
+    return () => window.removeEventListener('hashchange', on);
+  }, []);
   useEffect(() => {
     const on = () => { setExpired(true); setSession(null); };
     window.addEventListener(SESSION_EXPIRED, on);
@@ -47,7 +58,8 @@ export function App() {
 
   return (
     <OverlayProvider>
-      {session === 'loading' ? null : session ? (
+      {join ? <JoinPage token={join} onDone={() => { window.location.hash = '#/overview'; setJoin(null); check(); }} />
+      : session === 'loading' ? null : session ? (
         <LiveProvider>
           <Main
             session={session}
@@ -77,7 +89,7 @@ function Main({ session, theme, setTheme, onSignOut }: { session: SessionInfo; t
   const param = rawParam === 'new' ? undefined : rawParam;
 
   return (
-    <Shell view={base === 'dashboards' ? 'metrics' : base} go={go} region={region} setRegion={setRegion} theme={theme} setTheme={setTheme} username={session.username} onSignOut={onSignOut} banners={<Banners go={go} />}>
+    <Shell view={base === 'dashboards' ? 'metrics' : base} go={go} region={region} setRegion={setRegion} theme={theme} setTheme={setTheme} username={session.username} onSignOut={onSignOut} banners={<Banners go={go} readOnly={session.role === 'viewer'} />}>
       {base === 'overview' ? <Overview go={go} region={region} />
         : base === 'hardware' ? <Hardware />
         : base === 'audit' ? <Audit />
@@ -104,6 +116,8 @@ function Main({ session, theme, setTheme, onSignOut }: { session: SessionInfo; t
         : base === 'backups' ? <BackupsPage go={go} />
         : base === 'updates' ? <UpdatesPage />
         : base === 'assistant' ? <AssistantPage />
+        : base === 'users' ? <UsersPage />
+        : base === 'scaling' ? <ScalingPage go={go} />
         : base === 'aws' ? <AwsPage go={go} />
         : base === 'costs' ? <CostsPage go={go} />
         : base === 'templates' ? (param ? <StackDetail key={param} name={decodeURIComponent(param)} go={go} /> : <StackList go={go} />)
@@ -112,13 +126,14 @@ function Main({ session, theme, setTheme, onSignOut }: { session: SessionInfo; t
   );
 }
 
-function Banners({ go }: { go: (k: string) => void }) {
+function Banners({ go, readOnly }: { go: (k: string) => void; readOnly: boolean }) {
   const { apiDown, lastOkAt, refresh, snapshot, view } = useLive();
   const ram = useRam();
   const [retrying, setRetrying] = useState(false);
   const mins = lastOkAt ? Math.max(1, Math.round((Date.now() - lastOkAt) / 60000)) : null;
   return (
     <>
+      {readOnly && <Banner kind="warning" lead="Read-only access.">You can look at everything; buttons that change things will say you can't. Secret values and files stay hidden.</Banner>}
       {apiDown && (
         <Banner
           kind="error"

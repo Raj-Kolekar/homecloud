@@ -16,6 +16,8 @@ export interface WorkloadSpec {
   /** Phase 6: KEY=value environment, and the NVIDIA GPU for g.* sizes. */
   env?: string[];
   gpu?: boolean;
+  /** Phase 10: A records of the VPC, as /etc/hosts lines ("name:ip"). */
+  extraHosts?: string[];
 }
 
 export interface DockerNetwork { id: string; name: string; labels: Record<string, string>; subnet: string | null; gateway: string | null; internal: boolean; bridge: string | null; gatewayMode: string | null }
@@ -179,6 +181,7 @@ export class Docker {
         LogConfig: { Type: 'json-file', Config: { 'max-size': '5m', 'max-file': '2' } },
         ...(spec.mounts?.length ? { Mounts: spec.mounts.map((m) => ({ Type: 'volume', Source: m.volume, Target: m.target })) } : {}),
         ...(spec.gpu ? { DeviceRequests: [{ Driver: 'nvidia', Count: -1, Capabilities: [['gpu']] }] } : {}),
+        ...(spec.extraHosts?.length ? { ExtraHosts: spec.extraHosts } : {}),
       },
       NetworkingConfig: { EndpointsConfig: { [spec.network]: { Aliases: spec.aliases } } },
     });

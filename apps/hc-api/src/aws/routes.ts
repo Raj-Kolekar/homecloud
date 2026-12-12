@@ -72,7 +72,7 @@ function localParts(d: Date, timeZone: string): { day: string; minutes: number }
   return { day: `${p.year}-${p.month}-${p.day}`, minutes: (Number(p.hour) % 24) * 60 + Number(p.minute) };
 }
 
-export function registerAwsRoutes(app: FastifyInstance, d: AwsDeps): { start: () => void; stop: () => void; tick: () => Promise<void>; backupTarget: () => Promise<{ api: AwsApi; bucket: string } | string>; summary: () => Promise<{ connected: boolean; running: number; monthToDate: number | null; currency: string }> } {
+export function registerAwsRoutes(app: FastifyInstance, d: AwsDeps): { start: () => void; stop: () => void; tick: () => Promise<void>; guardedApi: () => Promise<AwsApi | string>; backupTarget: () => Promise<{ api: AwsApi; bucket: string } | string>; summary: () => Promise<{ connected: boolean; running: number; monthToDate: number | null; currency: string }> } {
   const now = d.now ?? (() => new Date());
   const who = (req: FastifyRequest) => req.user!.username;
   const templates = loadTemplates(d.templateDir);
@@ -361,6 +361,11 @@ export function registerAwsRoutes(app: FastifyInstance, d: AwsDeps): { start: ()
     stop: () => { if (timer) clearInterval(timer); },
     tick: async () => { await autoStop(); await dailyCosts(); },
     /** Phase 8.1: the hc-backup bucket, or why it can't be used yet. */
+    /** Phase 10: the AWS client after the account guard (alarm email), or why not. */
+    guardedApi: async (): Promise<AwsApi | string> => {
+      const s = await status();
+      return s.state === 'ok' && d.api ? d.api : s.state === 'off' ? 'Connect your AWS account first (AWS stacks page).' : s.message;
+    },
     backupTarget: async () => {
       const s = await status();
       if (s.state !== 'ok') return s.state === 'off' ? 'Connect your AWS account first (AWS stacks page).' : s.message;

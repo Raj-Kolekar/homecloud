@@ -5,11 +5,13 @@ import { meterTone } from '../format.ts';
 import { useApp } from './overlays.tsx';
 import { useCopied } from './copy.tsx';
 
-type Variant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'icon';
+type Variant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'icon' | 'accent';
 const VARIANT: Record<Variant, string> = {
   primary: 'bg-primary text-on-primary font-semibold shadow-card hover:bg-primary-hover',
   secondary: 'bg-surface border border-line font-medium shadow-card hover:bg-surface2 hover:border-line2',
   ghost: 'bg-transparent text-muted hover:text-fg hover:bg-surface2',
+  /** An action inside a card (Launch on an image): clearly clickable without competing with the page's main button. */
+  accent: 'bg-transparent border border-accent text-accent font-medium hover:bg-accent-bg',
   danger: 'bg-transparent border border-red text-red font-medium hover:bg-red-bg',
   icon: 'bg-surface border border-line w-8 justify-center px-0 shadow-card hover:bg-surface2 hover:border-line2',
 };

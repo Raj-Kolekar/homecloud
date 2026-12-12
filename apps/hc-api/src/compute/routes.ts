@@ -1,5 +1,6 @@
 // /v1/images, /v1/quota, /v1/instances, /v1/services, /v1/dns (Phase 3). Every change is audited and kicks the reconciler.
 import type { FastifyInstance, FastifyRequest } from 'fastify';
+import { DnsRecords, applyAliases, type DnsWorld } from './dns.ts';
 import { z } from 'zod';
 import { IMAGE_CATALOG, SizeName, type AuditEntry, type DnsRecord } from '@homecloud/shared';
 import type { Db } from '../db.ts';
@@ -11,6 +12,8 @@ import type { ComputeReconciler } from './reconciler.ts';
 type Audit = (req: FastifyRequest | null, actor: string, action: string, resource: string | null, result: 'OK' | 'FAILED', detail?: string) => void;
 export interface ComputeDeps {
   db: Db; store: ComputeStore; net: NetStore; reconciler: ComputeReconciler; docker: Docker; audit: Audit;
+  /** Phase 10: DNS records you add, and what they can point at. */
+  dns?: { records: DnsRecords; world: () => DnsWorld };
   /** Phase 4: attach volumes at launch (check first, then attach once the instance exists). */
   volumes?: { check: (volumeId: string, path: string) => void; attach: (volumeId: string, instanceId: string, path: string) => void };
   /** Phase 6: refuse env references to parameters/secrets that don't exist (before anything starts). */
@@ -54,8 +57,39 @@ export function registerComputeRoutes(app: FastifyInstance, d: ComputeDeps): voi
       out.push({ name: `${r.name}.home.internal`, type: 'A', value: (store.tasks.get(r.id) ?? []).map((t) => t.ip).filter(Boolean).join(', ') || '(no copies yet)', target: r.id, subnet: s?.name ?? null, note: 'round-robin over the copies, inside its subnet' });
       if (store.lbEligible(r)) out.push({ name: `${r.name}.home.internal`, type: 'LB', value: `load balancer · /svc/${r.name}/`, target: r.id, subnet: s?.name ?? null, note: 'through hc-lb (laptop :8088, phone :8443)' });
     }
+    if (d.dns) out.push(...d.dns.records.views(d.dns.world(), (id) => net.vpcRows().find((v) => v.id === id)?.name ?? null));
     return out;
   });
+
+  // Phase 10 (ADR-0012): records you add. Alias/CNAME changes reach running containers at once.
+  if (d.dns) {
+    const { records, world } = d.dns;
+    const refresh = async (resourceId: string | null) => {
+      if (!resourceId) return;
+      const w = world();
+      const res = w.resources.find((x) => x.id === resourceId);
+      if (!res) return;
+      await applyAliases(docker, resourceId, [res.name, `${res.name}.home.internal`, ...records.aliasesFor(resourceId, w)]).catch(() => 0);
+    };
+    app.post('/v1/dns/records', async (req) => {
+      const b = z.object({ name: z.string().max(80), type: z.enum(['ALIAS', 'CNAME', 'A']), target: z.string().max(200), vpcId: z.string().max(40).nullable().optional() }).parse(req.body);
+      const w = world();
+      const row = records.create(b, who(req), w);
+      await refresh(records.resolve(row.name, w)?.id ?? null);
+      audit(req, who(req), 'ChangeResourceRecordSets', `${row.name}.home.internal`, 'OK', `CREATE ${row.type} → ${row.target}`);
+      return row;
+    });
+    app.delete('/v1/dns/records/:id', async (req) => {
+      const { id } = z.object({ id: z.string().regex(/^rec-[0-9a-f]{8}$/) }).parse(req.params);
+      const w = world();
+      const before = records.rows().find((r) => r.id === id);
+      const target = before ? records.resolve(before.name, w)?.id ?? null : null;
+      const row = records.remove(id, w);
+      await refresh(target);
+      audit(req, who(req), 'ChangeResourceRecordSets', `${row.name}.home.internal`, 'OK', `DELETE ${row.type}`);
+      return { deleted: row.id };
+    });
+  }
 
   const events = (id: string) => db.prepare('SELECT * FROM audit_log WHERE resource = ? ORDER BY id DESC LIMIT 50').all(id) as unknown as AuditEntry[];
 

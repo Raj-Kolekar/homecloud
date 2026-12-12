@@ -108,4 +108,45 @@ export interface ServiceView {
 
 export interface QuotaView { limit: Usage; used: Usage; free: Usage; threads: number }
 
-export interface DnsRecord { name: string; type: 'A' | 'LB'; value: string; target: string; subnet: string | null; note: string }
+export interface DnsRecord {
+  name: string; type: 'A' | 'LB' | 'ALIAS' | 'CNAME'; value: string; target: string; subnet: string | null; note: string;
+  /** Phase 10: records you added (they can be deleted); the others come from instances and services. */
+  id?: string; custom?: boolean;
+}
+/** Phase 10 (ADR-0012) record types you can add. Route 53 words; what each does inside HomeCloud. */
+export const DNS_TYPES = {
+  ALIAS: { label: 'Alias', aws: 'Route 53 Alias record', about: 'Points at an instance or service and follows it: new addresses, more copies. Live in a few seconds.' },
+  CNAME: { label: 'CNAME', aws: 'CNAME record', about: 'Another name for an existing name in home.internal (an instance, a service or one of your records).' },
+  A: { label: 'A', aws: 'A record', about: 'A fixed IPv4 address (a device on your LAN, say). Reaches containers in the VPC created from now on: new instances, scale-outs and deploys.' },
+} as const;
+export type DnsType = keyof typeof DNS_TYPES;
+/** One label under home.internal: `api` becomes api.home.internal. */
+export function dnsLabelProblem(label: string): string | null {
+  if (!label) return 'Type a name.';
+  if (label.length > 63) return 'At most 63 characters.';
+  if (!/^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/.test(label)) return 'Lowercase letters, digits and dashes; no dash at the start or end. One label: the zone home.internal is added for you.';
+  return null;
+}
+export const ipv4Problem = (v: string): string | null =>
+  /^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/.test(v) ? null : 'An IPv4 address like 192.168.1.20.';
+
+// ------------------------------------------------------------ Phase 10 Auto Scaling (ADR-0012)
+/** Target tracking on CPU, like ECS Service Auto Scaling: keep the average CPU of a service's copies near a target. */
+export const SCALING = {
+  /** Copies a group may ask for (the service limit is 10). */ maxCopies: 10,
+  /** CPU target range, % of the size's CPU share. */ targetMin: 20, targetMax: 90,
+  /** Readings averaged per decision (every 30 s → about 2 minutes). */ window: 4,
+  /** Wait after a change before the next scale-out / scale-in. */ outCooldownSec: 60, inCooldownSec: 300,
+  /** Scale in only when CPU is well under the target (no flapping). */ inBelow: 0.7,
+} as const;
+export interface ScalingGroupView {
+  id: string; name: string; serviceId: string; serviceName: string | null; min: number; max: number; targetCpu: number; enabled: boolean;
+  desired: number | null; healthy: number | null; cpu: number | null; lastScaleAt: number | null; lastReason: string | null; createdAt: number;
+}
+export function scalingProblem(b: { min: number; max: number; targetCpu: number }): string | null {
+  if (!Number.isInteger(b.min) || b.min < 0) return 'Minimum: 0 or more.';
+  if (!Number.isInteger(b.max) || b.max < 1 || b.max > SCALING.maxCopies) return `Maximum: 1 to ${SCALING.maxCopies} copies.`;
+  if (b.min > b.max) return 'Minimum can\'t be above maximum.';
+  if (!Number.isInteger(b.targetCpu) || b.targetCpu < SCALING.targetMin || b.targetCpu > SCALING.targetMax) return `CPU target: ${SCALING.targetMin}–${SCALING.targetMax} %.`;
+  return null;
+}

@@ -114,7 +114,7 @@ function Sidebar({ view, go, collapsed, setCollapsed, drawer }: { view: string; 
         ))}
       </nav>
       <div className="border-t border-line px-3 h-11 flex items-center gap-2">
-        {!collapsed && <span className="font-mono text-[11px] text-faint truncate">{snapshot?.host.name ?? 'homecloud'} · v0.1</span>}
+        {!collapsed && <span className="font-mono text-[11px] text-faint truncate">{snapshot?.host.name ?? 'homecloud'} · v1.0</span>}
         {!drawer && (
           <button className="ml-auto text-faint hover:text-fg" aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} onClick={() => setCollapsed(!collapsed)}>
             {collapsed ? <ChevronsRight size={16} /> : <ChevronsLeft size={16} />}
@@ -174,12 +174,13 @@ function TopBar(p: ShellProps & { mobile: boolean; wide: boolean; xl: boolean; t
       <div className="shrink-0 whitespace-nowrap flex items-center gap-2.5 border border-line bg-surface2 rounded-lg h-8 px-3" title="RAM used inside WSL2 (HomeCloud + workloads)">
         <span className="text-[11px] font-medium text-faint">RAM</span>
         {p.wide && <div className="w-[56px] shrink-0"><Bar ratio={ram?.ratio ?? 0} tone={tone} /></div>}
-        <span className="font-mono text-[12px] font-medium" style={{ color: `var(--${tone})` }}>{ram ? `${gb(ram.used)} / ${gb(ram.total)} GB` : '—'}</span>
+        {/* fixed widths (monospace ch): the meter must not grow or shrink as numbers change (owner, 2026-12-12) */}
+        <span className="font-mono text-[12px] font-medium inline-block min-w-[12ch] text-right" style={{ color: `var(--${tone})` }}>{ram ? `${gb(ram.used)} / ${gb(ram.total)} GB` : '—'}</span>
         {p.xl && <>
           <span className="w-px h-4 bg-line2" />
-          <span className="text-[11px] font-medium text-faint">CPU</span><span className="font-mono text-[12px] font-medium">{cpu ?? '—'}%</span>
+          <span className="text-[11px] font-medium text-faint">CPU</span><span className="font-mono text-[12px] font-medium inline-block w-[4ch] text-right">{cpu ?? '—'}%</span>
           <span className="w-px h-4 bg-line2" />
-          <span className="text-[11px] font-medium text-faint">Disk</span><span className="font-mono text-[12px] font-medium">{disk ?? '—'}%</span>
+          <span className="text-[11px] font-medium text-faint">Disk</span><span className="font-mono text-[12px] font-medium inline-block w-[4ch] text-right">{disk ?? '—'}%</span>
         </>}
         {!p.mobile && <Learn tip="meter" />}
       </div>

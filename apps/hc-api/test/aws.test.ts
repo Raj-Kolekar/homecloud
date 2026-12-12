@@ -172,3 +172,23 @@ test('aws status: a key without the hc-guardrails policy is not "connected"; it 
   assert.match(st.message, /hc-guardrails/);
   await app.close();
 });
+
+test('Phase 10 alarm email (SES): validated settings, test email through the guarded AWS key, off without AWS', async () => {
+  const { app, cloud, h, get } = await stack();
+  const put = (payload: object) => app.inject({ method: 'PUT', url: '/v1/notifications/email', headers: h, payload });
+  try {
+    assert.equal((await get('/v1/notifications/email')).json().available, true);
+    assert.match((await put({ enabled: true, from: 'not-an-email', to: 'me@example.com' })).json().error, /From: an email address/);
+    assert.equal((await put({ enabled: true, from: 'alerts@example.com', to: 'me@example.com' })).statusCode, 200);
+    const t = await app.inject({ method: 'POST', url: '/v1/notifications/email/test', headers: h });
+    assert.equal(t.statusCode, 200, t.body);
+    assert.deepEqual(cloud.emails.map((m) => [m.from, m.to, m.subject]), [['alerts@example.com', 'me@example.com', '[HomeCloud] Test email']]);
+    await put({ enabled: true, from: 'alerts@example.com', to: 'me@unverified.test' });
+    assert.match((await app.inject({ method: 'POST', url: '/v1/notifications/email/test', headers: h })).json().error, /verified/);
+  } finally { await app.close(); }
+  const off = await stack({ withAws: false });
+  try {
+    assert.equal((await off.get('/v1/notifications/email')).json().available, false);
+    assert.equal((await off.app.inject({ method: 'PUT', url: '/v1/notifications/email', headers: off.h, payload: { enabled: true, from: 'a@example.com', to: 'b@example.com' } })).statusCode, 503);
+  } finally { await off.app.close(); }
+});

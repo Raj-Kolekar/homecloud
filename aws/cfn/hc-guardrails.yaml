@@ -240,6 +240,11 @@ Resources:
             Resource: arn:aws:s3:::hc-backup-*
             Condition:
               StringLike: { "s3:prefix": ["homecloud/*"] }
+          - Sid: AlarmEmail
+            # Phase 10 (ADR-0012): alarm emails through SES, from identities verified in this account and region only.
+            Effect: Allow
+            Action: ses:SendEmail
+            Resource: !Sub arn:${AWS::Partition}:ses:${AWS::Region}:${AWS::AccountId}:identity/*
           - Sid: CostsRead
             Effect: Allow
             Action:

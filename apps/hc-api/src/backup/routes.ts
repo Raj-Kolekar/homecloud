@@ -3,7 +3,9 @@
 import { join } from 'node:path';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
-import { BACKUP_DEFAULTS, checkBackupPassphrase, checkBackupTime, type BackupConfig, type BackupRunView, type BackupStatus, type DrillView } from '@homecloud/shared';
+import { BACKUP_DEFAULTS, LOG_ARCHIVE, checkBackupPassphrase, checkBackupTime, type BackupConfig, type BackupRunView, type BackupStatus, type DrillView, type LogArchiveStatus } from '@homecloud/shared';
+import type { Readable } from 'node:stream';
+import { archiveDay, dayBounds, pendingDays } from './logarchive.ts';
 import { getSetting, setSetting, type Db } from '../db.ts';
 import { HttpError } from '../net/store.ts';
 import { DEFAULT_ALIAS, type Kms } from '../appsvc/kms.ts';
@@ -20,7 +22,10 @@ export interface BackupDeps {
   target: () => Promise<Target | string>;
   notify: (title: string, message: string) => Promise<void>;
   timeZone: string; now?: () => Date;
+  /** Phase 10: one day's log lines from VictoriaLogs (newline JSON), for the archive. */
+  logs?: (startMs: number, endMs: number) => Promise<Readable>;
 }
+interface ArchiveState { enabled: boolean; lastDay: string | null; lastAt: number | null; lastBytes: number | null; lastError: string | null; lastTryAt: number | null }
 
 /** A missed nightly run (laptop off at that time) still runs if hc-api is back within this many minutes. */
 const CATCH_UP_MIN = 360;
@@ -168,8 +173,69 @@ export function registerBackupRoutes(app: FastifyInstance, d: BackupDeps) {
     } finally { m.fill(0); running = null; }
   });
 
+  // ------------------------------------------------------------ Phase 10 log archive (ADR-0012)
+  const arch = () => getSetting<ArchiveState>(d.db, 'logArchive', { enabled: false, lastDay: null, lastAt: null, lastBytes: null, lastError: null, lastTryAt: null });
+  const setArch = (p: Partial<ArchiveState>) => setSetting(d.db, 'logArchive', { ...arch(), ...p });
+  let archiving: string | null = null;
+  const archiveReason = async (): Promise<string | null> => {
+    if (!d.logs) return 'The log store (VictoriaLogs) is not configured on this host.';
+    if (!keyRec()) return 'Set a backup passphrase first: archives use the backup key.';
+    const t = await d.target().catch((e) => String(e));
+    return typeof t === 'string' ? t : null;
+  };
+  const pending = () => pendingDays(local(now(), d.timeZone).day, arch().lastDay, LOG_ARCHIVE.keepLocalDays);
+  /** Archives the oldest pending day. One at a time; a failure waits an hour (no retry loop). */
+  const archiveNext = async (req: FastifyRequest | null): Promise<string | null> => {
+    const day = pending()[0];
+    if (!day || archiving || running) return null;
+    archiving = day;
+    setArch({ lastTryAt: Date.now() });
+    let m: Buffer | null = null;
+    try {
+      const [start, end] = dayBounds(day, d.timeZone);
+      const t = await target();
+      m = await master();
+      const r = await archiveDay(t, m, day, await d.logs!(start, end));
+      setArch({ lastDay: day, lastAt: Date.now(), lastBytes: r.bytes, lastError: null });
+      d.audit(req, req ? who(req) : 'backup', 'ArchiveLogs', day, 'OK', `${r.lines} lines, ${(r.bytes / 1e6).toFixed(1)} MB before gzip → s3://${t.bucket}/${r.key} (Deep Archive)`);
+      return day;
+    } catch (e) {
+      const msg = (e as Error).message;
+      setArch({ lastError: `${day}: ${msg}` });
+      d.audit(req, req ? who(req) : 'backup', 'ArchiveLogs', day, 'FAILED', msg.slice(0, 200));
+      throw e;
+    } finally { m?.fill(0); archiving = null; }
+  };
+  app.get('/v1/backups/log-archive', async (): Promise<LogArchiveStatus> => {
+    const a = arch();
+    const reason = await archiveReason();
+    return { enabled: a.enabled, ready: !reason, reason, lastDay: a.lastDay, lastAt: a.lastAt, lastBytes: a.lastBytes, lastError: a.lastError, pending: pending(), running: archiving };
+  });
+  app.put('/v1/backups/log-archive', async (req) => {
+    const { enabled } = z.object({ enabled: z.boolean() }).parse(req.body);
+    setArch({ enabled });
+    d.audit(req, who(req), 'SetLogArchive', null, 'OK', enabled ? `on: every day at ${LOG_ARCHIVE.at}, Deep Archive` : 'off');
+    return { enabled };
+  });
+  app.post('/v1/backups/log-archive/run', async (req) => {
+    const why = await archiveReason();
+    if (why) throw new HttpError(409, why);
+    if (!pending().length) return { archived: [] };
+    const done: string[] = [];
+    try { for (let day = await archiveNext(req); day; day = await archiveNext(req)) done.push(day); }
+    catch (e) { throw new HttpError(502, `Archived ${done.length} day(s), then: ${(e as Error).message}`); }
+    return { archived: done };
+  });
+
   // ------------------------------------------------------------ nightly
   const tick = async () => {
+    // Log archive: from 03:00, the oldest pending day per minute; after a failure, again in an hour.
+    const a = arch();
+    const [ah, am] = LOG_ARCHIVE.at.split(':').map(Number) as [number, number];
+    if (a.enabled && !archiving && !running && local(now(), d.timeZone).minutes >= ah * 60 + am && pending().length
+      && (!a.lastError || Date.now() - (a.lastTryAt ?? 0) >= LOG_ARCHIVE.retryAfterMin * 60_000) && !(await archiveReason())) {
+      await archiveNext(null).catch(() => {});
+    }
     if (running || !keyRec()) return;
     const cfg = config();
     const [h, mm] = cfg.at.split(':').map(Number) as [number, number];

@@ -2,6 +2,28 @@
   "_about": "The Assistant's evaluation set (ADR-0010). source = doc label(s) that should be in the top 5 (any one counts: several docs genuinely cover some topics); facts = words the answer should contain; offTopic = must score below the gate, so it gets the short general answer instead of the docs. Run: node src/cli.ts assistant-eval [--answers]",
   "questions": [
     {
+      "q": "What happens when an instance keeps crashing?",
+      "source": [
+        "Project rules (CLAUDE.md)",
+        "Phase plans",
+        "Tasks and status"
+      ],
+      "facts": [
+        "5"
+      ]
+    },
+    {
+      "q": "How many times can a service copy crash before HomeCloud stops replacing it?",
+      "source": [
+        "Project rules (CLAUDE.md)",
+        "Phase plans",
+        "Tasks and status"
+      ],
+      "facts": [
+        "10"
+      ]
+    },
+    {
       "q": "Why does HomeCloud run in WSL2 instead of replacing Windows with Linux?",
       "source": "ADR-0005",
       "facts": [

@@ -72,8 +72,13 @@ export function fakeDocker(opts: { images?: string[]; age?: number } = {}) {
     containerNetworks: async (name: string) => (name === 'hc-lb' ? [...lbNets] : null),
     lbAliases: new Map<string, string[]>(),
     networkAliases: async (name: string) => (name === 'hc-lb' ? Object.fromEntries([...lbNets].map((n) => [n, d.lbAliases.get(n) ?? []])) : null),
-    connectNetwork: async (n: string, _c?: string, aliases?: string[]) => { lbNets.add(n); d.lbAliases.set(n, aliases ?? []); },
-    disconnectNetwork: async (n: string) => { lbNets.delete(n); d.lbAliases.delete(n); },
+    connectNetwork: async (n: string, c?: string, aliases?: string[]) => {
+      if (c && c !== 'hc-lb') { d.reconnects.push({ container: c, network: n, aliases: aliases ?? [] }); return; } // Phase 10 DNS aliases
+      lbNets.add(n); d.lbAliases.set(n, aliases ?? []);
+    },
+    disconnectNetwork: async (n: string, c?: string) => { if (c && c !== 'hc-lb') return; lbNets.delete(n); d.lbAliases.delete(n); },
+    reconnects: [] as { container: string; network: string; aliases: string[] }[],
+    running: async () => [...containers.values()].filter((c) => c.state === 'running').map((c) => ({ id: c.id, name: c.name, labels: c.labels })),
     // ---- volumes (Phase 4)
     volumes: new Map<string, { labels: Record<string, string>; bytes: number }>(),
     createVolume: async (name: string, labels: Record<string, string>) => { d.volumes.set(name, { labels, bytes: 0 }); },

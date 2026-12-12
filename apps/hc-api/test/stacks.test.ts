@@ -206,3 +206,21 @@ test('security review 2026-12-12 (L7): a template nested very deep is refused be
   const deep = `Resources:\n  A:\n    Type: HC::SSM::Parameter\n    Properties:\n      Value: ${'['.repeat(60)}1${']'.repeat(60)}\n`;
   assert.throws(() => parseTemplate(deep), /nested more than 40 levels/);
 });
+
+test('Phase 10 interview template: validates, previews in dependency order (VPC → subnets → groups → secret → db → api → web → alarms)', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { app, h, close } = await stack();
+  const post = (url: string, payload: object) => app.inject({ method: 'POST', url, headers: h, payload });
+  try {
+    const template = readFileSync(new URL('../../../templates/interview-demo.yaml', import.meta.url), 'utf8');
+    const v = await post('/v1/stacks/validate', { template });
+    assert.equal(v.statusCode, 200, v.body);
+    const pv = await post('/v1/stacks/preview', { name: 'shop', template });
+    assert.equal(pv.statusCode, 200, pv.body);
+    const order = (pv.json().changes as { logicalId: string }[]).map((c) => c.logicalId);
+    const before = (a: string, b: string) => assert.ok(order.indexOf(a) < order.indexOf(b), `${a} before ${b}: ${order.join(' → ')}`);
+    before('Vpc', 'DataSubnet'); before('DataSubnet', 'DbFromApi'); before('DbPassword', 'Db'); before('DbData', 'Db');
+    before('Db', 'Api'); before('Api', 'Web'); before('Web', 'WebDown'); before('Alerts', 'DbDown');
+    assert.equal(order.length, 14);
+  } finally { await close(); }
+});

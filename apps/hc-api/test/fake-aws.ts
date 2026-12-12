@@ -133,6 +133,8 @@ export function fakeAwsCloud(opts: { account?: string; opMs?: number } = {}) {
       }
     }
   };
+  const classes = new Map<string, string>(); // Phase 10: storage class per object
+  const emails: { from: string; to: string; subject: string; text: string }[] = []; // Phase 10: SES
   const api: AwsApi = {
     whoami: async () => ({ account, arn: `arn:aws:iam::${account}:user/homecloud` }),
     stacks: async () => { settle(); return [...stacks.values()].map(({ body: _b, until: _u, next: _n, ...s }) => ({ ...s })); },
@@ -181,13 +183,15 @@ export function fakeAwsCloud(opts: { account?: string; opMs?: number } = {}) {
       return { currency: 'USD', byService: [{ service: 'Amazon Elastic Compute Cloud - Compute', amount: 1.21 }, { service: 'Amazon Virtual Private Cloud', amount: 0.48 }, { service: 'Amazon Simple Storage Service', amount: 0.15 }], daily: days };
     },
     forecast: async () => { calls.forecast++; return 2.4; },
-    s3Put: async (bucket, key, body) => {
+    s3Put: async (bucket, key, body, opts) => {
       const buf = Buffer.isBuffer(body) ? body : Buffer.concat(await body.toArray() as Buffer[]);
       s3.set(`${bucket}/${key}`, buf); calls.puts++;
+      if (opts?.storageClass) classes.set(`${bucket}/${key}`, opts.storageClass);
     },
+    sendEmail: async (m) => { if (m.to.endsWith('@unverified.test')) throw new Error("SES: an address isn't verified yet."); emails.push(m); },
     s3Get: async (bucket, key) => { const b = s3.get(`${bucket}/${key}`); return b ? Readable.from([b]) : null; },
     s3List: async (bucket, prefix) => [...s3].filter(([k]) => k.startsWith(`${bucket}/${prefix}`)).map(([k, v]) => ({ key: k.slice(bucket.length + 1), size: v.length })),
     s3Delete: async (bucket, keys) => { for (const k of keys) s3.delete(`${bucket}/${k}`); },
   };
-  return { api, account, stacks, instances, params, calls, s3 };
+  return { api, account, stacks, instances, params, calls, s3, classes, emails };
 }

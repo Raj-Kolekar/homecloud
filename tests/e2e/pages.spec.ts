@@ -5,7 +5,9 @@ const PAGES = ['overview', 'hardware', 'vpcs', 'subnets', 'sgs', 'instances', 's
   // Phase 5-8 pages (added 2026-12-10)
   'volumes', 'logs', 'metrics', 'metrics/custom', 'metrics/explore', 'alarms', 'stacks', 'aws', 'backups', 'updates',
   // Phase 9 + costs (added 2026-12-12)
-  'assistant', 'costs'];
+  'assistant', 'costs',
+  // Phase 10 (added 2026-12-12)
+  'users', 'scaling'];
 
 for (const view of PAGES) {
   test(`${view}: renders cleanly`, async ({ page, api }) => {

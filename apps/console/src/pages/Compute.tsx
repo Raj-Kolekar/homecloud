@@ -689,7 +689,7 @@ export function ImagesPage({ go }: { go: Go }) {
             <div className="text-[12.5px] text-muted flex-1">{i.description}</div>
             <div className="flex items-center justify-between text-[12px] text-faint">
               <span>{i.port ? `port ${i.port}` : 'no web port'} · from {i.minSize}</span>
-              <Button small onClick={() => { sessionStorage.setItem('hc-launch-image', i.ref); go('instances'); }}><Plus size={13} />Launch</Button>
+              <Button small variant="accent" onClick={() => { sessionStorage.setItem('hc-launch-image', i.ref); go('instances'); }}><Plus size={13} />Launch</Button>
             </div>
           </Card>
         ))}
@@ -698,24 +698,3 @@ export function ImagesPage({ go }: { go: Go }) {
   );
 }
 
-export function DnsPage() {
-  const [rows, setRows] = useState<DnsRecord[] | null>(null);
-  usePoll(async (alive) => { const x = await api<DnsRecord[]>('/v1/dns'); if (alive()) setRows(x); }, 10_000, []);
-  const narrow = useWidth() < 640;
-  const sorted = useMemo(() => [...(rows ?? [])].sort((a, b) => a.name.localeCompare(b.name) || a.type.localeCompare(b.type)), [rows]);
-  return (
-    <>
-      <PageHeader title="DNS" sub="Friendly names for your instances and services. AWS: Route 53 (private hosted zone home.internal)" />
-      <Card className="!py-2.5 text-[12.5px] text-muted">Names answer <b>inside the same subnet</b> (Docker's DNS). Names across subnets arrive in a later phase. Services in a public subnet are also on the load balancer.</Card>
-      {!rows ? <Skeleton className="h-40" /> : rows.length === 0 ? <Card className="text-muted">No records yet: launch an instance or create a service.</Card> : narrow ? (
-        <div className="grid gap-2">{sorted.map((r, i) => <Card key={i} className="!p-3"><div className="font-mono text-[12.5px] break-all">{r.name}</div><div className="text-[12px] text-muted">{r.type} → <span className="font-mono">{r.value}</span></div><div className="text-[11.5px] text-faint">{r.subnet ? `subnet ${r.subnet} · ` : ''}{r.note}</div></Card>)}</div>
-      ) : (
-        <Card className="!p-0 overflow-hidden">
-          <Table head={['Name', 'Type', 'Points to', 'Subnet', 'Note']}>
-            {sorted.map((r, i) => <tr key={i}><Td mono>{r.name}</Td><Td>{r.type}</Td><Td mono>{r.value}</Td><Td>{r.subnet ?? '—'}</Td><Td>{r.note}</Td></tr>)}
-          </Table>
-        </Card>
-      )}
-    </>
-  );
-}

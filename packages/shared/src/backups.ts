@@ -35,3 +35,11 @@ export function checkBackupPassphrase(p: string): string | null {
   return null;
 }
 export const checkBackupTime = (t: string) => (/^([01]\d|2[0-3]):[0-5]\d$/.test(t) ? null : 'Use 24-hour HH:MM, e.g. 02:00.');
+
+// ------------------------------------------------------------ Phase 10 log archive (ADR-0012)
+/** Logs stay 7 days in VictoriaLogs; each day is also archived (gzip + the backup key) to S3 Glacier Deep Archive. */
+export const LOG_ARCHIVE = { at: '03:00', keepLocalDays: 7, storageClass: 'DEEP_ARCHIVE', usdPerGbMonth: 0.00099, retryAfterMin: 60 } as const;
+export interface LogArchiveStatus {
+  enabled: boolean; ready: boolean; reason: string | null; lastDay: string | null; lastAt: number | null;
+  lastBytes: number | null; lastError: string | null; pending: string[]; running: string | null;
+}

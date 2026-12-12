@@ -4,6 +4,7 @@
 //   ... list-users | delete-user --username <name> | reset-password --username <name>
 //   ... backup-list | backup-restore --run <id>   (Phase 8.1: restores into /data/restore/<id>/, never over live data)
 //   ... assistant-eval [--answers]   (Phase 9: retrieval + off-topic gate on the evaluation set; --answers also asks the model)
+//   ... logs-decrypt --in <day>.jsonl.gz.enc [--out file]   (Phase 10: an archived log day, after restoring it in S3)
 // The password is typed interactively (never on the command line, so it stays out of shell history).
 import { createInterface } from 'node:readline';
 import { openDb } from './db.ts';
@@ -69,6 +70,21 @@ if (cmd === 'create-admin') {
   const old = readdirSync(dir).filter((f) => f.endsWith('.db')).sort((a, b) => statSync(`${dir}/${b}`).mtimeMs - statSync(`${dir}/${a}`).mtimeMs).slice(5);
   for (const f of old) rmSync(`${dir}/${f}`, { force: true });
   console.log(`${dir}/${name}.db`);
+} else if (cmd === 'logs-decrypt') {
+  // An archived log day (homecloud/logs/…, Deep Archive): restore it in S3 first, download it, then decrypt here.
+  const { Decrypt, deriveKey, keyMatches } = await import('./backup/crypto.ts');
+  const { getSetting } = await import('./db.ts');
+  const { createReadStream, createWriteStream } = await import('node:fs');
+  const { pipeline } = await import('node:stream/promises');
+  const inFile = arg('in');
+  if (!inFile) { console.error('Usage: logs-decrypt --in 2026-12-11.jsonl.gz.enc [--out 2026-12-11.jsonl.gz]'); process.exit(1); }
+  const outFile = arg('out') ?? inFile.replace(/\.enc$/, '');
+  const rec = getSetting<{ kdf: Parameters<typeof deriveKey>[1]; check: string } | null>(db, 'backupKey', null);
+  if (!rec) { console.error('No backup key on this host (Backups → passphrase). Run this where the archive was made.'); process.exit(1); }
+  const key = await deriveKey(await askHidden('Backup passphrase: '), rec.kdf);
+  if (!keyMatches(key, rec.check)) { console.error('That is not the backup passphrase (archives made before a passphrase change need the old one).'); process.exit(1); }
+  await pipeline(createReadStream(inFile), new Decrypt(key), createWriteStream(outFile));
+  console.log(`Wrote ${outFile}: gzip'd newline JSON (zcat ${outFile} | head).`);
 } else if (cmd === 'backup-list' || cmd === 'backup-restore') {
   // Works on a fresh laptop too: needs only the homecloud AWS key (secrets/aws.env) and the backup passphrase.
   const { SdkAws } = await import('./aws/client.ts');

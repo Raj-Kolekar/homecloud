@@ -128,3 +128,10 @@ test('assistant: setup pulls the models and reads the docs; answers cite sources
     assert.match(long.error!, /under 1000/);
   } finally { await ollama.close(); }
 });
+
+test('Phase 10 hybrid search: keywords find exact rules that meaning search blurs; stemming joins crash/crashes/crashing', async () => {
+  const { terms } = await import('../src/assistant/knowledge.ts');
+  assert.deepEqual(terms('What happens when an instance keeps crashing?'), ['happen', 'instance', 'keep', 'crash']);
+  assert.deepEqual(terms('crash-loop limits: instances 5, services 10'), ['crash', 'loop', 'limit', 'instance', 'service', '10']);
+  assert.deepEqual(terms('it crashes, crashed and keeps crashing'), ['crash', 'crash', 'keep', 'crash']);
+});

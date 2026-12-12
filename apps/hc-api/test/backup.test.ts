@@ -20,6 +20,9 @@ import type { Config } from '../src/config.ts';
 import type { Garage } from '../src/storage/garage.ts';
 import { asDocker, fakeDocker } from './fake-docker.ts';
 import { fakeAwsCloud, fakeKms } from './fake-aws.ts';
+import { gunzipSync } from 'node:zlib';
+import { randomBytes } from 'node:crypto';
+import { archiveDay, dayBounds, pendingDays } from '../src/backup/logarchive.ts';
 
 const collect = () => { const parts: Buffer[] = []; const w = new Writable({ write(c, _e, cb) { parts.push(c); cb(); } }); return { w, buf: () => Buffer.concat(parts) }; };
 const PASS = 'correct horse battery staple'; // test-only passphrase
@@ -190,4 +193,27 @@ test('routes: passphrase, readiness reasons, run now, nightly once at 02:00 Indi
     const audit = (db.prepare("SELECT action, result FROM audit_log WHERE action IN ('SetBackupPassphrase', 'Backup', 'RestoreDrill') ORDER BY id").all() as { action: string; result: string }[]).map((a) => `${a.action}:${a.result}`);
     assert.deepEqual(audit, ['SetBackupPassphrase:OK', 'Backup:OK', 'RestoreDrill:OK', 'Backup:OK']);
   } finally { await app.close(); db.close(); kms.server.close(); rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('Phase 10 log archive: local day bounds (DST too), pending days, gzip + backup key in Deep Archive, decrypts back', async () => {
+  const [s, e] = dayBounds('2026-12-11', 'Asia/Kolkata');
+  assert.equal(new Date(s).toISOString(), '2026-12-10T18:30:00.000Z');
+  assert.equal(e - s, 86_400_000);
+  const [ds, de] = dayBounds('2026-03-08', 'America/New_York'); // clocks go forward: a 23-hour day
+  assert.equal(de - ds, 23 * 3_600_000);
+  assert.deepEqual(pendingDays('2026-12-12', null, 7), ['2026-12-06', '2026-12-07', '2026-12-08', '2026-12-09', '2026-12-10', '2026-12-11']);
+  assert.deepEqual(pendingDays('2026-12-12', '2026-12-10', 7), ['2026-12-11']);
+  assert.deepEqual(pendingDays('2026-12-12', '2026-12-11', 7), []);
+
+  const cloud = fakeAwsCloud();
+  const key = randomBytes(32);
+  const lines = '{"_time":"2026-12-11T01:00:00Z","container_name":"hc-api","_msg":"secret-ish detail"}\n{"_msg":"b"}\n';
+  const r = await archiveDay({ api: cloud.api, bucket: 'hc-backup-test' }, key, '2026-12-11', Readable.from([Buffer.from(lines)]));
+  assert.deepEqual([r.lines, r.bytes, r.key], [2, Buffer.byteLength(lines), `${ROOT}/logs/2026/12/2026-12-11.jsonl.gz.enc`]);
+  assert.equal(cloud.classes.get(`hc-backup-test/${r.key}`), 'DEEP_ARCHIVE');
+  const stored = cloud.s3.get(`hc-backup-test/${r.key}`)!;
+  assert.ok(!stored.includes(Buffer.from('secret-ish')), 'encrypted at rest');
+  const parts: Buffer[] = [];
+  await pipeline(Readable.from([stored]), new Decrypt(key), new Writable({ write(c, _e, cb) { parts.push(c); cb(); } }));
+  assert.equal(gunzipSync(Buffer.concat(parts)).toString(), lines);
 });

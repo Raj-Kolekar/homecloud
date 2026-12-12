@@ -1,7 +1,7 @@
 // Settings: what can be set today (profile, password, sessions, limits, theme, versions). Parts that belong to later
 // phases are listed with their phase, so nothing looks broken or missing without a reason.
 import { useState } from 'react';
-import { BellRing, Copy, KeyRound, LogOut, Monitor, Palette, ShieldCheck, SlidersHorizontal, Terminal, Trash2 } from 'lucide-react';
+import { BellRing, Copy, KeyRound, LogOut, Mail, Monitor, Palette, ShieldCheck, SlidersHorizontal, Terminal, Trash2 } from 'lucide-react';
 import { API_SCOPES, checkPassword, formatMem, type AccountView, type ApiKeyView, type HostView, type QuotaView } from '@homecloud/shared';
 import { api } from '../api.ts';
 import { Button, Card, IconTile, PageHeader, Segmented, Skeleton, StatusPill } from '../components/ui.tsx';
@@ -88,6 +88,7 @@ export function SettingsPage({ theme, setTheme, go }: { theme: Theme; setTheme: 
           </Section>
 
           <Alerts />
+          <AlertEmail />
 
           <Section icon={<Palette size={15} />} title="Appearance" sub="Saved in this browser.">
             <Segmented value={theme} onChange={setTheme} options={[{ value: 'dark', label: 'Dark' }, { value: 'light', label: 'Light' }]} />
@@ -95,7 +96,7 @@ export function SettingsPage({ theme, setTheme, go }: { theme: Theme; setTheme: 
 
           <Section icon={<Monitor size={15} />} title="About" sub="Versions, useful when something looks wrong.">
             <div className="text-[12.5px]">
-              <Row k="HomeCloud" v={<span className="font-mono">v0.1 · Phase 3 (Compute)</span>} />
+              <Row k="HomeCloud" v={<span className="font-mono">v1.0 · Phase 10</span>} />
               <Row k="Docker" v={<span className="font-mono">{host?.wsl.dockerVersion ?? '—'}</span>} />
               <Row k="Linux (WSL2) kernel" v={<span className="font-mono">{host?.wsl.kernel ?? '—'}</span>} />
               <Row k="hc-agent" v={<span className="font-mono">{host?.snapshot?.agentVersion ?? 'not reporting'}</span>} />
@@ -104,12 +105,14 @@ export function SettingsPage({ theme, setTheme, go }: { theme: Theme; setTheme: 
 
           <ApiKeys />
 
-          <Section icon={<KeyRound size={15} />} title="Coming with later phases" sub="Planned Settings that need a later part of HomeCloud first.">
+          <Section icon={<KeyRound size={15} />} title="More settings" sub="These live on their own pages.">
             <div className="text-[12.5px]">
               {([
-                ['AWS connection and budget', 'Phase 7 · Hybrid AWS'],
-                ['Backup schedule', 'Phase 8 · Extras'],
-              ] as const).map(([what, when]) => <Row key={what} k={what} v={<span className="text-faint">{when}</span>} />)}
+                ['Users, roles and invite links', 'users', 'Users & access'],
+                ['AWS connection, stacks and budget', 'aws', 'AWS stacks · Costs & budgets'],
+                ['Backup schedule, passphrase and log archive', 'backups', 'Backups'],
+                ['Updates from GitHub', 'updates', 'Updates'],
+              ] as const).map(([what, key, page]) => <Row key={what} k={what} v={<button type="button" className="text-accent" onClick={() => go(key)}>{page}</button>} />)}
             </div>
           </Section>
         </div>
@@ -221,6 +224,53 @@ function Alerts() {
               try { await api('/v1/notifications/test', { method: 'POST' }); toast('Test push sent: check your phone'); } catch (er) { toast((er as Error).message, 'error'); } finally { setBusy(false); }
             }}>Send test push</Button>
           </form>
+        </div>
+      )}
+    </Section>
+  );
+}
+
+/** Phase 10 (ADR-0012): alarms by email through Amazon SES, with the homecloud AWS key. */
+function AlertEmail() {
+  const { toast } = useApp();
+  const [cfg, setCfg] = useState<{ enabled: boolean; from: string; to: string; available: boolean } | null>(null);
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+  const [busy, setBusy] = useState(false);
+  usePoll(async (alive) => {
+    const x = await api<{ enabled: boolean; from: string; to: string; available: boolean }>('/v1/notifications/email');
+    if (alive()) { setCfg(x); setFrom((f) => f || x.from); setTo((t) => t || x.to); }
+  }, 60_000, []);
+  const bad = (v: string) => (v && !/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(v) ? 'An email address like you@example.com.' : null);
+  const save = async (enabled: boolean) => {
+    setBusy(true);
+    try { setCfg(await api('/v1/notifications/email', { method: 'PUT', body: { enabled, from, to } })); toast(enabled ? 'Alarm email on' : 'Alarm email off'); }
+    catch (e) { toast((e as Error).message, 'error'); } finally { setBusy(false); }
+  };
+  return (
+    <Section icon={<Mail size={15} />} title="Alarm email" sub="Alarms also email you through Amazon SES (AWS: SES, about $0.10 per 1 000 emails). At most 20 an hour.">
+      {!cfg ? <Skeleton className="h-24" /> : !cfg.available ? <div className="text-[12.5px] text-muted">Needs the AWS connection (Hybrid AWS → AWS stacks) on this host.</div> : (
+        <div className="grid gap-3">
+          <ol className="m-0 pl-5 text-[12.5px] text-muted grid gap-1">
+            <li>AWS console → Amazon SES (region ap-south-1) → Identities → <b>Create identity</b> → Email address. Do it for the From address and for your own address, and click the link SES emails you.</li>
+            <li>Redeploy <b>hc-guardrails</b> (AWS stacks page) once, so the homecloud key may send email.</li>
+            <li>While SES is in its sandbox it only sends to verified addresses, which is exactly what alarms need.</li>
+          </ol>
+          <div className="grid sm:grid-cols-2 gap-3">
+            <Field label="From (verified in SES)" error={bad(from)}><input className={fieldCls(bad(from))} value={from} placeholder="alerts@example.com" onChange={(e) => setFrom(e.target.value.trim())} /></Field>
+            <Field label="To (you)" error={bad(to)}><input className={fieldCls(bad(to))} value={to} placeholder="you@example.com" onChange={(e) => setTo(e.target.value.trim())} /></Field>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <StatusPill tone={cfg.enabled ? 'green' : 'muted'}>{cfg.enabled ? 'on' : 'off'}</StatusPill>
+            {cfg.enabled
+              ? <Button disabled={busy} onClick={() => save(false)}>Turn off</Button>
+              : <Button variant="primary" disabled={busy || !from || !to || !!bad(from) || !!bad(to)} onClick={() => save(true)}>Turn on</Button>}
+            {cfg.enabled && (from !== cfg.from || to !== cfg.to) && <Button disabled={busy || !!bad(from) || !!bad(to)} onClick={() => save(true)}>Save addresses</Button>}
+            <Button disabled={busy || !cfg.enabled} onClick={async () => {
+              setBusy(true);
+              try { await api('/v1/notifications/email/test', { method: 'POST' }); toast(`Test email sent to ${cfg.to}`); } catch (e) { toast((e as Error).message, 'error'); } finally { setBusy(false); }
+            }}>Send test email</Button>
+          </div>
         </div>
       )}
     </Section>

@@ -88,7 +88,7 @@ export interface AuditEntry {
   detail: string | null;
 }
 
-export interface SessionInfo { username: string; totpEnrolled: boolean; expiresAt: number }
+export interface SessionInfo { username: string; totpEnrolled: boolean; expiresAt: number; role: import('./access.ts').Role }
 
 export interface CleanupPreview { items: { label: string; bytes: number }[]; totalBytes: number }
 
@@ -111,6 +111,7 @@ export * from './aws.ts';
 export * from './backups.ts';
 export * from './updates.ts';
 export * from './assistant.ts';
+export * from './access.ts';
 
 // ---------------------------------------------------------------- Phase 2: network resources (API views)
 export const SubnetType = z.enum(['public', 'private', 'data']);

@@ -26,6 +26,8 @@ export const GUARD = {
 
 export interface ComputeDeps {
   store: ComputeStore; net: NetStore; docker: Docker; audit: AuditFn; log: Log;
+  /** Phase 10 DNS records: extra aliases for an instance/service, and A records as hosts lines for a VPC. */
+  dns?: { aliases: (resourceId: string) => string[]; hosts: (vpcId: string) => string[] };
   lb: LbWriter; lbApiUrl: string | null; lbContainer: string | null;
   /** Phase 4: volumes attached to an instance, and releasing them once it's terminated. */
   mounts?: (instanceId: string) => { id: string; volume: string; target: string }[];
@@ -175,7 +177,8 @@ export class ComputeReconciler {
       const id = await docker.runWorkload({
         name: containerOf(r.id), hostname: r.name, image: runImage(r.image), cmd: r.cmd ? (JSON.parse(r.cmd) as string[]) : null,
         env, gpu: !!SIZES[r.size].gpu,
-        network: networkOf(r.subnet_id), aliases: [r.name, `${r.name}.home.internal`],
+        network: networkOf(r.subnet_id), aliases: [r.name, `${r.name}.home.internal`, ...(this.d.dns?.aliases(r.id) ?? [])],
+        extraHosts: this.d.dns?.hosts(sub.vpc_id),
         labels: { 'hc.kind': 'instance', 'hc.id': r.id, 'hc.name': r.name, 'hc.subnet': r.subnet_id, 'hc.vpc': sub.vpc_id, 'hc.volumes': wantVolumes },
         cpus: SIZES[r.size].cpus, memBytes: SIZES[r.size].memBytes, mounts: mounts.map((m) => ({ volume: m.volume, target: m.target })),
       });
@@ -341,7 +344,8 @@ export class ComputeReconciler {
       const tag = hex();
       await docker.runWorkload({
         name: `hc-${s.id}-r${s.revision}-${tag}`, hostname: `${s.name}-${tag}`, image: runImage(rev.image), env, gpu: !!SIZES[rev.size].gpu,
-        cmd: rev.cmd ? (JSON.parse(rev.cmd) as string[]) : null, network: networkOf(s.subnet_id), aliases: [s.name, `${s.name}.home.internal`],
+        cmd: rev.cmd ? (JSON.parse(rev.cmd) as string[]) : null, network: networkOf(s.subnet_id), aliases: [s.name, `${s.name}.home.internal`, ...(this.d.dns?.aliases(s.id) ?? [])],
+        extraHosts: this.d.dns?.hosts(sub.vpc_id),
         labels: { 'hc.kind': 'task', 'hc.service': s.id, 'hc.rev': String(s.revision), 'hc.name': s.name, 'hc.subnet': s.subnet_id, 'hc.vpc': sub.vpc_id },
         cpus: SIZES[rev.size].cpus, memBytes: SIZES[rev.size].memBytes,
       });

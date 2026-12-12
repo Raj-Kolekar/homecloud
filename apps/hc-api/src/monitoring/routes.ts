@@ -21,7 +21,12 @@ export interface MonitoringDeps {
   /** Phase 6: publish an alarm to its SNS topic; checks a topic id exists. */
   publish?: (topicId: string, subject: string, message: string) => Promise<void>;
   topicExists?: (topicId: string) => boolean;
+  /** Phase 10: alarm email through SES (AWS account guard applies); absent when AWS isn't enabled on this host. */
+  sendEmail?: (m: { from: string; to: string; subject: string; text: string }) => Promise<void>;
 }
+interface AlertEmail { enabled: boolean; from: string; to: string }
+const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,190}\.[a-z]{2,24}$/i;
+const EMAILS_PER_HOUR = 20;
 
 const Comparison = z.enum(['>', '>=', '<', '<=']);
 
@@ -37,6 +42,31 @@ export function registerMonitoringRoutes(app: FastifyInstance, d: MonitoringDeps
     return t;
   };
   const consoleUrl = () => getSetting<string | null>(db, 'consoleUrl', null);
+  const alertEmail = () => getSetting<AlertEmail>(db, 'alertEmail', { enabled: false, from: '', to: '' });
+
+  // Phase 10 (ADR-0012): alarms can also email you (SES). At most 20 an hour, so a flapping alarm can't flood the inbox.
+  let sent: number[] = [];
+  const email = async (a: AlarmRow, to: AlarmState, value: number | null) => {
+    const cfg = alertEmail();
+    if (!cfg.enabled || !d.sendEmail) return;
+    const now = Date.now();
+    sent = sent.filter((t) => now - t < 3_600_000);
+    if (sent.length >= EMAILS_PER_HOUR) { audit(null, 'alarms', 'SendAlarmEmail', a.id, 'FAILED', `skipped: ${EMAILS_PER_HOUR} emails in the last hour`); return; }
+    sent.push(now);
+    const t = d.resolve(a.target);
+    const base = consoleUrl();
+    const subject = to === 'ALARM' ? `[HomeCloud] ALARM: ${a.name}` : `[HomeCloud] OK again: ${a.name}`;
+    const text = [
+      to === 'ALARM' ? `The alarm "${a.name}" went off.` : `The alarm "${a.name}" is back to normal.`, '',
+      `Target:     ${t.name ?? a.target ?? 'HomeCloud'}`,
+      `Value:      ${value ?? '—'} (rule: ${a.comparison} ${a.threshold} for ${a.for_minutes} min)`,
+      `When:       ${new Date(now).toISOString()}`,
+      ...(base ? ['', `Open it:    ${base.replace(/\/$/, '')}/#/${t.page ?? 'alarms'}`] : []),
+      '', '— HomeCloud (sent through Amazon SES)',
+    ].join('\n');
+    try { await d.sendEmail({ from: cfg.from, to: cfg.to, subject, text }); audit(null, 'alarms', 'SendAlarmEmail', a.id, 'OK', `${to} → ${cfg.to}`); }
+    catch (e) { audit(null, 'alarms', 'SendAlarmEmail', a.id, 'FAILED', (e as Error).message.slice(0, 200)); }
+  };
 
   const notify = async (a: AlarmRow, to: AlarmState, value: number | null) => {
     if (a.topic_id && d.publish) {
@@ -44,6 +74,7 @@ export function registerMonitoringRoutes(app: FastifyInstance, d: MonitoringDeps
       await d.publish(a.topic_id, `${to === 'ALARM' ? 'ALARM' : 'OK'}: ${a.name}`, JSON.stringify({ alarm: a.name, id: a.id, state: to, value, target: t0.name ?? a.target, query: a.query, threshold: a.threshold }))
         .catch((e) => d.log.warn({ err: String(e), alarm: a.id }, 'topic publish failed'));
     }
+    await email(a, to, value);
     if (!d.ntfy) return;
     const t = d.resolve(a.target);
     const base = consoleUrl();
@@ -62,6 +93,24 @@ export function registerMonitoringRoutes(app: FastifyInstance, d: MonitoringDeps
     (actor, action, resource, result, detail) => audit(null, actor, action, resource, result, detail), d.log);
 
   app.get('/v1/notifications', async () => ({ topic: topic(), consoleUrl: consoleUrl(), enabled: !!d.ntfy }));
+  app.get('/v1/notifications/email', async () => ({ ...alertEmail(), available: !!d.sendEmail }));
+  app.put('/v1/notifications/email', async (req) => {
+    const b = z.object({ enabled: z.boolean(), from: z.string().max(254), to: z.string().max(254) }).parse(req.body);
+    if (b.enabled && !d.sendEmail) throw new HttpError(503, 'Email needs the AWS connection (Hybrid AWS) on this host.');
+    for (const [k, v] of [['From', b.from], ['To', b.to]] as const) if ((b.enabled || v) && !EMAIL.test(v)) throw new HttpError(400, `${k}: an email address like you@example.com.`);
+    setSetting(db, 'alertEmail', b);
+    audit(req, who(req), 'SetAlertEmail', null, 'OK', b.enabled ? `${b.from} → ${b.to}` : 'off');
+    return { ...b, available: !!d.sendEmail };
+  });
+  app.post('/v1/notifications/email/test', async (req) => {
+    const cfg = alertEmail();
+    if (!d.sendEmail) throw new HttpError(503, 'Email needs the AWS connection (Hybrid AWS) on this host.');
+    if (!EMAIL.test(cfg.from) || !EMAIL.test(cfg.to)) throw new HttpError(400, 'Save a From and a To address first.');
+    try { await d.sendEmail({ from: cfg.from, to: cfg.to, subject: '[HomeCloud] Test email', text: 'If you can read this, HomeCloud alarms can email you.\n\n— HomeCloud (sent through Amazon SES)' }); }
+    catch (e) { throw new HttpError(502, (e as Error).message.slice(0, 300)); }
+    audit(req, who(req), 'TestAlertEmail', null, 'OK', cfg.to);
+    return { ok: true };
+  });
   app.post('/v1/notifications', async (req) => {
     const b = z.object({ consoleUrl: z.string().url().max(200) }).parse(req.body);
     if (!/^https?:\/\//.test(b.consoleUrl)) throw new HttpError(400, 'Console address: start with https:// (or http:// for the laptop).');

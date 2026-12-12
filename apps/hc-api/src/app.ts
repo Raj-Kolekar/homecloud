@@ -44,6 +44,9 @@ import { registerBackupRoutes } from './backup/routes.ts';
 import { registerUpdateRoutes } from './updates/routes.ts';
 import { registerAssistantRoutes } from './assistant/routes.ts';
 import { volumeName } from './storage/store.ts';
+import { accessOf, registerAccessRoutes, viewerRefusal } from './auth/access.ts';
+import { DnsRecords, type DnsWorld } from './compute/dns.ts';
+import { AutoScaler, registerScalingRoutes } from './compute/autoscaling.ts';
 
 export interface Deps { config: Config; db: Db; store: HostStore; docker: Docker; /** Phase 7: tests pass a fake AWS and a clock. */ aws?: AwsApi; awsClock?: () => Date }
 
@@ -52,7 +55,7 @@ interface SessionRow { id_hash: string; user_id: number; totp_ok: number; create
 
 declare module 'fastify' {
   interface FastifyRequest { user?: UserRow; session?: SessionRow; sigv4?: boolean; rawBody?: string; apiKey?: string }
-  interface FastifyInstance { netReconciler: NetReconciler; computeReconciler: ComputeReconciler; storage: { start: () => void; stop: () => void }; monitoring: { start: () => void; stop: () => void }; appsvc: AppSvc; stacks: StackEngine; backups: ReturnType<typeof registerBackupRoutes>; updates: ReturnType<typeof registerUpdateRoutes>; assistant: ReturnType<typeof registerAssistantRoutes>; awsSide: { start: () => void; stop: () => void; tick: () => Promise<void> } }
+  interface FastifyInstance { netReconciler: NetReconciler; computeReconciler: ComputeReconciler; storage: { start: () => void; stop: () => void }; monitoring: { start: () => void; stop: () => void }; appsvc: AppSvc; stacks: StackEngine; backups: ReturnType<typeof registerBackupRoutes>; updates: ReturnType<typeof registerUpdateRoutes>; assistant: ReturnType<typeof registerAssistantRoutes>; autoscaler: AutoScaler; awsSide: { start: () => void; stop: () => void; tick: () => Promise<void> } }
 }
 
 const COOKIE = 'hc_session';
@@ -125,6 +128,10 @@ export function buildApp({ config, db, store, docker, aws, awsClock }: Deps): Fa
     }
     if (now - session.last_seen > 60_000) db.prepare('UPDATE sessions SET last_seen = ? WHERE id_hash = ?').run(now, session.id_hash);
     const user = db.prepare('SELECT * FROM users WHERE id = ?').get(session.user_id) as UserRow | undefined;
+    if (user && accessOf(db, user.id).disabled) { // disabled by an admin: every session ends (ADR-0011)
+      db.prepare('DELETE FROM sessions WHERE user_id = ?').run(user.id);
+      return null;
+    }
     return user ? { user, session } : null;
   }
 
@@ -187,13 +194,18 @@ export function buildApp({ config, db, store, docker, aws, awsClock }: Deps): Fa
     // CSRF: browsers can't add custom headers cross-site without CORS, and we never send CORS headers.
     if (req.method !== 'GET' && req.headers['x-hc-csrf'] !== '1') return reply.code(403).send({ error: 'missing x-hc-csrf header' });
 
-    if (url.startsWith('/v1/auth/login')) return;
+    if (url.startsWith('/v1/auth/login') || url.startsWith('/v1/auth/invite/')) return; // invite pages: the token is the key
     const s = loadSession(req);
     if (!s) return reply.code(401).send({ error: 'not signed in' });
     req.user = s.user;
     req.session = s.session;
     if (url.startsWith('/v1/auth/')) return; // TOTP setup/verify/logout work before the second factor
     if (!s.session.totp_ok) return reply.code(401).send({ error: 'second factor required' });
+    // Roles (ADR-0011): Read-only users look but don't change, and don't read data contents.
+    if (accessOf(db, s.user.id).role === 'viewer') {
+      const why = viewerRefusal(req.method, url, req.query);
+      if (why) return reply.code(403).send({ error: why });
+    }
   });
 
   // Signed requests: keep the exact body bytes (the signature covers them), then check the signature.
@@ -224,6 +236,9 @@ export function buildApp({ config, db, store, docker, aws, awsClock }: Deps): Fa
     }
     const u = db.prepare('SELECT * FROM users WHERE username = ?').get(k.owner) as UserRow | undefined;
     if (!u) return reply.code(401).send({ error: 'The owner of this key no longer exists.' });
+    const access = accessOf(db, u.id); // a key can't do more than its owner can now
+    if (access.disabled) return reply.code(401).send({ error: 'The owner of this key is disabled.' });
+    if (access.role === 'viewer' && req.method !== 'GET') return reply.code(403).send({ error: 'The owner of this key is Read-only.' });
     req.user = u;
     req.apiKey = parts.keyId;
     appsvc!.keys.touch(parts.keyId);
@@ -253,6 +268,10 @@ export function buildApp({ config, db, store, docker, aws, awsClock }: Deps): Fa
       fail(key);
       audit(req, body.username, 'SignIn', null, 'FAILED', 'wrong username or password');
       return reply.code(401).send({ error: 'Wrong username or password.' });
+    }
+    if (accessOf(db, user.id).disabled) {
+      audit(req, body.username, 'SignIn', null, 'FAILED', 'user is disabled');
+      return reply.code(403).send({ error: 'This user is disabled. Ask an admin.' });
     }
     const token = newToken();
     const now = Date.now();
@@ -299,6 +318,7 @@ export function buildApp({ config, db, store, docker, aws, awsClock }: Deps): Fa
     username: req.user!.username,
     totpEnrolled: !!req.user!.totp_enrolled,
     expiresAt: req.session!.last_seen + idleMs,
+    role: accessOf(db, req.user!.id).role,
   }));
 
   app.post('/v1/auth/logout', async (req, reply) => {
@@ -569,8 +589,21 @@ export function buildApp({ config, db, store, docker, aws, awsClock }: Deps): Fa
   });
   let appsvc: AppSvc | null = null;
   let backups: ReturnType<typeof registerBackupRoutes> | null = null; // Phase 8.1, created further down // Phase 6, created below (it needs the reconciler too)
+  // Phase 10 DNS records (ADR-0012): what they can point at, and the records themselves.
+  const dnsRecords = new DnsRecords(db);
+  const dnsWorld = (): DnsWorld => {
+    const vpcOf = (subnetId: string) => netStore.subnetOrNull(subnetId)?.vpc_id ?? null;
+    return {
+      resources: [
+        ...computeStore.instanceRows().filter((i) => i.desired !== 'terminated').map((i) => ({ id: i.id, name: i.name, kind: 'instance' as const, vpcId: vpcOf(i.subnet_id) })),
+        ...computeStore.serviceRows().map((s) => ({ id: s.id, name: s.name, kind: 'service' as const, vpcId: vpcOf(s.subnet_id) })),
+      ],
+      vpcIds: new Set(netStore.vpcRows().map((v) => v.id)),
+    };
+  };
   const computeReconciler = new ComputeReconciler({
     store: computeStore, net: netStore, docker, log: app.log,
+    dns: { aliases: (id) => dnsRecords.aliasesFor(id, dnsWorld()), hosts: (vpc) => dnsRecords.hostsFor(vpc) },
     audit: (actor, action, resource, result, detail) => audit(null, actor, action, resource, result, detail),
     lb: new LbWriter(config.lbDir), lbApiUrl: config.lbApiUrl, lbContainer: config.lbContainer,
     mounts: (id) => storageStore.mountsOf(id), releaseVolumes: (id) => { storageStore.releaseFrom(id); },
@@ -579,7 +612,7 @@ export function buildApp({ config, db, store, docker, aws, awsClock }: Deps): Fa
   });
   app.decorate('computeReconciler', computeReconciler);
   registerComputeRoutes(app, {
-    db, store: computeStore, net: netStore, reconciler: computeReconciler, docker, audit,
+    db, store: computeStore, net: netStore, reconciler: computeReconciler, docker, audit, dns: { records: dnsRecords, world: dnsWorld },
     volumes: { check: (v, p) => { storageStore.checkAttachAtLaunch(v, p); }, attach: (v, i, p) => storageStore.attachRaw(v, i, p) },
     envRefs: (env) => appsvc?.checkRefs(env),
   });
@@ -607,6 +640,11 @@ export function buildApp({ config, db, store, docker, aws, awsClock }: Deps): Fa
     vm: config.vmUrl ? new Vm(config.vmUrl) : null, vl: config.vlUrl ? new Vl(config.vlUrl) : null, ntfy,
     publish: (id, subject, message) => svc6.publish(id, subject, message),
     topicExists: (id) => { try { svc6.topics.get(id); return true; } catch { return false; } },
+    ...(config.aws.enabled ? { sendEmail: async (m: { from: string; to: string; subject: string; text: string }) => {
+      const api = await awsSide.guardedApi();
+      if (typeof api === 'string') throw new Error(api);
+      await api.sendEmail(m);
+    } } : {}),
     metricsText: async () => {
       const mem = readMeminfo();
       const buckets = await storage.buckets().catch(() => []);
@@ -628,7 +666,11 @@ export function buildApp({ config, db, store, docker, aws, awsClock }: Deps): Fa
       return { name: t, page: 'buckets' };
     },
   });
-  app.decorate('monitoring', { start: () => { stats.start(); monitoring.start(); }, stop: () => { stats.stop(); monitoring.stop(); } });
+  // Phase 10 Auto Scaling (ADR-0012): target tracking on the CPU samples the collector already has.
+  const scaler = new AutoScaler({ db, store: computeStore, samples: () => stats.samples, audit, kick: () => computeReconciler.kick() });
+  registerScalingRoutes(app, scaler, { db, audit, store: computeStore });
+  app.decorate('autoscaler', scaler);
+  app.decorate('monitoring', { start: () => { stats.start(); monitoring.start(); scaler.start(); }, stop: () => { stats.stop(); monitoring.stop(); scaler.stop(); } });
 
   // ------------------------------------------------------------ Phase 7: hybrid AWS
   const awsSide = registerAwsRoutes(app, {
@@ -642,6 +684,13 @@ export function buildApp({ config, db, store, docker, aws, awsClock }: Deps): Fa
   backups = registerBackupRoutes(app, {
     db, audit, log: app.log, kms: config.kmsUrl ? new Kms(config.kmsUrl) : null, timeZone: config.aws.timeZone, now: awsClock,
     target: () => awsSide.backupTarget(),
+    // Phase 10 log archive: one day of every log line from VictoriaLogs, streamed (newline JSON).
+    ...(config.vlUrl ? { logs: async (start: number, end: number) => {
+      const q = new URLSearchParams({ query: '*', start: new Date(start).toISOString(), end: new Date(end).toISOString() });
+      const r = await fetch(`${config.vlUrl!.replace(/\/$/, '')}/select/logsql/query?${q}`, { signal: AbortSignal.timeout(10 * 60_000) });
+      if (!r.ok || !r.body) throw new Error(`log export failed: HTTP ${r.status}`);
+      return Readable.fromWeb(r.body as import('node:stream/web').ReadableStream<Uint8Array>);
+    } } : {}),
     notify: async (title, message) => {
       const topic = getSetting<string | null>(db, 'ntfyTopic', null);
       if (ntfy && topic) await ntfy.push(topic, { title, message, priority: 'high', tags: ['floppy_disk'] });
@@ -656,6 +705,7 @@ export function buildApp({ config, db, store, docker, aws, awsClock }: Deps): Fa
 
   // ------------------------------------------------------------ custom dashboards (CloudWatch dashboards)
   registerDashboardRoutes(app, { db, audit });
+  registerAccessRoutes(app, { db, audit, limited, fail });
 
   // ------------------------------------------------------------ Phase 8.2: updates from the Console
   const updates = registerUpdateRoutes(app, {

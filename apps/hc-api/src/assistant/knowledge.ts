@@ -59,7 +59,49 @@ export function chunkMarkdown(md: string, source: string): Chunk[] {
 }
 
 interface Row { id: number; source: string; heading: string; text: string; vec: Float32Array }
-export interface Hit { source: string; heading: string; text: string; score: number }
+/** score = meaning (cosine, what the docs/general cut-off uses); keyword = BM25 share of the best keyword match (0–1). */
+export interface Hit { source: string; heading: string; text: string; score: number; keyword: number }
+
+// ------------------------------------------------------------ keywords (Phase 10: hybrid search)
+// Meaning search blurs exact terms ("5 crashes in 5 minutes" vs "keeps crashing"); BM25 finds them. The two rankings are
+// merged with Reciprocal Rank Fusion (k = 60), the usual way to combine rankings whose scores aren't comparable.
+const STOP = new Set('a an and are as at be but by can do does for from how i if in into is it its me my of on or so than that the then there these this to was what when where which who why will with you your homecloud'.split(' '));
+export function terms(text: string): string[] {
+  return (text.toLowerCase().match(/[a-z0-9]+/g) ?? []).filter((w) => w.length > 1 && !STOP.has(w))
+    .map(stem);
+}
+/** A tiny English stemmer: crashing/crashes/crashed → crash, instances → instance, limits → limit. */
+function stem(w: string): string {
+  if (w.length > 5 && w.endsWith('ing')) return w.slice(0, -3);
+  if (w.length > 4 && /(ss|x|z|ch|sh)es$/.test(w)) return w.slice(0, -2);
+  if (w.length > 3 && w.endsWith('s') && !w.endsWith('ss')) return w.slice(0, -1);
+  if (w.length > 4 && w.endsWith('ed')) return w.slice(0, -2);
+  return w;
+}
+class Bm25 {
+  private docs: Map<string, number>[] = [];
+  private len: number[] = [];
+  private df = new Map<string, number>();
+  private avg = 1;
+  constructor(texts: string[]) {
+    for (const t of texts) {
+      const tf = new Map<string, number>();
+      const ws = terms(t);
+      for (const w of ws) tf.set(w, (tf.get(w) ?? 0) + 1);
+      for (const w of tf.keys()) this.df.set(w, (this.df.get(w) ?? 0) + 1);
+      this.docs.push(tf); this.len.push(ws.length);
+    }
+    this.avg = this.len.reduce((a, b) => a + b, 0) / Math.max(1, this.len.length) || 1;
+  }
+  scores(query: string): number[] {
+    const q = [...new Set(terms(query))], n = this.docs.length, k1 = 1.2, b = 0.75;
+    return this.docs.map((tf, i) => q.reduce((s, w) => {
+      const f = tf.get(w); if (!f) return s;
+      const idf = Math.log(1 + (n - (this.df.get(w) ?? 0) + 0.5) / ((this.df.get(w) ?? 0) + 0.5));
+      return s + idf * ((f * (k1 + 1)) / (f + k1 * (1 - b + (b * this.len[i]!) / this.avg)));
+    }, 0));
+  }
+}
 
 const norm = (v: number[]): Float32Array => {
   const f = Float32Array.from(v);
@@ -87,7 +129,9 @@ export class Knowledge {
   private load(): void {
     const rows = this.db.prepare('SELECT id, source, heading, text, embedding FROM assistant_chunks WHERE model = ?').all(this.model) as { id: number; source: string; heading: string; text: string; embedding: Uint8Array }[];
     this.rows = rows.map((r) => ({ ...r, vec: new Float32Array(r.embedding.buffer.slice(r.embedding.byteOffset, r.embedding.byteOffset + r.embedding.byteLength)) }));
+    this.bm25 = new Bm25(this.rows.map((r) => `${r.heading} ${r.text}`));
   }
+  private bm25 = new Bm25([]);
 
   /** Brings the index in line with the docs: embeds new or changed chunks only, drops the rest. */
   async sync(): Promise<{ added: number; removed: number }> {
@@ -134,7 +178,13 @@ export class Knowledge {
       for (let i = 0; i < q.length; i++) s += q[i]! * r.vec[i]!;
       return { r, s };
     });
-    scored.sort((a, b) => b.s - a.s);
-    return scored.slice(0, k).map(({ r, s }) => ({ source: r.source, heading: r.heading, text: r.text, score: Math.round(s * 1000) / 1000 }));
+    // Hybrid: rank by meaning and by keywords, merge with Reciprocal Rank Fusion.
+    const kw = this.bm25.scores(question);
+    const top = Math.max(0, ...kw);
+    const rank = (vals: number[]) => { const r = new Map<number, number>(); vals.map((v, i) => [v, i] as const).filter(([v]) => v > 0).sort((a, b) => b[0] - a[0]).forEach(([, i], n) => r.set(i, n + 1)); return r; };
+    const byMeaning = rank(scored.map((x) => x.s + 1)), byWords = rank(kw);
+    const fused = scored.map((x, i) => ({ ...x, i, f: 1 / (60 + byMeaning.get(i)!) + (byWords.has(i) ? 1 / (60 + byWords.get(i)!) : 0) }));
+    fused.sort((a, b) => b.f - a.f);
+    return fused.slice(0, k).map(({ r, s, i }) => ({ source: r.source, heading: r.heading, text: r.text, score: Math.round(s * 1000) / 1000, keyword: top ? Math.round((kw[i]! / top) * 100) / 100 : 0 }));
   }
 }
