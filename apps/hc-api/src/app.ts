@@ -2,7 +2,7 @@
 //   1. the Console (browser): session cookie + TOTP, CSRF header on every change
 //   2. hc-agent (Windows): bearer token, /v1/agent/* only
 //   3. health checks: /healthz
-import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
+import Fastify, { LogController, type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 import { z, ZodError } from 'zod';
 import {
   CommandResult, GiB, HostSnapshot, Limits, PLATFORM_SERVICES, PowerProfile,
@@ -62,7 +62,7 @@ export function buildApp({ config, db, store, docker, aws, awsClock }: Deps): Fa
   const app = Fastify({ logger: { level: process.env.LOG_LEVEL ?? 'info' }, trustProxy: (_addr: string, hop: number) => hop === 0, bodyLimit: 256 * 1024,
     // No "incoming request"/"request completed" pair for every call (~100 lines a minute per open Console tab): the
     // hook below logs what matters, slow requests and failures, with their route.
-    disableRequestLogging: true });
+    logController: new LogController({ disableRequestLogging: true }) });
   // hc-agent posts every 2 s and the stream stays open: keep those out of the request log.
   const quiet = { logLevel: 'warn' as const };
   // Name slow requests in the log (the default "request completed" line has no route). Long-polls/streams and the

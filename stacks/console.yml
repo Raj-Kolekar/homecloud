@@ -126,7 +126,9 @@ services:
     mem_limit: 96m
     cpus: 0.5
     healthcheck:
-      test: ["CMD", "traefik", "healthcheck", "--ping", "--ping.entrypoint=internal", "--entrypoints.internal.address=:8081"]
+      # A plain request to the ping endpoint (0.1 s). `traefik healthcheck` starts a second Traefik with default
+      # settings and took ~24 s on 2026-12-12, past the 3 s timeout, so hc-lb showed unhealthy while it was fine.
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8081/ping"]
       interval: 15s
       timeout: 3s
       retries: 3
