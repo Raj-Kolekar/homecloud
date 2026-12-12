@@ -12,11 +12,11 @@ import { asDocker, fakeDocker } from './fake-docker.ts';
 import { createServer } from 'node:http';
 import { Garage } from '../src/storage/garage.ts';
 
-async function stack() {
+async function stack(garage: Config['garage'] = null) {
   const config: Config = {
     port: 0, host: '127.0.0.1', dataDir: ':memory:', agentToken: 'd'.repeat(40), dockerUrl: 'http://x', consoleHealthUrl: null,
     sessionIdleMin: 30, cookieSecure: false, defaultWorkloadRamGiB: 2.5, reservedCidrs: [], lbDir: null, lbApiUrl: null, lbContainer: null,
-    garage: null, s3PublicEndpoint: 'http://127.0.0.1:3900', vmUrl: null, vlUrl: null, ntfyUrl: null, kmsUrl: null, sqsUrl: null, vpceToken: null, updater: null, aws: { enabled: false, region: 'ap-south-1', accountId: null, templateDir: 'aws/cfn', stopAt: '23:00', timeZone: 'Asia/Kolkata' },
+    garage, s3PublicEndpoint: 'http://127.0.0.1:3900', vmUrl: null, vlUrl: null, ntfyUrl: null, kmsUrl: null, sqsUrl: null, vpceToken: null, updater: null, aws: { enabled: false, region: 'ap-south-1', accountId: null, templateDir: 'aws/cfn', stopAt: '23:00', timeZone: 'Asia/Kolkata' },
   };
   const db = openDb(':memory:');
   db.prepare('INSERT INTO users (username, pass_hash, created_at) VALUES (?, ?, ?)').run('tester', hashPassword('test-password-123'), Date.now());
@@ -153,4 +153,64 @@ test('garage: a new hc-api key gets access back to buckets made with the old key
     assert.deepEqual(grants, [{ bucketId: 'b1', accessKeyId: own, permissions: { read: true, write: true, owner: true } }]);
     assert.deepEqual(await g.ensureOwnAccess(), [], 'second run changes nothing');
   } finally { srv.close(); }
+});
+
+test('photos: versioning keeps old copies, restores them, lists recently deleted; thumbnails; hidden files stay hidden', async () => {
+  const { fakeGarage } = await import('../../../tests/e2e/fake-garage.ts');
+  const g = await fakeGarage();
+  try {
+    const { app, h, post, get } = await stack({ adminUrl: g.adminUrl, s3Url: g.s3Url, adminToken: 'a'.repeat(32), keyId: `GK${'1'.repeat(24)}`, secret: 'b'.repeat(64) });
+    const put = (key: string, body: string, type = 'image/jpeg') => app.inject({ method: 'PUT', url: `/v1/buckets/pics/objects?key=${encodeURIComponent(key)}`, headers: { ...h, 'content-type': 'application/octet-stream', 'x-file-type': type, 'content-length': String(body.length) }, payload: body });
+    assert.equal((await post('/v1/buckets', { name: 'pics' })).statusCode, 200);
+    assert.equal((await get('/v1/buckets'))[0].versioning, false, 'off by default, like S3');
+
+    // Off: replacing keeps nothing.
+    await put('cat.jpg', 'v1');
+    await put('cat.jpg', 'v2');
+    assert.deepEqual(await get('/v1/buckets/pics/versions?key=cat.jpg'), []);
+
+    // On: the old copy is kept on replace and on delete.
+    assert.equal((await app.inject({ method: 'PUT', url: '/v1/buckets/pics/versioning', headers: h, payload: { enabled: true } })).json().versioning, true);
+    await put('cat.jpg', 'v3');
+    const vs = await get('/v1/buckets/pics/versions?key=cat.jpg');
+    assert.equal(vs.length, 1);
+    assert.equal((await app.inject({ url: `/v1/buckets/pics/object?key=.hc/versions/cat.jpg/${vs[0].id}`, headers: h })).body, 'v2');
+
+    // Restore brings v2 back; the v3 it replaces is kept too.
+    await new Promise((r) => setTimeout(r, 5)); // distinct millisecond ids
+    assert.equal((await post('/v1/buckets/pics/versions/restore', { key: 'cat.jpg', id: vs[0].id })).statusCode, 200);
+    assert.equal((await app.inject({ url: '/v1/buckets/pics/object?key=cat.jpg', headers: h })).body, 'v2');
+    assert.equal((await get('/v1/buckets/pics/versions?key=cat.jpg')).length, 2);
+
+    // Delete: the file is gone but shows up in Recently deleted.
+    await app.inject({ method: 'DELETE', url: '/v1/buckets/pics/object?key=cat.jpg', headers: h });
+    const gone = await get('/v1/buckets/pics/deleted');
+    assert.equal(gone.length, 1);
+    assert.equal(gone[0].key, 'cat.jpg');
+
+    // Thumbnails: only small WebP/JPEG; served inline and cacheable; dropped when the photo changes.
+    await put('dog.jpg', 'woof');
+    const thumb = (type: string) => app.inject({ method: 'PUT', url: '/v1/buckets/pics/thumb?key=dog.jpg', headers: { ...h, 'content-type': 'application/octet-stream', 'x-file-type': type, 'content-length': '4' }, payload: 'tiny' });
+    assert.equal((await thumb('text/html')).statusCode, 400);
+    assert.equal((await thumb('image/webp')).statusCode, 200);
+    const t = await app.inject({ url: '/v1/buckets/pics/thumb?key=dog.jpg&v=1', headers: h });
+    assert.equal(t.statusCode, 200);
+    assert.match(String(t.headers['cache-control']), /max-age=604800/);
+    assert.match(String(t.headers['content-disposition']), /^inline/);
+    await put('dog.jpg', 'woof2');
+    const t2 = await app.inject({ url: '/v1/buckets/pics/thumb?key=dog.jpg&v=2', headers: h });
+    assert.equal(t2.statusCode, 404);
+    assert.equal(t2.headers['cache-control'], undefined, 'a missing thumbnail is never cached');
+
+    // HomeCloud's own files are hidden and can't be written as normal files.
+    const list = await get('/v1/buckets/pics/objects');
+    assert.deepEqual(list.folders, []);
+    assert.deepEqual(list.objects.map((o: { key: string }) => o.key), ['dog.jpg']);
+    assert.equal((await put('.hc/versions/x/0000000000001', 'evil')).statusCode, 400);
+
+    // Purge needs the typed bucket name.
+    assert.equal((await post('/v1/buckets/pics/versions/purge', { confirm: 'nope' })).statusCode, 400);
+    assert.ok((await post('/v1/buckets/pics/versions/purge', { confirm: 'pics' })).json().removed >= 3);
+    assert.deepEqual(await get('/v1/buckets/pics/deleted'), []);
+  } finally { await g.close(); }
 });

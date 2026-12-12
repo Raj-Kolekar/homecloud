@@ -2,7 +2,7 @@
 import { Readable } from 'node:stream';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
-import { checkBucketName, formatMem, SHARE_EXPIRY, type BucketView, type ObjectListView, type StorageStatus } from '@homecloud/shared';
+import { checkBucketName, formatMem, HIDDEN_PREFIX, SHARE_EXPIRY, VERSION_KEEP, type BucketView, type DeletedObjectView, type ObjectListView, type ObjectVersionView, type StorageStatus } from '@homecloud/shared';
 import type { Docker } from '../docker.ts';
 import { HttpError } from '../net/store.ts';
 import type { ComputeStore } from '../compute/store.ts';
@@ -71,10 +71,13 @@ export function registerStorageRoutes(app: FastifyInstance, d: StorageDeps): { s
     await bootstrap();
     const list = await g.listBuckets();
     const infos = await Promise.all(list.map((b) => g.bucketById(b.id)));
-    const out: BucketView[] = infos.map((i) => ({
-      name: i.globalAliases[0] ?? i.id.slice(0, 12), id: i.id, createdAt: Date.parse(i.created), objects: i.objects, bytes: i.bytes,
-      quotaBytes: i.quotas.maxSize, keys: i.keys.filter((k) => k.accessKeyId !== g.keyId).map((k) => ({ id: k.accessKeyId, name: k.name })),
-    }));
+    const out: BucketView[] = infos.map((i) => {
+      const name = i.globalAliases[0] ?? i.id.slice(0, 12);
+      return {
+        name, id: i.id, createdAt: Date.parse(i.created), objects: i.objects, bytes: i.bytes, versioning: store.versioning(name),
+        quotaBytes: i.quotas.maxSize, keys: i.keys.filter((k) => k.accessKeyId !== g.keyId).map((k) => ({ id: k.accessKeyId, name: k.name })),
+      };
+    });
     return out.sort((a, b) => a.name.localeCompare(b.name));
     // Asked by the metrics scrape (15 s), the Overview (15 s) and the bucket pages (10 s): a 3 s cache always missed.
     // Changes made here refresh it at once (fresh()); uploads from the aws CLI show up within 30 s.
@@ -114,12 +117,13 @@ export function registerStorageRoutes(app: FastifyInstance, d: StorageDeps): { s
   app.delete('/v1/buckets/:name', async (req) => {
     const { name } = z.object({ name: BucketName }).parse(req.params);
     const b = await bucket(name);
-    if (b.objects > 0) throw new HttpError(409, `${name} still has ${b.objects} object(s). Delete them first; HomeCloud never deletes your files in bulk by accident.`);
+    if (b.objects > 0) throw new HttpError(409, `${name} still has ${b.objects} object(s) (saved versions and thumbnails count too: Settings → Versioning can remove them). Delete them first; HomeCloud never deletes your files in bulk by accident.`);
     try {
       for (const k of b.keys) await need().deleteKey(k.id);
       await need().deleteBucket(b.id);
     } catch (e) { throw friendly(e); }
     for (const s of store.shares(name)) store.revokeShare(s.id);
+    store.setVersioning(name, false);
     audit(req, who(req), 'DeleteBucket', name, 'OK');
     await fresh();
     return { ok: true };
@@ -129,12 +133,13 @@ export function registerStorageRoutes(app: FastifyInstance, d: StorageDeps): { s
   app.get('/v1/buckets/:name/objects', async (req): Promise<ObjectListView> => {
     const { name } = z.object({ name: BucketName }).parse(req.params);
     const q = z.object({ prefix: z.string().max(1024).default(''), token: z.string().max(2048).optional() }).parse(req.query);
+    if (q.prefix.startsWith(HIDDEN_PREFIX)) throw new HttpError(400, 'That folder holds HomeCloud\'s own files (versions, thumbnails).');
     await bucket(name);
     try {
       const r = await need().list(name, q.prefix, q.token);
       return {
-        prefix: q.prefix, folders: r.prefixes, next: r.next,
-        objects: r.objects.filter((o) => o.key !== q.prefix).map((o) => ({ key: o.key, name: o.key.slice(q.prefix.length), size: o.size, lastModified: Date.parse(o.lastModified) })),
+        prefix: q.prefix, folders: r.prefixes.filter((f) => f !== HIDDEN_PREFIX), next: r.next,
+        objects: r.objects.filter((o) => o.key !== q.prefix && !o.key.startsWith(HIDDEN_PREFIX)).map((o) => ({ key: o.key, name: o.key.slice(q.prefix.length), size: o.size, lastModified: Date.parse(o.lastModified) })),
       };
     } catch (e) { throw friendly(e); }
   });
@@ -143,6 +148,7 @@ export function registerStorageRoutes(app: FastifyInstance, d: StorageDeps): { s
     const { name } = z.object({ name: BucketName }).parse(req.params);
     const { key } = z.object({ key: z.string().min(1).max(1024) }).parse(req.query);
     if (/^\/|\.\.\/|\/\//.test(key)) throw new HttpError(400, 'File name: no leading "/", "../" or "//".');
+    if (key.startsWith(HIDDEN_PREFIX)) throw new HttpError(400, `File name: "${HIDDEN_PREFIX}" is reserved for HomeCloud's versions and thumbnails.`);
     const size = Number(req.headers['content-length'] ?? NaN);
     if (!Number.isFinite(size)) throw new HttpError(411, 'Upload size unknown (missing Content-Length).');
     if (size > MAX_UPLOAD) throw new HttpError(413, `Files up to 1 GB can be uploaded from the Console (this one is ${formatMem(size)}). Use the aws CLI for bigger ones.`);
@@ -150,17 +156,20 @@ export function registerStorageRoutes(app: FastifyInstance, d: StorageDeps): { s
     if (b.quotaBytes !== null && b.bytes + size > b.quotaBytes) {
       throw new HttpError(409, `Not enough room in ${name}: this file is ${formatMem(size)}, but only ${formatMem(Math.max(0, b.quotaBytes - b.bytes))} of its ${formatMem(b.quotaBytes)} limit is free.`);
     }
+    const kept = b.versioning ? await saveVersion(name, key) : false;
     try { await need().put(name, key, req.body as Readable, size, String(req.headers['x-file-type'] ?? 'application/octet-stream')); }
     catch (e) { throw friendly(e); }
-    audit(req, who(req), 'PutObject', name, 'OK', `${key} (${formatMem(size)})`);
+    await dropThumb(name, key); // the browser sends a new one right after an image upload
+    audit(req, who(req), 'PutObject', name, 'OK', `${key} (${formatMem(size)})${kept ? ' · previous version kept' : ''}`);
     await fresh();
     return { ok: true, key, size };
   });
 
   const SAFE_INLINE = /^(image\/(png|jpe?g|gif|webp|avif|bmp)|video\/[\w.+-]+|audio\/[\w.+-]+|text\/plain)\s*(;|$)/i;
-  const streamOut = async (bucketName: string, key: string, reply: import('fastify').FastifyReply, inline = false) => {
+  const streamOut = async (bucketName: string, key: string, reply: import('fastify').FastifyReply, inline = false, cache?: string) => {
     const r = await need().get(bucketName, key).catch((e) => { throw friendly(e); });
     if (!r || !r.body) throw new HttpError(404, 'That file does not exist (any more).');
+    if (cache) reply.header('cache-control', cache); // only for answers that exist: a cached "not found" would stick
     const file = key.split('/').pop() ?? 'download';
     const type = r.headers.get('content-type') ?? 'application/octet-stream';
     // Files are served on the Console's own address, and their type comes from whoever uploaded them. Only types
@@ -175,19 +184,147 @@ export function registerStorageRoutes(app: FastifyInstance, d: StorageDeps): { s
     return reply.send(Readable.fromWeb(r.body as import('node:stream/web').ReadableStream));
   };
 
+  // `inline=1`: the gallery's full-size view. Only safe types (images, video, audio, text) open in the browser.
   app.get('/v1/buckets/:name/object', async (req, reply) => {
     const { name } = z.object({ name: BucketName }).parse(req.params);
-    const { key } = z.object({ key: z.string().min(1).max(1024) }).parse(req.query);
-    return streamOut(name, key, reply);
+    const { key, inline } = z.object({ key: z.string().min(1).max(1024), inline: z.enum(['1']).optional() }).parse(req.query);
+    return streamOut(name, key, reply, !!inline, inline ? 'private, max-age=3600' : undefined);
   });
 
   app.delete('/v1/buckets/:name/object', async (req) => {
     const { name } = z.object({ name: BucketName }).parse(req.params);
     const { key } = z.object({ key: z.string().min(1).max(1024) }).parse(req.query);
+    if (key.startsWith(HIDDEN_PREFIX)) throw new HttpError(400, 'Remove saved versions from the Versions panel.');
+    const kept = (await bucket(name)).versioning ? await saveVersion(name, key) : false;
     try { await need().del(name, key); } catch (e) { throw friendly(e); }
-    audit(req, who(req), 'DeleteObject', name, 'OK', key);
+    await dropThumb(name, key);
+    audit(req, who(req), 'DeleteObject', name, 'OK', `${key}${kept ? ' · a copy is kept in Recently deleted' : ''}`);
     await fresh();
     return { ok: true };
+  });
+
+  // ------------------------------------------------------------ versions (HomeCloud's own: Garage has no S3 versioning)
+  // An old copy lives at .hc/versions/<key>/<13-digit ms timestamp>. Kept: the newest VERSION_KEEP.max per file, for
+  // VERSION_KEEP.days. They are ordinary objects, so they count toward the bucket's size limit and get backed up.
+  const VERSIONS = `${HIDDEN_PREFIX}versions/`;
+  const THUMBS = `${HIDDEN_PREFIX}thumbs/`;
+  const vPrefix = (key: string) => `${VERSIONS}${key}/`;
+  const VersionId = z.string().regex(/^\d{13}$/, 'expected a version id');
+  const versionsOf = async (name: string, key: string): Promise<ObjectVersionView[]> => {
+    const r = await need().listAll(name, vPrefix(key));
+    return r.map((o) => ({ id: o.key.slice(vPrefix(key).length), size: o.size, savedAt: Date.parse(o.lastModified) }))
+      .filter((v) => /^\d{13}$/.test(v.id)).sort((a, b) => b.id.localeCompare(a.id));
+  };
+  /** Copies the current file (if any) into its versions; returns whether one was saved. */
+  async function saveVersion(name: string, key: string): Promise<boolean> {
+    const g = need();
+    if (!(await g.exists(name, key).catch(() => false))) return false;
+    try { await g.copy(name, key, `${vPrefix(key)}${String(Date.now()).padStart(13, '0')}`); } catch (e) { throw friendly(e); }
+    const old = (await versionsOf(name, key)).filter((v, i) => i >= VERSION_KEEP.max || Date.now() - Number(v.id) > VERSION_KEEP.days * 86_400_000);
+    for (const v of old) await g.del(name, `${vPrefix(key)}${v.id}`).catch(() => {});
+    return true;
+  }
+  const thumbKey = (key: string) => `${THUMBS}${key}.webp`;
+  const dropThumb = (name: string, key: string) => need().del(name, thumbKey(key)).catch(() => {});
+
+  app.get('/v1/buckets/:name/versions', async (req): Promise<ObjectVersionView[]> => {
+    const { name } = z.object({ name: BucketName }).parse(req.params);
+    const { key } = z.object({ key: z.string().min(1).max(1024) }).parse(req.query);
+    await bucket(name);
+    try { return await versionsOf(name, key); } catch (e) { throw friendly(e); }
+  });
+
+  /** Makes an old copy the current file again. The file it replaces is kept as a version too. */
+  app.post('/v1/buckets/:name/versions/restore', async (req) => {
+    const { name } = z.object({ name: BucketName }).parse(req.params);
+    const b = z.object({ key: z.string().min(1).max(1024), id: VersionId }).parse(req.body);
+    if (b.key.startsWith(HIDDEN_PREFIX)) throw new HttpError(400, 'Not a file name.');
+    await bucket(name);
+    const from = `${vPrefix(b.key)}${b.id}`;
+    if (!(await need().exists(name, from))) throw new HttpError(404, 'That version no longer exists (kept for 30 days).');
+    await saveVersion(name, b.key);
+    try { await need().copy(name, from, b.key); } catch (e) { throw friendly(e); }
+    await dropThumb(name, b.key);
+    audit(req, who(req), 'RestoreObjectVersion', name, 'OK', `${b.key} ← version from ${new Date(Number(b.id)).toISOString()}`);
+    await fresh();
+    return { ok: true };
+  });
+
+  app.delete('/v1/buckets/:name/versions', async (req) => {
+    const { name } = z.object({ name: BucketName }).parse(req.params);
+    const q = z.object({ key: z.string().min(1).max(1024), id: VersionId }).parse(req.query);
+    await bucket(name);
+    try { await need().del(name, `${vPrefix(q.key)}${q.id}`); } catch (e) { throw friendly(e); }
+    audit(req, who(req), 'DeleteObjectVersion', name, 'OK', `${q.key} · version from ${new Date(Number(q.id)).toISOString()}`);
+    await fresh();
+    return { ok: true };
+  });
+
+  /** "Recently deleted": files that are gone but still have saved versions. */
+  app.get('/v1/buckets/:name/deleted', async (req): Promise<DeletedObjectView[]> => {
+    const { name } = z.object({ name: BucketName }).parse(req.params);
+    await bucket(name);
+    try {
+      const all = await need().listAll(name);
+      const current = new Set(all.filter((o) => !o.key.startsWith(HIDDEN_PREFIX)).map((o) => o.key));
+      const gone = new Map<string, DeletedObjectView>();
+      for (const o of all) {
+        if (!o.key.startsWith(VERSIONS)) continue;
+        const rest = o.key.slice(VERSIONS.length), cut = rest.lastIndexOf('/');
+        const key = rest.slice(0, cut), id = rest.slice(cut + 1);
+        if (cut < 1 || !/^\d{13}$/.test(id) || current.has(key)) continue;
+        const g = gone.get(key) ?? { key, versions: 0, size: 0, deletedAt: 0 };
+        g.versions++;
+        if (Number(id) > g.deletedAt) { g.deletedAt = Number(id); g.size = o.size; }
+        gone.set(key, g);
+      }
+      return [...gone.values()].sort((a, b) => b.deletedAt - a.deletedAt);
+    } catch (e) { throw friendly(e); }
+  });
+
+  app.put('/v1/buckets/:name/versioning', async (req) => {
+    const { name } = z.object({ name: BucketName }).parse(req.params);
+    const { enabled } = z.object({ enabled: z.boolean() }).parse(req.body);
+    await bucket(name);
+    store.setVersioning(name, enabled);
+    audit(req, who(req), 'PutBucketVersioning', name, 'OK', enabled ? 'on' : 'off (saved versions stay until removed)');
+    await fresh();
+    return bucket(name);
+  });
+
+  /** Removes every saved version in the bucket (typed confirmation, like deleting the bucket). */
+  app.post('/v1/buckets/:name/versions/purge', async (req) => {
+    const { name } = z.object({ name: BucketName }).parse(req.params);
+    const { confirm } = z.object({ confirm: z.string() }).parse(req.body);
+    if (confirm !== name) throw new HttpError(400, `Type the bucket name (${name}) to confirm.`);
+    await bucket(name);
+    let n = 0;
+    try { for (const o of await need().listAll(name, VERSIONS)) { await need().del(name, o.key); n++; } } catch (e) { throw friendly(e); }
+    audit(req, who(req), 'PurgeObjectVersions', name, 'OK', `${n} saved version(s) removed`);
+    await fresh();
+    return { removed: n };
+  });
+
+  // ------------------------------------------------------------ thumbnails (made by the browser, stored here)
+  // The Console shrinks each photo itself (canvas → WebP, ~20 KB) and uploads it, so the laptop never resizes images.
+  app.put('/v1/buckets/:name/thumb', { bodyLimit: 300 * 1024 }, async (req) => {
+    const { name } = z.object({ name: BucketName }).parse(req.params);
+    const { key } = z.object({ key: z.string().min(1).max(1024) }).parse(req.query);
+    if (key.startsWith(HIDDEN_PREFIX)) throw new HttpError(400, 'Not a file name.');
+    const type = String(req.headers['x-file-type'] ?? '');
+    if (type !== 'image/webp' && type !== 'image/jpeg') throw new HttpError(400, 'Thumbnails are WebP or JPEG images.');
+    const size = Number(req.headers['content-length'] ?? NaN);
+    if (!Number.isFinite(size) || size > 300 * 1024) throw new HttpError(413, 'Thumbnails are at most 300 KB.');
+    await bucket(name);
+    try { await need().put(name, thumbKey(key), req.body as Readable, size, type); } catch (e) { throw friendly(e); }
+    return { ok: true };
+  });
+
+  app.get('/v1/buckets/:name/thumb', async (req, reply) => {
+    const { name } = z.object({ name: BucketName }).parse(req.params);
+    const { key } = z.object({ key: z.string().min(1).max(1024), v: z.string().max(40).optional() }).parse(req.query);
+    // The Console adds ?v=<last modified>, so a new photo gets a new address: safe to cache for a week.
+    return streamOut(name, thumbKey(key), reply, true, 'private, max-age=604800');
   });
 
   // ------------------------------------------------------------ access keys (for the aws CLI)

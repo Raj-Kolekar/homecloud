@@ -36,7 +36,27 @@ export type ShareExpiry = keyof typeof SHARE_EXPIRY;
 export interface BucketView {
   name: string; id: string; createdAt: number; objects: number; bytes: number; quotaBytes: number | null;
   keys: { id: string; name: string }[];
+  /** Old copies are kept when a file is replaced or deleted (HomeCloud's own versioning; Garage has none). */
+  versioning: boolean;
 }
+
+/** HomeCloud's own files inside a bucket: saved versions and thumbnails. Hidden from listings, never uploadable. */
+export const HIDDEN_PREFIX = '.hc/';
+/** How many old copies of a file are kept, and for how long. */
+export const VERSION_KEEP = { max: 10, days: 30 } as const;
+export interface ObjectVersionView { id: string; size: number; savedAt: number }
+/** A file that was deleted while versioning was on: it can be brought back from its newest saved copy. */
+export interface DeletedObjectView { key: string; versions: number; size: number; deletedAt: number }
+/** File sizes in the unit people expect: 820 B, 48 KB, 3.4 MB, 1.2 GB. */
+export function formatSize(b: number): string {
+  if (b < 1024) return `${b} B`;
+  const units = ['KB', 'MB', 'GB', 'TB'];
+  let v = b / 1024, i = 0;
+  while (v >= 1024 && i < units.length - 1) { v /= 1024; i++; }
+  return `${v >= 10 || i === 0 ? Math.round(v) : v.toFixed(1).replace(/\.0$/, "")} ${units[i]}`;
+}
+/** Photos the gallery shows (and the browser can turn into thumbnails). */
+export const isImageName = (name: string) => /\.(jpe?g|png|gif|webp|avif|bmp)$/i.test(name);
 export interface ObjectView { key: string; name: string; size: number; lastModified: number }
 export interface ObjectListView { prefix: string; folders: string[]; objects: ObjectView[]; next: string | null }
 export interface ShareLinkView { id: string; bucket: string; key: string; expiresAt: number; createdAt: number; downloads: number; path?: string }

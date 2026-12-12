@@ -1,7 +1,7 @@
 // Volumes and share links in the database. Buckets themselves live in Garage (garage.ts).
 import { createHash, randomBytes } from 'node:crypto';
 import { checkMountPath, checkName, SHARE_EXPIRY, type ShareExpiry, type ShareLinkView, type VolumeView } from '@homecloud/shared';
-import type { Db } from '../db.ts';
+import { getSetting, setSetting, type Db } from '../db.ts';
 import { HttpError } from '../net/store.ts';
 
 export interface VolumeRow {
@@ -128,6 +128,16 @@ export class StorageStore {
     if (!r) throw new HttpError(404, 'That link does not exist.');
     this.db.prepare('DELETE FROM share_links WHERE id = ?').run(id);
     return { id: r.id, bucket: r.bucket, key: r.object_key, expiresAt: r.expires_at, createdAt: r.created_at, downloads: r.downloads };
+  }
+
+  /** Per-bucket versioning switch (one JSON map in the settings table: no migration). */
+  versioning(bucket: string): boolean {
+    return !!getSetting<Record<string, boolean>>(this.db, 'bucketVersioning', {})[bucket];
+  }
+  setVersioning(bucket: string, on: boolean): void {
+    const all = getSetting<Record<string, boolean>>(this.db, 'bucketVersioning', {});
+    if (on) all[bucket] = true; else delete all[bucket];
+    setSetting(this.db, 'bucketVersioning', all);
   }
 
   purgeExpiredShares(): void {

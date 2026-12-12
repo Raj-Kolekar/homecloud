@@ -257,6 +257,15 @@ Menu: [v2/02-phase-plans.md › Phase 8](v2/02-phase-plans.md). Picked first (20
 
 ---
 
+### 8.3 Photos: gallery + versioning (built 2026-12-12, 👤 try it on the live stack)
+- [x] Gallery view per bucket (photos grouped by day), full-screen viewer (swipe, ←/→, Esc; download, share, versions, delete), solid black like Google Photos
+- [x] Thumbnails made in the browser (canvas → WebP ~20 KB) at upload, or the first time an old photo is shown (2 at a time); stored at `.hc/thumbs/`; the laptop never resizes images
+- [x] Versioning per bucket (off by default, like S3): old copy kept on replace/delete at `.hc/versions/<key>/<ms>`, newest 10 for 30 days; restore keeps the replaced file too; Recently deleted; remove-all with typed confirmation
+- [x] `.hc/` is reserved: hidden from listings, refused as an upload name. Uploads straight from the aws CLI aren't versioned (Garage has no S3 versioning)
+- [x] Multi-file upload; full-size and thumbnail addresses carry the modified time, so caches never show an old photo
+- [x] Tests: versions, restore, recently deleted, thumbnail types/caching, hidden prefix, purge confirmation
+- [ ] 👤 On the live Console: turn on versioning for `photos`, upload a few photos, replace one, restore it
+
 ### v1 plan (superseded by ADR-0004, kept for reference)
 v1 phases were: 1 cloudflared/Traefik/Keycloak/Postgres/Valkey/MinIO/NATS · 2 SnapVault · 3 GitLab CI + Grafana stack ·
 4 hardening + restic DR · 5 K3s. Their good parts come back as v2 Phase 8 extras.

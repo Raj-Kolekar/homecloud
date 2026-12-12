@@ -77,6 +77,14 @@ export async function fakeGarage() {
       res.end(`<ListBucketResult>${contents.join('')}${[...prefixes].map((p) => `<CommonPrefixes><Prefix>${xml(p)}</Prefix></CommonPrefixes>`).join('')}</ListBucketResult>`);
       return;
     }
+    const copyFrom = req.headers['x-amz-copy-source'];
+    if (req.method === 'PUT' && typeof copyFrom === 'string') { // CopyObject (HomeCloud's versions)
+      await body(req);
+      const src = b.objects.get(decodeURIComponent(copyFrom).replace(/^\/[^/]+\//, ''));
+      if (!src) return err(404, 'NoSuchKey');
+      b.objects.set(key, { ...src, at: new Date().toISOString() });
+      res.writeHead(200, { 'content-type': 'application/xml' }); res.end('<CopyObjectResult></CopyObjectResult>'); return;
+    }
     if (req.method === 'PUT') { b.objects.set(key, { body: await body(req), type: String(req.headers['content-type'] ?? 'application/octet-stream'), at: new Date().toISOString() }); res.writeHead(200); res.end(); return; }
     if (req.method === 'GET' || req.method === 'HEAD') {
       const o = b.objects.get(key); if (!o) return err(404, 'NoSuchKey');

@@ -156,12 +156,13 @@ export class Garage {
     return { objects, prefixes, next };
   }
 
-  /** Every object in a bucket, all levels (Phase 8.1 backups). */
-  async listAll(bucket: string): Promise<GObject[]> {
+  /** Every object in a bucket (or under `prefix`), all levels (Phase 8.1 backups, versions). */
+  async listAll(bucket: string, prefix = ''): Promise<GObject[]> {
     const out: GObject[] = [];
     let token: string | null = null;
     do {
       const q: Record<string, string> = { 'list-type': '2', 'max-keys': '1000' };
+      if (prefix) q.prefix = prefix;
       if (token) q['continuation-token'] = token;
       const xml = await (await this.s('GET', bucket, '', { query: q })).text();
       for (const m of xml.matchAll(/<Contents>([\s\S]*?)<\/Contents>/g)) {
@@ -185,6 +186,16 @@ export class Garage {
 
   async del(bucket: string, key: string): Promise<void> {
     await this.s('DELETE', bucket, key);
+  }
+
+  async exists(bucket: string, key: string): Promise<boolean> {
+    return (await this.s('HEAD', bucket, key)).ok;
+  }
+
+  /** Server-side copy inside a bucket (S3 CopyObject): no bytes pass through hc-api. */
+  async copy(bucket: string, from: string, to: string): Promise<void> {
+    const r = await this.s('PUT', bucket, to, { headers: { 'x-amz-copy-source': uriEncode(`/${bucket}/${from}`, true) }, timeoutMs: 10 * 60_000 });
+    if (!r.ok) throw new GarageError(r.status, 'NoSuchKey', `${from} does not exist`);
   }
 }
 

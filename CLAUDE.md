@@ -25,7 +25,7 @@ Each phase must end **demoable** (MVP first, grow later).
 ## Code map (Phase 1+)
 - `packages/shared` zod contracts · `apps/hc-agent` (Windows, pushes snapshots, long-polls commands) ·
   `apps/hc-api` (Fastify + node:sqlite, in Docker; `src/net/` = VPCs, reconciler, rules, reachability) ·
-  `src/compute/` = instances, services, compute reconciler, load-balancer config · `src/storage/` = Garage (SigV4), share
+  `src/compute/` = instances, services, compute reconciler, load-balancer config · `src/storage/` = Garage (SigV4; HomeCloud's versions + thumbnails live under the reserved `.hc/` prefix), share
   links, volumes · `src/monitoring/` = /metrics, alarm evaluator, VictoriaMetrics/Logs/ntfy clients, custom dashboards (one JSON list in
   the settings table, no migration) ·
   `src/appsvc/` = KMS (envelope encryption), Parameter Store, Secrets Manager, SQS (ElasticMQ), SNS, AppConfig, API keys,

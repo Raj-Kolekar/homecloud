@@ -243,7 +243,9 @@ test('HomeCloud walkthrough', async ({ page }) => {
     await wait(page, 900);
   }
   await caption(page, '05 · STORAGE', 'Share a photo with a link that expires', 'Like an S3 presigned URL, but it only opens on my own devices (Tailscale).');
-  await click(page, main(page).getByRole('button', { name: 'Share goa-sunset.jpg' }), 900);
+  // Photos open as a gallery; the full-screen viewer has the share button.
+  await click(page, main(page).getByRole('button', { name: 'Open goa-sunset.jpg' }), 1800);
+  await click(page, page.getByRole('button', { name: 'Share goa-sunset.jpg' }), 900);
   const sdlg = page.getByRole('dialog', { name: 'Share a link' });
   await click(page, sdlg.getByRole('button', { name: '7 days', exact: true }), 600);
   await click(page, sdlg.getByRole('button', { name: 'Create link' }), 1200);
