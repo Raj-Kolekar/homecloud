@@ -84,6 +84,7 @@ test('assistant: setup pulls the models and reads the docs; answers cite sources
     // The model was cold: the user is told it's loading, it's loaded once, and the answer still comes.
     assert.ok(a.events.findIndex((e) => e.type === 'loading') < a.events.findIndex((e) => e.type === 'token'), 'loading comes before the answer');
     assert.equal(ollama.calls.load, 1);
+    assert.equal((ollama.calls.lastChat as unknown as { options: { use_mmap: boolean } }).options.use_mmap, true, 'memory-mapped loads (no swap storms)');
     assert.ok(!(await ask('Why does HomeCloud run inside WSL2?')).events.some((e) => e.type === 'loading'), 'warm: no loading notice');
     // Opening the chat warms the model: a no-op when it's loaded, a background load when it isn't.
     const warm = async () => (await app.inject({ method: 'POST', url: '/v1/assistant/warm', headers: h })).json();

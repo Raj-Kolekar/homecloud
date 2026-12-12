@@ -78,3 +78,15 @@ not *whether* anything does.
   embedding ranking are merged with **Reciprocal Rank Fusion** (k = 60). The docs-vs-general cut-off still uses the
   meaning score (it was measured), and a passage is cited if it's close in meaning *or* the strongest keyword match.
 - Two crash-loop questions joined the evaluation set. No new table: the keyword index is rebuilt when the docs index loads.
+
+## Update 2026-12-12 (later): memory-mapped loads
+- Found live: sending a chat message made the Console say hc-agent had stopped. hc-agent was fine; the whole WSL VM was
+  stalling. Ollama's default load copies the weights into process memory: hc-ai held **1 582 MB of anonymous RAM**, so
+  each load pushed the 4.4 GB VM into swap (1.35 GB used, 131 s of full memory stalls since boot), hc-api answered
+  late and hc-agent's 5 s snapshot pushes timed out. Loading the search and chat models at once made it worse
+  (an embedding call took 2 minutes and failed).
+- Now every call that can load a model asks for `use_mmap: true`. Measured on the laptop: **438 MB anon + 1 344 MB
+  reclaimable file cache**, no change in swap, 0.4 s of stalls, 31 s to load (was 42 s).
+- Because a loaded model now costs ~0.4 GB of real memory, models stay loaded **30 minutes** after the last question
+  (was 10), so the ~30 s cold load happens less often.
+
