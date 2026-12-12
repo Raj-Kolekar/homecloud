@@ -4,7 +4,7 @@ This is the order to learn HomeCloud's own docs before an interview. Each stage 
 through it with the docs open on one side and the code on the other. Don't move on until you can answer that stage's
 "say it out loud" questions **without looking**.
 
-**How long:** about 14 hours of focused study, split into 9 stages. One or two stages a day works well.
+**How long:** about 15.5 hours of focused study, split into 9 stages plus 8b (Phase 10). One or two stages a day works well. One or two stages a day works well.
 
 **Where the files are:** explainers are in [`docs/explainers/`](explainers/), each as HTML (read in a browser) and PDF
 (read on a phone). Decisions are in [`docs/adr/`](adr/). The interview script is
@@ -194,11 +194,31 @@ here, and the security idea behind KMS.
 - Why can't the Assistant change anything? (read-only tools, run as the asking user, plain-text output)
 - What do your tests catch that unit tests can't? (the ~70 requests/second polling storm)
 
+## Stage 8b · Phase 10: users and roles, DNS, Auto Scaling, KMS keys, the GPU incident (1.5 h)
+
+**Goal:** the newest features, which an interviewer who reads the repo will ask about first.
+
+- Read: Interview guide chapter 16, [ADR-0011](adr/0011-users-roles-invites.md) (users, roles, invites; why not OIDC
+  yet) and [ADR-0012](adr/0012-phase10-dns-scaling-archive-email.md) (DNS records, Auto Scaling, log archive, SES).
+- Read: [ADR-0010](adr/0010-local-llm-assistant.md) last two updates (hybrid search; hc-ai losing the GPU) and the
+  [backup and recovery runbook](runbooks/backup-and-recovery.md) (AWS backup strategy per kind of data, RPO/RTO).
+- Open: `apps/hc-api/src/auth/access.ts` (`viewerRefusal`: the whole Read-only rule in one place),
+  `compute/dns.ts`, `compute/autoscaling.ts` (the `tick()` decision), `assistant/routes.ts` (`gpuWatch`).
+- Open: `templates/interview-demo.yaml`: deploy it once from Templates before the interview so you can show it live.
+
+**Draw:** invite link → join (password) → first sign-in (TOTP) → request guard (session → role → route) → 403 or OK.
+
+**Say it out loud:**
+- Why invite links and roles before OIDC? (who vs what: an IdP proves identity, roles still decide access)
+- How does an Alias record follow a scaled service? (Docker DNS alias on every copy; reconnect applies it live)
+- Walk through one Auto Scaling decision with numbers (2 copies at 80 % vs target 40 % → ceil(2 × 80 / 40) = 4).
+- Tell story 6: the "hc-agent crash" that was a GPU lost inside WSL, and how you corrected your own first fix.
+
 ## Stage 9 · Stories, tough questions, mock interview (1.5 h + practice)
 
 **Goal:** turn knowledge into answers that land.
 
-- Read: Interview guide chapters 15 (STAR stories), 16 (tough questions) and 17 (honest limits).
+- Read: Interview guide chapters 15 (STAR stories: learn story 6, the GPU incident, well), 17 (tough questions) and 18 (honest limits).
 - Read: Interview guide chapter 4 again (decisions and trade-offs, including where the build differs from the first
   plan: scrypt instead of argon2, Vector instead of Fluent Bit, own alarm evaluator instead of vmalert, node:sqlite
   and own Docker client).
@@ -206,7 +226,7 @@ here, and the security idea behind KMS.
 
 **Practise:**
 - Tell each STAR story in under 2 minutes, out loud, three times.
-- Have someone (or the Assistant) pick 5 random questions from chapter 16; answer without notes.
+- Have someone (or the Assistant) pick 5 random questions from chapter 17; answer without notes.
 - Do one full mock: 2-minute pitch → draw the diagram → one deep dive (networking or the Assistant) → one story →
   "what would you do differently?"
 

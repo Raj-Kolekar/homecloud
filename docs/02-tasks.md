@@ -322,3 +322,10 @@ v1 phases were: 1 cloudflared/Traefik/Keycloak/Postgres/Valkey/MinIO/NATS · 2 S
 - [ ] 👤 Deploy (migration 10: new tables only) · redeploy hc-guardrails · verify SES addresses · Backups: tick every
   volume/bucket, passphrase, drill, log archive on (runbook §3)
 - [ ] Later: OIDC sign-in (Authorization Code + PKCE) mapped onto the same roles (ADR-0011)
+- [x] Assistant, found live (2026-12-12): hc-ai lost the GPU inside WSL and ran the model on the CPU, stalling the VM
+  ("hc-agent stopped"). GPU healthcheck (`nvidia-smi -L`) + hc-api watchdog restart (≤ once / 15 min), 3 GB cap (cold load
+  33 s), mapped loads, 30 min keep-alive; ADR-0010 corrected. Eval after Phase 10: 17/17 retrieval, gate gap 0.69 / 0.54
+- [x] KMS key choice for SecureString parameters and secrets (Console picker, templates `KeyId`/`KmsKeyId`, `/aws`);
+  disabled/unknown keys refused; new versions keep their key (ADR-0007 update)
+- [x] Docs: interview guide chapter 16 (Phase 10) + story 6 (the GPU incident); study path stage 8b; numbers refreshed
+  (101 unit/API tests, 9 Playwright files / 96 tests per size, 12 ADRs)

@@ -20,8 +20,8 @@ and must not let the CPU melt.
 ## Decision
 Option 3.
 - **hc-ai** (new container, compose profile `ai`, opt-in): `ollama/ollama:0.13.0` with the NVIDIA GPU, no published
-  port, only on `hc-platform`, models in the `hc-ai-models` volume. One request at a time, models unload after 10 min.
-  Memory cap 1.8 GB (measured 1.27 GB with both models loaded). With the profile on, the platform plus the 2.5 GB
+  port, only on `hc-platform`, models in the `hc-ai-models` volume. One request at a time, models unload after 10 min (30 min since 2026-12-12; see the updates at the end).
+  Memory cap 1.8 GB (measured 1.27 GB with both models loaded; 3 GB since 2026-12-12, see the updates). With the profile on, the platform plus the 2.5 GB
   workload limit can exceed the 4.5 GB VM at peak, so lower `WORKLOAD_RAM_GIB` if you run big workloads and chat at once.
 - **Models** (pulled from the Console with one click, ~2.3 GB): chat `qwen2.5:3b` (4-bit, ~1.9 GB, fits fully in VRAM,
   supports tool calling) and embeddings `nomic-embed-text` (~0.3 GB). The evaluation set decides if another model is better.

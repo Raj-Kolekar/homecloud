@@ -75,3 +75,10 @@ are checked against an **exact list of routes**, never URL prefixes:
 - A key can't do more than its owner can now (ADR-0011): a disabled owner's keys stop working; a Read-only owner's
   keys are read-only.
 
+## Update 2026-12-12: choosing the KMS key
+- SecureString parameters and secrets can be encrypted with any **enabled** KMS key, not only `alias/homecloud-default`
+  (AWS: `KeyId` / `KmsKeyId`): in the Console (a "KMS key" picker, default first), in templates (`KeyId` on
+  `HC::SSM::Parameter`, `KmsKeyId` on `HC::SecretsManager::Secret`) and through `/aws`.
+- A disabled, scheduled-for-deletion or unknown key is refused before anything is stored, with the reason; a key id is
+  stored as its alias. A new version of a parameter **keeps its key** unless another is chosen (before, it silently
+  went back to the default). A key in use still can't be deleted.

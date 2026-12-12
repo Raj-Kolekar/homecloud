@@ -23,7 +23,7 @@ It has no open inbound ports: my devices reach it over Tailscale.
 | EC2, ECS + ALB | Instances from images and sizes; services with N copies, health checks, rolling updates, self-healing | Docker Engine API + Traefik |
 | S3, EBS | Buckets with quotas, access keys and expiring share links; a photo gallery with a full-screen viewer (HEIC too), versioning and "Recently deleted"; volumes that outlive instances | Garage (S3-compatible), thumbnails made in the browser, libheif (WebAssembly) |
 | CloudWatch | Metrics, logs, custom dashboards, alarms that push to my phone; alarm email through SES; each day of logs archived to S3 Glacier Deep Archive | VictoriaMetrics, VictoriaLogs, Vector, ntfy |
-| KMS, Secrets Manager, Parameter Store | Envelope encryption: secure values never reach the database in plain text | local-kms + AES-256-GCM data keys |
+| KMS, Secrets Manager, Parameter Store | Envelope encryption: secure values never reach the database in plain text; you pick the KMS key per value | local-kms + AES-256-GCM data keys |
 | SQS, SNS, AppConfig | Queues, topics with fan-out, versioned config | ElasticMQ + own API |
 | CloudFormation | Templates with `Ref`, `GetAtt`, `Sub`, change-set previews, rollback | Own stack engine |
 | IAM access keys, AWS CLI | API keys with scopes, signed exactly like AWS (SigV4); the `hc` CLI and `aws --endpoint-url` both work | Own SigV4 signer and verifier |
@@ -102,13 +102,14 @@ Traefik and Garage match it, the same pattern Kubernetes controllers use.
 - **Real AWS, carefully.** Nothing calls AWS unless the access key belongs to the expected account. The IAM user's
   rights come from a guardrails stack (least privilege), behind a $10 budget alarm. Cost Explorer is read once a day
   because each call costs money.
-- **Performance on 7 GB of RAM.** The core platform fits in about 1.2 GB (the optional Assistant adds ~1.3 GB while a model is loaded, and unloads when idle). All polling goes through one hook (fixed
+- **Performance on 7 GB of RAM.** The core platform fits in about 1.2 GB (the optional Assistant adds about 0.5 GB of real memory while a model is loaded: the weights live in VRAM; it unloads after 30 idle minutes). All polling goes through one hook (fixed
   interval, no overlap, pauses in hidden tabs) after I found and fixed a 70 requests/second storm.
 - **A measured local AI assistant.** On a 4 GB GTX 1650 Ti: 35 tokens/s, 2.7 GB of VRAM, about 8 s per answer. An
-  evaluation set measures it: the right doc is in the top 5 for 16/16 questions, and the off-topic cut-off (0.61) was set
-  from measured scores, not guessed. Answers cite their sources; tools are read-only.
-- **Tested.** 91 unit and API tests (`node --test`) run against fake Docker, AWS, Garage, metrics stores and Ollama. 32
-  Playwright specs (about 87 browser tests per screen size) run at laptop and phone sizes, including request-storm and
+  evaluation set measures it: with hybrid search (keywords + embeddings) the right doc is in the top 5 for 17/17 questions,
+  and the off-topic cut-off (0.61) was set from measured scores, not guessed. Answers cite their sources; tools are
+  read-only. hc-ai's healthcheck watches the GPU: when WSL cuts the container off it, hc-api restarts it (found live).
+- **Tested.** 101 unit and API tests (`node --test`) run against fake Docker, AWS, Garage, metrics stores and Ollama. 9
+  Playwright spec files (96 browser tests per screen size) run at laptop and phone sizes, including request-storm and
   layout-overflow checks. CI runs them without blocking merges yet.
 - **Decisions written down.** [Twelve ADRs](docs/adr/) record each major choice, for example why the laptop stays on
   Windows with WSL2 instead of Linux, and why it uses Compose instead of Kubernetes.

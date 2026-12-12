@@ -20,6 +20,9 @@ Each phase must end **demoable** (MVP first, grow later).
 - HP Pavilion Gaming 15-ec1xxx · Ryzen 5 4600H · GTX 1650 Ti 4 GB · 477 GB SSD · **7.36 GB RAM usable**
 - **Windows 11 Home stays** (ADR-0005). HomeCloud runs in **WSL2 Ubuntu 24.04 + Docker Engine** (no Docker Desktop), VM capped at 4.5 GB
 - Workload limit default **2.5 GB**. Platform inside WSL ≈ 1.2 GB. hc-agent (Node, on Windows) provides the real hardware data
+- hc-ai (profile `ai`): 3 GB cap (mostly reclaimable page cache), models stay 30 min. WSL can cut a running container off
+  the GPU: Ollama then runs on the CPU while still saying "100% GPU". Check with `docker exec hc-ai nvidia-smi -L`; the
+  healthcheck + hc-api's `gpuWatch` restart it (ADR-0010). Windows is often short of RAM: don't run heavy jobs in parallel
 - Repo is edited on Windows; WSL runs a deploy copy at `~/homecloud` (`git pull`). Never bind-mount from `/mnt/c`
 
 ## Code map (Phase 1+)
