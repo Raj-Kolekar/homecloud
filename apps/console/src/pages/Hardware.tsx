@@ -1,6 +1,6 @@
 // Hardware (design screen B), adapted for Windows 11 + WSL2 (docs/v2/02-phase-plans.md > Design changes).
 import { useEffect, useRef, useState } from 'react';
-import { activeCls, contentMinHeight, Maximized, MoveHandle, PanelButtons, PanelGrid, ResetLayout, ResizeHandle, usePanelSize } from '../components/panel.tsx';
+import { activeCls, cardCls, contentMinHeight, Maximized, MoveHandle, PanelButtons, PanelGrid, ResetLayout, ResizeHandle, usePanelSize } from '../components/panel.tsx';
 import { AlertTriangle, BatteryCharging, BatteryFull, BatteryWarning, CheckCircle2, Cpu, HardDrive, RefreshCw, Zap } from 'lucide-react';
 import { PLATFORM_SERVICES, type CleanupPreview, type Limits, type PowerProfile } from '@homecloud/shared';
 import { api } from '../api.ts';
@@ -282,20 +282,22 @@ function Tile({ title, value, right, children, valueTone, warn }: { title: React
     </>
   );
   return (
-    <div ref={(el) => { size.ref.current = el; }} data-panel-id={id} style={size.style} className={`relative bg-surface border rounded-xl shadow-card min-w-0 ${warn ? 'border-amber' : 'border-line'} ${size.active ? activeCls : ''}`}>
+    <div ref={(el) => { size.ref.current = el; }} data-panel-id={id} style={size.style} className="relative min-w-0">
+      <div data-panel-card className={`${cardCls} ${warn ? 'border-amber' : 'border-line'} ${size.active ? activeCls : ''}`}>
       <div ref={size.measureRef} className="px-4 py-3.5 flex flex-col gap-2.5">
       <div className="flex items-center justify-between gap-2">
         <span className="flex items-center gap-1 min-w-0"><MoveHandle title={typeof title === 'string' ? title : 'tile'} panel={size} /><span className="text-[12.5px] font-medium text-muted">{title}</span></span>
         <span className="flex items-center gap-1 ml-auto">
           {!collapsed && <span className="text-[12px] text-muted text-right">{right}</span>}
           {collapsed && <span className="font-mono text-[13px] font-semibold">{value}</span>}
-          <PanelButtons collapsed={collapsed} onToggle={toggle} onMaximize={() => setMax(true)} title={typeof title === 'string' ? title : 'tile'} />
+          <PanelButtons collapsed={collapsed} onToggle={() => { size.glide(); toggle(); }} onMaximize={() => setMax(true)} title={typeof title === 'string' ? title : 'tile'} />
         </span>
       </div>
       {/* Taller = the graphic grows; never shorter than the content (min-content), so nothing hides behind a scrollbar. */}
       {!collapsed && <div ref={bodyRef} className="flex flex-col gap-2.5 pb-3" style={size.size.h ? { height: size.size.h, minHeight: 'min-content' } : undefined}>{body(false)}</div>}
       </div>
       {!collapsed && <ResizeHandle title={typeof title === 'string' ? title : 'tile'} panel={size} bodyRef={bodyRef} defaultH={140} minH={() => contentMinHeight(bodyRef.current)} />}
+      </div>
       {max && <Maximized title={title} onClose={() => setMax(false)}>{() => <div className="flex-1 min-h-0 flex flex-col gap-4">{body(true)}</div>}</Maximized>}
     </div>
   );

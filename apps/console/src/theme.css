@@ -85,6 +85,16 @@ input[type="range"] { accent-color: var(--primary); }
 @keyframes hcShimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
 @keyframes hcPulse { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
 .hc-in { animation: hcIn .18s ease both; }
+/* Maximize: the dim layer fades, the window rises and scales in with a soft landing. */
+@keyframes hcFade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes hcPop { from { opacity: 0; transform: translateY(10px) scale(.965); } to { opacity: 1; transform: none; } }
+.hc-fade { animation: hcFade .2s ease-out both; }
+.hc-pop { animation: hcPop .3s cubic-bezier(.25,1,.5,1) both; }
+/* The outline that follows the pointer while a box is resized (components/panel.tsx). */
+.hc-ghost { position: absolute; left: 0; top: 0; z-index: 20; pointer-events: none; border-radius: 12px;
+  border: 2px solid var(--accent); background: color-mix(in srgb, var(--accent) 9%, transparent);
+  box-shadow: 0 10px 30px color-mix(in srgb, var(--accent) 18%, transparent); }
+@media (prefers-reduced-motion: reduce) { .hc-in, .hc-slide, .hc-fade, .hc-pop { animation: none; } }
 .hc-slide { animation: hcSlide .2s ease both; }
 .hc-skel { background: linear-gradient(90deg, var(--surface) 25%, var(--surface3) 50%, var(--surface) 75%); background-size: 200% 100%; animation: hcShimmer 1.4s linear infinite; border-radius: 8px; }
 .hc-pulse { animation: hcPulse 2s ease-in-out infinite; }

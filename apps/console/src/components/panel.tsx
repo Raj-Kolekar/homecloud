@@ -45,10 +45,70 @@ function gridOf(el: HTMLElement | null): { cols: number; gap: number; width: num
   return { cols: Math.max(1, cols), gap: parseFloat(cs.columnGap) || 0, width: parent.clientWidth };
 }
 
+// ------------------------------------------------------------ motion
+// Every box is two layers: the outer element holds its place in the grid (it never animates, so it always tells the
+// true layout), the inner card ([data-panel-card]) is what you see. When a resize, move, collapse or reset changes the
+// layout, each card glides from where it is on screen to its new place and size (FLIP). A change in the middle of a
+// glide starts the next one from the current on-screen position, so a drag feels like the box follows the hand.
+const DUR = 340;
+const EASE = 'cubic-bezier(.25,1,.5,1)'; // ease-out quart: fast start, soft landing
+const easeOut = (p: number) => 1 - (1 - p) ** 4; // the same curve in JS, to know where a card is mid-glide
+interface Rect { x: number; y: number; w: number; h: number }
+const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+const rectIn = (el: Element, o: DOMRect): Rect => { const r = el.getBoundingClientRect(); return { x: r.left - o.left, y: r.top - o.top, w: r.width, h: r.height }; };
+const same = (a: Rect, b: Rect) => Math.abs(a.x - b.x) < 0.5 && Math.abs(a.y - b.y) < 0.5 && Math.abs(a.w - b.w) < 0.5 && Math.abs(a.h - b.h) < 0.5;
+const boxesIn = (c: HTMLElement) => Array.from(c.children).filter((e): e is HTMLElement => e instanceof HTMLElement && !!e.dataset.panelId);
+const cardOf = (box: HTMLElement) => box.querySelector<HTMLElement>(':scope > [data-panel-card]');
+
+/** Classes of the inner card (the visible box). */
+export const cardCls = 'relative h-full bg-surface border rounded-xl shadow-card transition-shadow';
+
+function useGlide(container: React.RefObject<HTMLElement | null>) {
+  const st = useRef({ raf: 0, until: 0, last: new Map<HTMLElement, Rect>(), runs: new Map<HTMLElement, { from: Rect; to: Rect; t0: number; anim: Animation }>() });
+  /** Call right before something changes the layout; watches it for `ms` and animates whatever moved. */
+  return useCallback((ms = 450) => {
+    const c = container.current;
+    if (!c || reducedMotion()) return;
+    const s = st.current;
+    if (!s.raf) { const o = c.getBoundingClientRect(); s.last = new Map(boxesIn(c).map((b) => [b, rectIn(b, o)])); }
+    s.until = Math.max(s.until, performance.now() + ms);
+    if (s.raf) return;
+    const tick = (now: number) => {
+      // A frame that comes very late (the tab was hidden) would replay an old change: stop quietly instead.
+      if (now > s.until + 250) { s.raf = 0; return; }
+      const o = c.getBoundingClientRect();
+      for (const box of boxesIn(c)) {
+        const to = rectIn(box, o), prev = s.last.get(box);
+        s.last.set(box, to);
+        if (!prev || same(prev, to)) continue;
+        const card = cardOf(box);
+        if (!card) continue;
+        // Where the card is on screen right now: mid-glide, or (still) its previous place.
+        const run = s.runs.get(box);
+        let from = prev;
+        if (run && run.anim.playState === 'running') {
+          const p = easeOut(Math.min(1, (now - run.t0) / DUR));
+          from = { x: run.from.x + (run.to.x - run.from.x) * p, y: run.from.y + (run.to.y - run.from.y) * p, w: run.from.w + (run.to.w - run.from.w) * p, h: run.from.h + (run.to.h - run.from.h) * p };
+        }
+        run?.anim.cancel();
+        card.style.overflow = 'hidden'; // content must not spill while the card is smaller than it
+        const anim = card.animate([
+          { transform: `translate(${from.x - to.x}px, ${from.y - to.y}px)`, width: `${from.w}px`, height: `${from.h}px` },
+          { transform: 'translate(0px, 0px)', width: `${to.w}px`, height: `${to.h}px` },
+        ], { duration: DUR, easing: EASE });
+        anim.onfinish = () => { if (s.runs.get(box)?.anim === anim) { card.style.overflow = ''; s.runs.delete(box); } };
+        s.runs.set(box, { from, to, t0: now, anim });
+      }
+      s.raf = now < s.until ? requestAnimationFrame(tick) : 0;
+    };
+    s.raf = requestAnimationFrame(tick);
+  }, [container]);
+}
+
 // ------------------------------------------------------------ PanelGrid: rows, dense packing, order
 const ROW = 8; // px: heights snap to this (plus the gap)
 
-interface GridCtx { gap: number; orderOf: (id: string) => number; register: (id: string) => () => void; move: (id: string, target: string) => void; step: (id: string, d: -1 | 1) => void }
+interface GridCtx { gap: number; orderOf: (id: string) => number; register: (id: string) => () => void; move: (id: string, target: string) => void; step: (id: string, d: -1 | 1) => void; glide: (ms?: number) => void }
 const GridContext = createContext<GridCtx | null>(null);
 
 /**
@@ -62,11 +122,13 @@ export function PanelGrid({ id, min, fit = false, gap = 12, className = '', chil
   const read = (): string[] => { try { const v = JSON.parse(localStorage.getItem(key) ?? '[]'); return Array.isArray(v) ? v as string[] : []; } catch { return []; } };
   const [saved, setSaved] = useState<string[]>(read);
   const [present, setPresent] = useState<string[]>([]);
+  const boxRef = useRef<HTMLDivElement | null>(null);
+  const glide = useGlide(boxRef);
   useEffect(() => {
-    const on = (e: Event) => { if (id.startsWith((e as CustomEvent<string>).detail)) setSaved([]); };
+    const on = (e: Event) => { if (id.startsWith((e as CustomEvent<string>).detail)) { glide(700); setSaved([]); } };
     window.addEventListener(RESET, on);
     return () => window.removeEventListener(RESET, on);
-  }, [id]);
+  }, [id, glide]);
   const order = useMemo(() => [...saved.filter((x) => present.includes(x)), ...present.filter((x) => !saved.includes(x))], [saved, present]);
   const orderRef = useRef(order);
   orderRef.current = order;
@@ -80,23 +142,26 @@ export function PanelGrid({ id, min, fit = false, gap = 12, className = '', chil
     gap,
     orderOf: (x) => order.indexOf(x),
     register,
+    glide,
     move: (x, target) => {
       const cur = orderRef.current, to = cur.indexOf(target);
       if (to < 0 || x === target) return;
       const next = cur.filter((y) => y !== x);
       next.splice(to, 0, x);
+      glide();
       persist(next);
     },
     step: (x, d) => {
       const cur = [...orderRef.current], i = cur.indexOf(x), j = i + d;
       if (i < 0 || j < 0 || j >= cur.length) return;
       [cur[i], cur[j]] = [cur[j]!, cur[i]!];
+      glide();
       persist(cur);
     },
-  }), [gap, order, persist, register]);
+  }), [gap, order, persist, register, glide]);
   return (
     <GridContext.Provider value={ctx}>
-      <div data-panel-grid={id} className={`grid ${className}`}
+      <div ref={boxRef} data-panel-grid={id} className={`grid ${className}`}
         style={{ gridTemplateColumns: `repeat(${fit ? 'auto-fit' : 'auto-fill'}, minmax(min(100%, ${min}px), 1fr))`, gridAutoRows: ROW, gridAutoFlow: 'row dense', gap }}>
         {children}
       </div>
@@ -144,11 +209,14 @@ export function usePanelSize(id: string) {
   const style: CSSProperties = {};
   if (span && span > 1) style.gridColumn = `span ${span} / span ${span}`;
   if (grid) { if (rows) style.gridRow = `span ${rows} / span ${rows}`; style.order = grid.orderOf(id); }
-  return { id, ref, measureRef, size, save, style, cols, span: span ?? 1, grid, active, setActive };
+  if (active) style.zIndex = 10;
+  const glide = grid?.glide ?? noop;
+  return { id, ref, measureRef, size, save, style, cols, span: span ?? 1, grid, active, setActive, glide };
 }
+const noop = () => {};
 
-/** The outline a box gets while it is being resized or moved. */
-export const activeCls = 'ring-2 ring-accent z-10';
+/** The outline a box's card gets while it is being resized or moved. */
+export const activeCls = 'ring-2 ring-accent';
 
 /** The ⠿ grip of a box in a PanelGrid: drag it onto another box to swap places (or arrow keys). Nothing outside a grid. */
 export function MoveHandle({ title, panel }: { title: string; panel: ReturnType<typeof usePanelSize> }) {
@@ -214,7 +282,7 @@ export function ResizeHandle({ title, panel, bodyRef, defaultH, minH }: {
   title: string; panel: ReturnType<typeof usePanelSize>; bodyRef: React.RefObject<HTMLDivElement | null>; defaultH: number;
   /** Smallest body height that still shows the content; measured when a resize starts. */ minH?: () => number;
 }) {
-  const { ref, size, save, cols, span, setActive } = panel;
+  const { ref, size, save, cols, span, setActive, glide } = panel;
   const curH = () => size.h ?? bodyRef.current?.clientHeight ?? defaultH;
   const floor = () => Math.max(MIN_H, Math.ceil(minH?.() ?? 0));
   const onDown = (e: ReactPointerEvent<HTMLButtonElement>) => {
@@ -223,7 +291,7 @@ export function ResizeHandle({ title, panel, bodyRef, defaultH, minH }: {
     const box = ref.current;
     if (!box) return;
     const g = gridOf(box);
-    const startW = box.getBoundingClientRect().width;
+    const { width: startW, height: startBoxH } = box.getBoundingClientRect();
     const lo = floor();
     const startH = Math.max(lo, curH());
     const x0 = e.clientX, y0 = e.clientY;
@@ -232,11 +300,23 @@ export function ResizeHandle({ title, panel, bodyRef, defaultH, minH }: {
     target.setPointerCapture(e.pointerId);
     document.body.style.userSelect = 'none';
     setActive(true);
+    // A translucent outline follows the pointer exactly; the box itself glides to the nearest column/row size.
+    const ghost = document.createElement('div');
+    ghost.className = 'hc-ghost';
+    const room = (box.parentElement?.getBoundingClientRect().right ?? 0) - box.getBoundingClientRect().left;
+    const minW = g.cols > 1 ? colW : startW, maxW = g.cols > 1 ? Math.max(startW, room) : startW;
+    const place = (dx: number, dy: number) => {
+      ghost.style.width = `${Math.min(maxW, Math.max(minW, startW + dx))}px`;
+      ghost.style.height = `${Math.max(startBoxH - (startH - lo), startBoxH + dy)}px`;
+    };
+    place(0, 0);
+    box.appendChild(ghost);
     let last: Size = { ...size };
     const move = (ev: PointerEvent) => {
+      place(ev.clientX - x0, ev.clientY - y0);
       const next: Size = { h: Math.max(lo, clampH(startH + ev.clientY - y0)) };
       if (g.cols > 1) next.span = Math.min(g.cols, Math.max(1, Math.round((startW + ev.clientX - x0 + g.gap) / (colW + g.gap))));
-      if (next.span !== last.span || next.h !== last.h) { last = next; save(next); }
+      if (next.span !== last.span || next.h !== last.h) { last = next; glide(); save(next); }
     };
     const up = () => {
       target.removeEventListener('pointermove', move);
@@ -244,6 +324,8 @@ export function ResizeHandle({ title, panel, bodyRef, defaultH, minH }: {
       target.removeEventListener('pointercancel', up);
       document.body.style.userSelect = '';
       setActive(false);
+      if (reducedMotion()) ghost.remove();
+      else ghost.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 180, easing: 'ease-out' }).onfinish = () => ghost.remove();
     };
     target.addEventListener('pointermove', move);
     target.addEventListener('pointerup', up);
@@ -254,6 +336,7 @@ export function ResizeHandle({ title, panel, bodyRef, defaultH, minH }: {
     if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(k)) return;
     e.preventDefault();
     const step = e.shiftKey ? 80 : 20;
+    glide();
     if (k === 'ArrowUp' || k === 'ArrowDown') save({ ...size, h: Math.max(floor(), clampH(curH() + (k === 'ArrowDown' ? step : -step))) });
     else save({ ...size, span: Math.min(cols, Math.max(1, span + (k === 'ArrowRight' ? 1 : -1))) });
   };
@@ -264,7 +347,7 @@ export function ResizeHandle({ title, panel, bodyRef, defaultH, minH }: {
       title={`Drag to resize${cols > 1 ? ' (width snaps to columns)' : ''} · arrow keys · double-click for the default size`}
       onPointerDown={onDown}
       onKeyDown={onKey}
-      onDoubleClick={() => save({})}
+      onDoubleClick={() => { glide(); save({}); }}
       className="absolute right-1 bottom-1 size-6 rounded-md grid place-items-center text-faint hover:text-fg hover:bg-surface2 cursor-nwse-resize touch-none focus-visible:ring-2 focus-visible:ring-accent"
     >
       <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M11 4L4 11M11 8L8 11" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" /></svg>
@@ -310,9 +393,9 @@ export function Maximized({ title, onClose, children }: { title: ReactNode; onCl
     return () => { window.removeEventListener('keydown', k); window.removeEventListener('resize', r); };
   }, [onClose]);
   return createPortal(
-    <div className="hc-in fixed inset-0 z-50 grid place-items-center p-[3vw] bg-[rgba(8,12,20,.55)]" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+    <div className="hc-fade fixed inset-0 z-50 grid place-items-center p-[3vw] bg-[rgba(8,12,20,.55)]" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div role="dialog" aria-modal="true" aria-label={typeof title === 'string' ? title : 'Maximized box'}
-        className="w-[min(1200px,94vw)] bg-surface border border-line rounded-xl shadow-[var(--shadow)] flex flex-col overflow-hidden" style={{ height: h }}>
+        className="hc-pop w-[min(1200px,94vw)] bg-surface border border-line rounded-xl shadow-[var(--shadow)] flex flex-col overflow-hidden" style={{ height: h }}>
         <div className="h-14 shrink-0 px-5 flex items-center gap-3 border-b border-line">
           <div className="font-semibold flex-1 min-w-0 truncate">{title}</div>
           <button type="button" className="h-8 px-3 rounded-lg border border-line text-[12.5px] inline-flex items-center gap-1.5 hover:bg-surface2" onClick={onClose}>
@@ -339,22 +422,23 @@ export function Panel({ id, title, label: labelProp, actions, children, classNam
   const label = labelProp ?? (typeof title === 'string' ? title : id);
   const h = size.size.h;
   return (
-    <section ref={size.ref} data-panel-id={id} style={size.style}
-      className={`relative bg-surface border border-line rounded-xl shadow-card min-w-0 transition-shadow ${collapsed && !size.grid ? 'self-start' : ''} ${size.active ? activeCls : ''} ${className}`}>
-      <div ref={size.measureRef} className="flow-root">
-        <header className={`flex items-center gap-2 px-4 ${collapsed ? 'py-2.5' : 'pt-3 pb-1'}`}>
-          <MoveHandle title={label} panel={size} />
-          <div className="flex-1 min-w-0 font-semibold text-[13px] truncate">{title}</div>
-          {!collapsed && actions}
-          <PanelButtons collapsed={collapsed} onToggle={toggle} onMaximize={() => setMax(true)} title={label} />
-        </header>
-        {!collapsed && (
-          <div ref={bodyRef} className={`px-4 pb-4 ${!fn && h ? 'overflow-auto' : ''} ${bodyClassName}`} style={!fn && h ? { height: h } : undefined}>
-            {render(false, fn && h ? Math.max(60, h - 16) : height)}
-          </div>
-        )}
+    <section ref={size.ref} data-panel-id={id} style={size.style} className={`relative min-w-0 ${collapsed && !size.grid ? 'self-start' : ''}`}>
+      <div data-panel-card className={`${cardCls} border-line ${size.active ? activeCls : ''} ${className}`}>
+        <div ref={size.measureRef} className="flow-root">
+          <header className={`flex items-center gap-2 px-4 ${collapsed ? 'py-2.5' : 'pt-3 pb-1'}`}>
+            <MoveHandle title={label} panel={size} />
+            <div className="flex-1 min-w-0 font-semibold text-[13px] truncate">{title}</div>
+            {!collapsed && actions}
+            <PanelButtons collapsed={collapsed} onToggle={() => { size.glide(); toggle(); }} onMaximize={() => setMax(true)} title={label} />
+          </header>
+          {!collapsed && (
+            <div ref={bodyRef} className={`px-4 pb-4 ${!fn && h ? 'overflow-auto' : ''} ${bodyClassName}`} style={!fn && h ? { height: h } : undefined}>
+              {render(false, fn && h ? Math.max(60, h - 16) : height)}
+            </div>
+          )}
+        </div>
+        {!collapsed && resizable && <ResizeHandle title={label} panel={size} bodyRef={bodyRef} defaultH={height + 16} minH={fn ? undefined : () => Math.min(200, contentMinHeight(bodyRef.current))} />}
       </div>
-      {!collapsed && resizable && <ResizeHandle title={label} panel={size} bodyRef={bodyRef} defaultH={height + 16} minH={fn ? undefined : () => Math.min(200, contentMinHeight(bodyRef.current))} />}
       {max && <Maximized title={title} onClose={() => setMax(false)}>{(mh) => render(true, mh)}</Maximized>}
     </section>
   );
