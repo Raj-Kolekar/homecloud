@@ -114,7 +114,7 @@
     containers; buckets are Garage (S3 API); metrics and logs are VictoriaMetrics and VictoriaLogs.</li>
     <li><b>Safety:</b> every reconcile loop has crash-loop guards; updates come from CI with health checks and automatic
     rollback; backups are encrypted on the laptop before they reach S3.</li>
-    <li><b>Quality:</b> 91 unit and API tests against fake Docker/AWS/S3, 28 Playwright browser tests, a security review whose
+    <li><b>Quality:</b> 91 unit and API tests against fake Docker/AWS/S3, 32 Playwright specs (about 87 browser tests per screen size, run at laptop and phone sizes), a security review whose
     findings I fixed, and an ADR for every major decision.</li>
   </ol>
 
@@ -159,7 +159,7 @@
       <line x1="535" y1="274" x2="520" y2="350" stroke="#555" stroke-dasharray="4 3" marker-end="url(#a)"/>
     </svg>
     <figcaption>Requests come from my devices over Tailscale into the Console (nginx), which proxies /api to hc-api. hc-api is the
-    only component that decides changes; hc-netd and the Docker socket proxy are the only ones with power, and each does one thing.
+    only component that decides changes; hc-netd, the Docker socket proxy and hc-updater (which needs the raw Docker socket to run compose; no port, token-protected) are the only ones with power, and each does one thing.
     Real AWS (not drawn) is reached from hc-api with a least-privilege IAM user.</figcaption>
   </figure>
 
@@ -185,7 +185,7 @@
     <tr><td>Laptop</td><td>Ryzen 5 4600H · 7.36 GB usable RAM · GTX 1650 Ti 4 GB · 477 GB SSD</td><td>Everything is designed around tight memory</td></tr>
     <tr><td>WSL2 VM</td><td>capped at 4.5 GB; workloads default limit 2.5 GB; platform ≈ 1.2 GB</td><td>Windows must stay usable</td></tr>
     <tr><td>Code</td><td>~23,000 lines of TypeScript · 6 apps + 1 shared package</td><td>One language end to end</td></tr>
-    <tr><td>Tests</td><td>91 unit/API tests · 28 Playwright browser tests (laptop + phone sizes)</td><td>Fakes for Docker, AWS, Garage, Ollama</td></tr>
+    <tr><td>Tests</td><td>91 unit/API tests · 32 Playwright specs, ~87 browser tests per screen size (laptop + phone); in CI the browser suite runs but doesn't block merges yet</td><td>Fakes for Docker, AWS, Garage, Ollama</td></tr>
     <tr><td>Decisions</td><td>10 ADRs (v2: 0004–0010)</td><td>Every big choice written with alternatives</td></tr>
     <tr><td>Reconcile</td><td>network every 5 s · compute 3 s while busy, 12 s when settled</td><td>~100 → ~25 Docker calls/min when idle</td></tr>
     <tr><td>Crash guards</td><td>instances 5 restarts / services 10 replacements in 5 min → failed</td><td>No endless crash loops</td></tr>
@@ -193,8 +193,8 @@
     <tr><td>Backups</td><td>AES-256-GCM; key = scrypt(passphrase, N=2^15); nightly 02:00; keep 30 runs</td><td>Encrypted before it leaves the laptop</td></tr>
     <tr><td>AWS</td><td>ap-south-1 · $10/month budget · burst EC2 stops itself at 23:00</td><td>Can't run up a bill</td></tr>
     <tr><td>Photos</td><td>thumbnails ~20 KB WebP made in the browser; 10 versions × 30 days; HEIC decoded in a worker (~1 s)</td><td>The laptop never resizes images</td></tr>
-    <tr><td>Assistant</td><td>qwen2.5:3b 4-bit · <b>35 tokens/s</b> · 2.7 GB VRAM · ~8 s/answer · 182 passages · gate 0.61</td><td>Measured, not guessed</td></tr>
-    <tr><td>Assistant eval</td><td>right doc in top 5: 16/16 · general questions routed: 6/6 · answers with key facts: 15/18</td><td>An evaluation set, run after every change</td></tr>
+    <tr><td>Assistant</td><td>qwen2.5:3b 4-bit · <b>35 tokens/s</b> · 2.7 GB VRAM · ~8 s/answer once loaded (a cold load is ~42 s, so opening the chat warms it) · 181 passages · gate 0.61</td><td>Measured, not guessed</td></tr>
+    <tr><td>Assistant eval</td><td>right doc in top 5: 12/16 on the first run, 16/16 once every doc that truly covers a topic counted · general questions routed: 6/6 · answers with key facts: 15/18</td><td>An evaluation set, run after every change</td></tr>
     <tr><td>Console</td><td>bundle 703 KB → 207 KB gzip · one Overview tab ≈ 48 requests/min (was a ~70 req/s storm)</td><td>Performance work you can show</td></tr>
   </table>
 </section>
@@ -319,7 +319,7 @@
 <section class="chapter">
   <h2>9 · Observability: metrics, logs, alarms</h2>
   <ul>
-    <li><b>Metrics:</b> hc-api exposes <code>/metrics</code> (Prometheus format, including per-container stats it collects); VictoriaMetrics scrapes it every 15 s, keeps 30 days.</li>
+    <li><b>Metrics:</b> hc-api exposes Prometheus metrics at <code>/v1/agent/metrics</code> (token-protected, including per-container stats it collects); VictoriaMetrics scrapes it every 15 s, keeps 30 days.</li>
     <li><b>Logs:</b> Vector ships every container's stdout to VictoriaLogs; the Console searches and live-tails them, JSON pretty-printed.</li>
     <li><b>Dashboards:</b> CloudWatch-style custom dashboards (stored as one JSON list, no migration).</li>
     <li><b>Alarms:</b> rows with a query, threshold and "for N minutes"; hc-api evaluates them every 30 s and pushes to the phone through <b>ntfy</b>.</li>
@@ -344,12 +344,12 @@
     <tr><td>VPC endpoints</td><td>Workloads in a VPC</td><td>Only through hc-lb, which adds a secret header</td></tr>
   </table>
   <ul>
-    <li><b>Secrets at rest:</b> KMS envelope encryption: a data key per value, the data key itself encrypted by local-kms. Nothing secret is stored in plain text.</li>
-    <li><b>Least privilege in containers:</b> read-only filesystems, all capabilities dropped, non-root where possible; only hc-netd has NET_ADMIN; hc-api reaches Docker through a socket proxy.</li>
+    <li><b>Secrets at rest:</b> KMS envelope encryption: a data key per value, the data key itself encrypted by local-kms. SecureStrings, secrets, API-key secrets and the GitHub token are never stored in plain text. Know the two exceptions: the TOTP seed sits in SQLite as is (the server must read it to check codes; sealing it with KMS is an easy next step), and the host's bootstrap secrets are chmod-600 files kept out of git.</li>
+    <li><b>Least privilege in containers:</b> read-only filesystems and all capabilities dropped wherever the image allows (the Docker socket proxy writes its own config at start, so it only gets no-new-privileges), non-root where possible; only hc-netd has NET_ADMIN (+ NET_RAW); hc-api reaches Docker through a socket proxy.</li>
     <li><b>No open ports:</b> everything binds to 127.0.0.1; devices come in through Tailscale.</li>
   </ul>
   <h3>The security review (great interview material)</h3>
-  <p>Before thinking about public exposure I had the whole codebase reviewed and fixed every real finding, each with a regression test:</p>
+  <p>Before thinking about public exposure I had the whole codebase reviewed and fixed every real finding, most with a regression test (the shared-file XSS fix was verified on the live stack):</p>
   <table>
     <tr><th>Finding</th><th>Impact</th><th>Fix</th></tr>
     <tr><td>Login limit keyed on a client-supplied X-Forwarded-For</td><td>Unlimited password guessing; memory DoS</td><td>nginx sets the client address itself; trust only the nearest hop; capped table</td></tr>
@@ -379,7 +379,7 @@
   </ul>
   <h3>Hybrid AWS (ADR-0006)</h3>
   <ul>
-    <li>Personal account only. <b>Account guard:</b> nothing calls AWS unless the key's account equals the configured account id.</li>
+    <li>Personal account only. <b>Account guard:</b> before anything else it asks STS who the key belongs to, and makes no other AWS call unless that equals the configured account id.</li>
     <li><b>hc-guardrails</b> stack creates the least-privilege IAM policy and a $10/month budget (50/80/100 % e-mails).</li>
     <li>Stacks: network (VPC without a NAT Gateway, which would cost ~$33/month idle), backup bucket, burst EC2 (spot or on-demand) that joins Tailscale and stops itself at 23:00.</li>
     <li>Costs from Cost Explorer are read once a day, because each call costs $0.01.</li>
@@ -394,7 +394,7 @@
   <ul>
     <li>Key = scrypt(passphrase, salt, N=2^15); the passphrase is never stored. Files: <code>HCB1 | iv | AES-256-GCM | tag</code>; names encrypted too.</li>
     <li>Deduplication: objects stored once under HMAC(key, bucket/key/size/mtime). Keep 30 runs; S3 versioning keeps deleted objects 90 more days.</li>
-    <li><b>Restore drill</b> in the Console: download, decrypt, verify every hash, SQLite <code>integrity_check</code>. A real restore goes to a new folder; code never overwrites live data.</li>
+    <li><b>Restore drill</b> in the Console: download and decrypt the database, KMS and volume archives and check their hashes, check a random sample of up to 25 bucket objects, run SQLite <code>integrity_check</code>. A real restore goes to a new folder; code never overwrites live data.</li>
   </ul>
   <h3>Self-update (ADR-0009)</h3>
   <ul>
@@ -418,11 +418,11 @@
   <ul>
     <li><b>What:</b> answers "why/how does HomeCloud…" from its own docs (README, ADRs, phase plans, task list) with numbered sources, checks live state with read-only tools, and handles greetings and basic questions in a short, clearly-labelled general mode.</li>
     <li><b>Where:</b> <code>hc-ai</code> = Ollama on the GTX 1650 Ti; qwen2.5:3b (4-bit) for answers, nomic-embed-text for search. Opt-in compose profile; no published port.</li>
-    <li><b>RAG:</b> docs split along headings (182 passages), embedded once into SQLite (re-embedding only what changed), brute-force cosine search (a few hundred vectors: milliseconds, so no vector database).</li>
+    <li><b>RAG:</b> docs split along headings (181 passages), embedded once into SQLite (re-embedding only what changed), brute-force cosine search (a few hundred vectors: milliseconds, so no vector database).</li>
     <li><b>Gate:</b> code (not the model) decides docs vs general mode. 0.5 was a guess; measuring showed on-topic ≥ 0.652 and off-topic ≤ 0.565, so 0.61.</li>
     <li><b>Tools:</b> platform health, resource lists, host stats, through the in-process door as the signed-in user; max 3 calls.</li>
     <li><b>Safety:</b> trusted docs only, read-only tools, no secrets reach the prompt, answers rendered as text, one question at a time, 20 per 10 minutes.</li>
-    <li><b>Measured:</b> 35 tokens/s, 2.7 GB VRAM, ~8 s per answer; eval 16/16 retrieval, 15/18 answers with the key facts.</li>
+    <li><b>Measured:</b> 35 tokens/s, 2.7 GB VRAM, ~8 s per answer once the model is loaded; a cold load takes ~42 s, so opening the chat starts loading it and a cold question shows "Loading the model onto the GPU…" (the 90 s limit counts only the answer). Eval: right doc in the top 5 for 12/16 on the first run, 16/16 after counting every doc that genuinely covers the topic; 15/18 answers with the key facts.</li>
   </ul>
   <div class="say">The model is small, so I didn't trust it: I made it cite sources, put the off-topic decision in code, gave it
   only read-only tools, and built an evaluation set so every claim about quality is a measured number.</div>
@@ -457,7 +457,7 @@
   logged crashes, added a supervisor with back-off. <span class="k">R</span> Verified by killing the agent: back in 5 s with a logged reason.</div>
   <div class="story"><b class="t">3 · The security review</b>
   <span class="k">S</span> Before exposing anything publicly. <span class="k">T</span> Know the real risks. <span class="k">A</span> Ran a full review, verified each
-  finding in code, fixed eight real issues with regression tests, verified on the live stack (e.g. a shared HTML file now downloads with a sandbox CSP).
+  finding in code, fixed every real issue, most with regression tests, verified on the live stack (e.g. a shared HTML file now downloads with a sandbox CSP).
   <span class="k">R</span> Including a login-limit bypass and a stored XSS that would have mattered in production.</div>
   <div class="story"><b class="t">4 · Measuring instead of guessing (the Assistant gate)</b>
   <span class="k">S</span> The off-topic gate was set to 0.5 by intuition. <span class="k">T</span> Know if it works. <span class="k">A</span> Built a 26-question

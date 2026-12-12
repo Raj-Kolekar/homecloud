@@ -1,5 +1,9 @@
 # HomeCloud v2: phase plans
 
+> **Plan vs. built:** these plans were written before each phase was built. The tables were updated where the build
+> differed (marked), but [../02-tasks.md](../02-tasks.md) and the ADRs are the record of what exists. Phase 8.3 (photos,
+> versioning) and Phase 9 (the Assistant) are described in 02-tasks.md and [ADR-0010](../adr/0010-local-llm-assistant.md).
+
 How each phase gets built. The **why** is in [00-v2-plan.md](00-v2-plan.md), the decisions are in ADR-0004…0006, and the
 **checklist with status** is in [../02-tasks.md](../02-tasks.md).
 
@@ -11,13 +15,14 @@ outlined for the rest on purpose).
 |---|---|---|---|
 | 0 | Windows host + WSL2 + Docker + Tailscale | none | 0.4 GB |
 | 1 | hc-agent, hc-api, Console shell, Overview, Hardware, login | **Batch 1 ✅** (`design/console-batch1/`) | 0.2 GB |
-| 2 | VPCs, subnets, security groups, CIDR/IPAM | Batch 2 (VPC/Subnets/SG part) | ~0 |
+| 2 | VPCs, subnets, security groups, CIDR/IPAM | Batch 2 (VPC/Subnets/SG part) | 64 MB (hc-netd) |
 | 3 | Instances, services, Traefik, images | Batch 2 (Instances) + Batch 3 (Services) | 0.1 GB + workloads |
 | 4 | Buckets (Garage), volumes | Batch 3 (Buckets) | 0.15 GB |
 | 5 | Logs, metrics, alarms, audit log, Eco mode | Batch 3 (Logs) + Batch 4 (Metrics/Alarms/Audit) | 0.35 GB |
-| 6 | Templates (stacks) + `hc` CLI | Batch 4 (Templates) | ~0 |
+| 6 | App services (KMS, Parameter Store, Secrets, SQS, SNS, AppConfig) + templates (stacks) + `hc` CLI | Batch 4 (Templates) | ~0.18 GB (hc-kms + hc-sqs) |
 | 7 | Hybrid AWS: CFN stacks, costs, budgets | Batch 5 | ~0 |
-| 8 | Extras, one at a time | as needed | varies |
+| 8 | Extras: 8.1 backups · 8.2 updates · 8.3 photos + versioning | as needed | ~0 (inside hc-api / hc-updater) |
+| 9 | AI Assistant: hc-ai (Ollama on the GPU), RAG over the docs | none | up to 1.8 GB while a model is loaded (ADR-0010) |
 
 > **Design tip:** ask Claude Design for the next batch *before* the phase that needs it. Tell it that the host is
 > **Windows 11 + WSL2** (see "Design changes" in Phase 1) so the copy matches.
@@ -84,7 +89,7 @@ Published to your devices: `tailscale serve --bg --https=443 http://127.0.0.1:30
 
 ### hc-api (WSL, container)
 - Fastify + zod. SQLite at `/data/hc.db` with migrations: `users`, `sessions`, `audit_log`, `settings`.
-- **Auth:** `hc-api create-admin` CLI command → argon2 password; TOTP enrolment on first login; session cookie
+- **Auth:** `hc-api create-admin` CLI command → scrypt password (built with Node's own crypto instead of argon2: no native module); TOTP enrolment on first login; session cookie
   (`HttpOnly`, `Secure`, `SameSite=Strict`), 30 min idle timeout → the design's *session expired* modal.
 - **Audit middleware:** every non-GET request → `audit_log(time, actor, action, resource, result, source)`.
 - **Endpoints:** `/healthz` · `/v1/session` · `/v1/host` + `/v1/host/stream` (SSE every 2 s, cached from hc-agent) ·
@@ -141,11 +146,11 @@ in such a network couldn't be reached from the API subnet. So we don't rely on D
 |---|---|
 | Subnet = a block of the VPC | One Docker bridge network per subnet, created with exactly that CIDR, gateway `.1`, bridge name `hc-<id>` |
 | Subnets of one VPC reach each other | **hc-netd** adds `ACCEPT` rules between the VPC's bridges (in our chain, jumped from `DOCKER-USER`) |
-| Different VPCs can't talk | No rule between them, so Docker's own isolation drops it |
+| Different VPCs can't talk | Subnet bridges use `gateway_mode_ipv4=nat-unprotected` (Docker 28's own guard would also block same-VPC traffic), so hc-netd's `HC-VPC` rule 5 drops any new connection from outside the VPC. `HC-NAT` keeps real source addresses inside a VPC |
 | `public` subnet | Normal bridge; the only way in from outside is Traefik (Phase 3) |
 | `private` subnet | Normal bridge: outbound internet OK, nothing published |
 | `data` (isolated) subnet | Normal bridge **plus** an hc-netd rule: anything leaving the VPC CIDR is dropped. It can still reach its own VPC |
-| Security group | hc-netd renders each SG into its own chain: default deny inbound, allow listed protocol/ports from a CIDR or another SG; replies allowed (stateful, `conntrack`) |
+| Security group | Attached to **subnets** (not single instances). hc-netd renders one `HC-SG-<subnet>` chain per subnet, combining its groups: new connections coming in from other bridges are checked (allow listed protocol/ports from a CIDR or another SG, drop the rest); replies allowed (stateful, `conntrack`). Traffic between containers in the same subnet is not filtered |
 
 ### What we build
 | Piece | Where | Job |
@@ -154,7 +159,7 @@ in such a network couldn't be reached from the API subnet. So we don't rely on D
 | **Data model** | hc-api migration 2 | `vpcs`, `subnets`, `security_groups`, `sg_rules` with AWS-style IDs (`vpc-…`, `subnet-…`, `sg-…`) and tags |
 | **API** | `/v1/vpcs`, `/v1/subnets`, `/v1/security-groups` | CRUD + validation errors in plain words (e.g. "overlaps home-vpc 10.10.0.0/16") + audit |
 | **Network reconciler** | hc-api, every 5 s | Make Docker networks match the subnets; mark *Drifted* and repair if a network is changed or deleted outside HomeCloud |
-| **hc-netd** | new container, `network_mode: host`, `NET_ADMIN` only | **Pulls** the desired rule set from hc-api (token, like hc-agent) and applies it atomically with `iptables-restore` into `HC-VPC` / `HC-SG-*` chains. hc-api itself never gets `NET_ADMIN` |
+| **hc-netd** | new container, `network_mode: host`, only `NET_ADMIN` + `NET_RAW` | **Pulls** the desired rule set from hc-api (token, like hc-agent) and applies it atomically with `iptables-restore` into `HC-VPC` / `HC-SG-*` chains. hc-api itself never gets `NET_ADMIN` |
 | **Reachability check** | hc-api + Console | Runs a tiny throwaway probe container in a subnet and tests "internet?", "other subnet?", "port X on Y?". Our version of the AWS *Reachability Analyzer*, and the Phase 2 demo |
 | **Console** | VPCs, Subnets, Security groups pages | VPC list + detail with a **CIDR map**, create forms with live CIDR validation (`CidrInput`), subnet type explainer, SG rule editor, reachability panel |
 
@@ -193,7 +198,7 @@ palette v2 tokens. A ready-made prompt is in [03-claude-design-batch2-prompt.md]
 | Reconciler | Every 3 s (and right after a change): start/recreate what should run, stop what shouldn't, remove terminated. Every fix is an audited event ("Restarted: container had exited (code 137)"). **Crash-loop guard:** 5 restarts in 5 min → `failed`, no more retries until you press Start |
 | Service | N copies (`hc.kind=task`, `hc.service`, `hc.rev`) of one revision (image + size). Alias `<name>` in its subnet (Docker DNS round-robin). Replace exited copies; replace a copy the load balancer has seen DOWN for 30 s. Guard: 10 replacements in 5 min → `failed` |
 | Rolling update | New revision: start one new copy (surge +1 if the quota allows, else stop one old first), wait until healthy, remove one old, repeat. Rollback = deploy the previous revision again |
-| Load balancer | `hc-lb` = Traefik v3.6.25 (read-only, non-root, 64 MB). File provider: hc-api writes `/lb/dynamic.yml` into a shared volume; no Docker socket for Traefik. Router per service on a **public** subnet: `Host(<name>.home.internal) \|\| PathPrefix(/svc/<name>)`, HTTP health check. The reconciler connects `hc-lb` to public subnets that have services. Published on `127.0.0.1:8088`; the phone gets it via `tailscale serve --https=8443` |
+| Load balancer | `hc-lb` = Traefik v3.6.25 (read-only, non-root, 96 MB). File provider: hc-api writes `/lb/dynamic.yml` into a shared volume; no Docker socket for Traefik. Router per service on a **public** subnet: `Host(<name>.home.internal) \|\| PathPrefix(/svc/<name>)`, HTTP health check. The reconciler connects `hc-lb` to public subnets that have services. Published on `127.0.0.1:8088`; the phone gets it via `tailscale serve --https=8443` |
 | LB health API | Traefik's API on an internal entrypoint, allowed only from HomeCloud's Docker pool (`ipAllowList`), so workloads in subnets can't read it. hc-api reads server UP/DOWN from it |
 | DNS (lite) | Docker network aliases inside a subnet + a Console page listing `<name>.home.internal` records. Cross-subnet names come later (honest limit) |
 | Console | Instances (launch wizard with image and size cards + quota meter, detail with actions, events, logs tail), Services (copies with health, scale slider, deploy, rollback, URL), Images, DNS. Overview cards wired up |
@@ -218,14 +223,14 @@ palette v2 tokens. A ready-made prompt is in [03-claude-design-batch2-prompt.md]
 | Share links | Instead of S3 presigned URLs (they break behind `tailscale serve`'s Host rewrite): hc-api share tokens (random, expiry 1 h / 1 day / 7 days, revocable), served at `/share/<token>` through the Console's address, so the phone needs nothing new |
 | Upload | Browser → hc-api (streamed, up to 1 GB, real progress bar) → Garage |
 | Volumes | Docker named volumes `hc-vol-<id>` (Docker guard gains `VOLUMES`). Attach to a **stopped** instance at a path (e.g. `/data`); the next start mounts it. Size limit is a **soft quota**: measured every 60 s (`/system/df`), over-quota shown + alarm (Phase 5). Delete only when detached |
-| Skipped | Postgres image (needs one-time secret handling; next phase that needs a DB) |
+| Skipped | Postgres image (needs one-time secret handling). *Added later: `postgres:17.6-alpine` is in the catalog, its password from a secret* |
 
 **Exit demo:** create bucket `photos` (5 GB quota) → upload from the Console → list it with `aws s3 ls` on Windows → share link opens on the phone;
 create volume `data` (1 GB) → attach to a stopped busybox instance at `/data` → write a file → terminate + relaunch with the volume → the file is still there.
 
 ## Phase 5: Monitoring (our CloudWatch)
-- VictoriaMetrics (scrapes hc-agent `/metrics` + hc-api's `docker stats` exporter), VictoriaLogs (Fluent Bit tails `/var/lib/docker/containers`,
-  labels via `hc.*`), vmalert (rules written by hc-api), ntfy (phone push over Tailscale).
+- *Outline written before the build; the table below is what was built (Vector instead of Fluent Bit, alarms evaluated by
+  hc-api instead of vmalert).* VictoriaMetrics, VictoriaLogs, a log shipper, alarm rules, ntfy (phone push over Tailscale).
 - Console: Logs (query, histogram, live tail), Metrics explorer + dashboards, Alarms (create with preview), Audit log (full).
 - Eco mode full behaviour (scrape 15 s → 60 s, pause retention jobs, stop `hc-labs-*`).
 - **Demo:** search logs of `svc-web`. Stop a copy → the "svc-web unhealthy" alarm hits your phone → Restart from the alarm → OK.
@@ -233,7 +238,7 @@ create volume `data` (1 GB) → attach to a stopped busybox instance at `/data` 
 ### Phase 5 design (detailed 2026-12-10)
 | Piece | How it's built |
 |---|---|
-| Metrics store | **VictoriaMetrics v1.130.0** (30 days). Scrapes hc-api `/metrics` every 15 s; the bearer token comes from `hc.env` via VM's `%{ENV}` placeholders |
+| Metrics store | **VictoriaMetrics v1.130.0** (30 days). Scrapes hc-api `/v1/agent/metrics` every 15 s; the bearer token comes from `hc.env` via VM's `%{ENV}` placeholders |
 | Metrics source | hc-api `/metrics`: host (from hc-agent), per-container CPU/RAM (`docker stats`, every 15 s, 60 s on battery = eco mode), instance up, service healthy vs wanted copies, volume used, bucket size. No cAdvisor (ADR-0005) |
 | Logs | **Vector 0.51** reads container logs through the Docker guard (`docker_logs`, labels included) → **VictoriaLogs v1.40.0** (7 days). hc-api proxies LogsQL; the Console never talks to it directly |
 | Alarms | **hc-api evaluates them itself** every 30 s (MetricsQL instant query, threshold, "for N minutes", OK / ALARM / NO DATA) instead of vmalert + Alertmanager: two fewer containers, same result. Presets: service unhealthy, instance down, RAM high, disk high, battery low, volume/bucket over quota; or any metric |

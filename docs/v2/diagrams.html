@@ -22,6 +22,7 @@
     <a href="#d7">7 AWS on/off</a><a href="#d8">8 Roadmap</a><a href="#d9">9 RAM budget</a>
   </nav>
 </header>
+<p style="max-width:900px;margin:16px auto;padding:12px 16px;border:1px solid #d97706;border-radius:8px;background:#fffbeb;color:#78350f;font:14px/1.5 system-ui"><b>Drawn before building (2026-12-08).</b> Differences in what was built: logs are shipped by <b>Vector</b> (not Fluent Bit); <b>hc-api evaluates alarms</b> (not vmalert); metrics are kept <b>30 days</b>, logs 7; a <b>data subnet</b> is a normal bridge plus an hc-netd rule that drops anything leaving the VPC (not a Docker "internal" network); the compute reconciler runs every 3 s while things change and every 12 s when settled; HomeCloud uses an IAM <b>user</b> <code>homecloud</code> plus the role <code>hc-cfn-exec</code>; the labs stack is Lambda only; auto-stop at 23:00 applies to the burst EC2. Built after these drawings: 8.1 backups, 8.2 updates, 8.3 photos and versioning, and Phase 9 (the AI Assistant). See ../02-tasks.md and the ADRs.</p>
 <section id="d1"><h2>1 · The big picture</h2><img src="img/01-big-picture.svg" alt="Big picture"></section>
 <section id="d2"><h2>2 · What runs where</h2><img src="img/02-what-goes-where.svg" alt="What runs where"></section>
 <section id="d3"><h2>3 · The layer cake</h2><img src="img/03-layers.svg" alt="Layers"></section>

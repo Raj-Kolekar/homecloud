@@ -84,7 +84,8 @@
 
 <!-- ============================================================ HOW TO READ -->
 <section>
-  <h2>How to read this</h2>
+  <p style="border:1px solid #d97706;background:#fffbeb;color:#78350f;border-radius:8px;padding:10px 14px;font-size:13.5px"><b>Status note (2026-12-12):</b> this explainer is a snapshot written when Phase 2 was finished, so "what comes next" sections describe the plan at that time. Everything through Phase 9 is now built; for the current state see <code>docs/02-tasks.md</code> and the interview guide.</p>
+<h2>How to read this</h2>
   <p class="lead">Phase 1 gave you a Console that watches the laptop. Phase 2 adds the first real <b>cloud resource</b>:
   networks. You can now draw your own private networks in the Console, slice them into subnets, and say who may talk to
   whom, just like the VPC pages in AWS. Nothing runs inside them yet; that's Phase 3 (instances). Phase 2 builds the
@@ -266,7 +267,7 @@
   <h2>4. Security groups: the guest list</h2>
   <p>Without a security group, everything inside a VPC may connect to everything else in it. That's handy, but your
   database shouldn't accept connections from the public subnet. A <b>security group</b> is a guest list on a subnet's
-  door. Attach it, and <b>only</b> the sources and ports on the list can open new connections in.</p>
+  door. Attach it to a subnet, and <b>only</b> the sources and ports on the list can open new connections in from other subnets. (Containers inside the same subnet are not filtered: in AWS terms, it's like one security group shared by the whole subnet.)</p>
   <figure>
     <svg viewBox="0 0 680 170" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial" font-size="11">
       <defs>
@@ -332,7 +333,7 @@
       <text x="345" y="54" text-anchor="middle" font-weight="700" fill="#b8650a">hc-netd: the hands</text>
       <text x="345" y="74" text-anchor="middle" fill="#5c6779" font-size="9.5">every 5 s: "new fingerprint?"</text>
       <text x="345" y="88" text-anchor="middle" fill="#5c6779" font-size="9.5">yes → apply it, report back</text>
-      <text x="345" y="104" text-anchor="middle" fill="#5c6779" font-size="9.5">64 MB · only NET_ADMIN</text>
+      <text x="345" y="104" text-anchor="middle" fill="#5c6779" font-size="9.5">64 MB · only NET_ADMIN + NET_RAW</text>
       <rect x="490" y="30" width="180" height="90" rx="8" fill="#fdeeee" stroke="#c0392b"/>
       <text x="580" y="54" text-anchor="middle" font-weight="700" fill="#a8322a">Linux firewall</text>
       <text x="580" y="74" text-anchor="middle" fill="#5c6779" font-size="9.5">only HomeCloud's own chains</text>

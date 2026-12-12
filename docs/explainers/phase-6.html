@@ -258,12 +258,13 @@
   or <b>feature flags</b> like <code>{"new-checkout": {"enabled": true}}</code>. Editing a profile saves a new version;
   nothing changes for apps until you <b>deploy</b> that version to an environment.</p>
   <figure>
-    <svg viewBox="0 0 680 120" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial" font-size="11">
+    <svg viewBox="0 0 680 148" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial" font-size="11">
       <text x="8" y="18" font-weight="700">Deploy v2 with "25 % steps" (one step every 10 seconds)</text>
       <g font-size="9.5">
         <rect x="8" y="30" width="150" height="22" fill="#3b6fd6"/><rect x="158" y="30" width="450" height="22" fill="#dfe6f5"/><text x="618" y="45">25 %</text>
         <rect x="8" y="58" width="300" height="22" fill="#3b6fd6"/><rect x="308" y="58" width="300" height="22" fill="#dfe6f5"/><text x="618" y="73">50 %</text>
-        <rect x="8" y="86" width="600" height="22" fill="#3b6fd6"/><text x="618" y="101">100 % ✓</text>
+        <rect x="8" y="86" width="450" height="22" fill="#3b6fd6"/><rect x="458" y="86" width="150" height="22" fill="#dfe6f5"/><text x="618" y="101">75 %</text>
+        <rect x="8" y="114" width="600" height="22" fill="#3b6fd6"/><text x="618" y="129">100 % ✓</text>
       </g>
     </svg>
     <figcaption>Figure 5.1: The same clients stay on the same side during a rollout (by client id), so nobody flips back and forth.</figcaption>

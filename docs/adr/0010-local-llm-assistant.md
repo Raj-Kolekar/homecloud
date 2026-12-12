@@ -30,10 +30,10 @@ Option 3.
   new `assistant_chunks` table (migration 9). Search is brute-force cosine similarity: a few hundred chunks, a
   millisecond; no vector database, no new service.
 - **Answers**: top 5 chunks go into the prompt with numbered sources; the model must answer only from them and cite
-  `[n]`. A **retrieval gate** in code refuses off-topic questions before the model runs.
+  `[n]`. A **retrieval gate** in code decides the mode before the model runs (see the general-mode update below).
 - **Tools (read-only)**: platform health, resource lists (instances, services, VPCs, subnets, buckets, volumes, alarms), host summary.
   They call hc-api's own GET routes in-process as the signed-in user (the stack engine's door, no new door). At most
-  3 tool calls per question. Tools never return secret values.
+  3 tool rounds per question (up to 3 calls each), then the model must answer without tools. Tools never return secret values.
 - **Door**: `/v1/assistant/*` is a normal Console route (session + 2FA). Not open to API keys. Answers render as text.
 - **Guards**: one question at a time (a second gets "busy"), 20 questions per 10 minutes per user, 1,000-character
   questions, 600-token answers, 90 s timeout, history limited to the last 6 messages.
@@ -64,3 +64,17 @@ not *whether* anything does.
   `loading` event ("Loading the model onto the GPU…") and waits up to 3 minutes for the load; the 90 s limit only
   counts the answer itself.
 - Not chosen: keeping the model loaded all the time (it would hold ~1.4 GB of the 4.5 GB VM even when nobody asks).
+
+## Update 2026-12-12: routing details, as built
+- Questions about live state (a `LIVE` pattern: health, status, running, list, CPU, memory…) skip the gate and go to the
+  docs + tools mode even when no doc matches well.
+- Passages scoring below 0.4 are not used as sources, even inside the top 5.
+
+## Update 2026-12-12 (Phase 10): hybrid search
+- Found live: "What happens when an instance keeps crashing?" cited the wrong passages and answered vaguely. Meaning
+  (embedding) search blurs exact terms; the rule "crash-loop limits (instances 5, services 10 per 5 min → failed)" is
+  a keyword match.
+- Now: BM25 keyword scores (in memory over ~180 passages, a small stemmer so crash/crashes/crashing match) and the
+  embedding ranking are merged with **Reciprocal Rank Fusion** (k = 60). The docs-vs-general cut-off still uses the
+  meaning score (it was measured), and a passage is cited if it's close in meaning *or* the strongest keyword match.
+- Two crash-loop questions joined the evaluation set. No new table: the keyword index is rebuilt when the docs index loads.

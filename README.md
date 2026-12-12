@@ -22,11 +22,12 @@ It has no open inbound ports: my devices reach it over Tailscale.
 | VPC, subnets, security groups | Real isolated networks with firewall rules and a reachability checker | Docker bridge networks + iptables (applied by `hc-netd`) |
 | EC2, ECS + ALB | Instances from images and sizes; services with N copies, health checks, rolling updates, self-healing | Docker Engine API + Traefik |
 | S3, EBS | Buckets with quotas, access keys and expiring share links; a photo gallery with a full-screen viewer (HEIC too), versioning and "Recently deleted"; volumes that outlive instances | Garage (S3-compatible), thumbnails made in the browser, libheif (WebAssembly) |
-| CloudWatch | Metrics, logs, custom dashboards, alarms that push to my phone | VictoriaMetrics, VictoriaLogs, Vector, ntfy |
-| KMS, Secrets Manager, Parameter Store | Envelope encryption; nothing secret is stored in plain text | local-kms + AES-256-GCM data keys |
+| CloudWatch | Metrics, logs, custom dashboards, alarms that push to my phone; alarm email through SES; each day of logs archived to S3 Glacier Deep Archive | VictoriaMetrics, VictoriaLogs, Vector, ntfy |
+| KMS, Secrets Manager, Parameter Store | Envelope encryption: secure values never reach the database in plain text | local-kms + AES-256-GCM data keys |
 | SQS, SNS, AppConfig | Queues, topics with fan-out, versioned config | ElasticMQ + own API |
 | CloudFormation | Templates with `Ref`, `GetAtt`, `Sub`, change-set previews, rollback | Own stack engine |
 | IAM access keys, AWS CLI | API keys with scopes, signed exactly like AWS (SigV4); the `hc` CLI and `aws --endpoint-url` both work | Own SigV4 signer and verifier |
+| IAM users, Route 53, Auto Scaling | Invite links with Admin / Read-only roles and instant revoke; DNS records you add (Alias, CNAME, A) that really resolve; service Auto Scaling on CPU (target tracking) | Own, on Docker DNS aliases and hc-api's CPU samples |
 | Hybrid cloud | On/off CloudFormation stacks in my real AWS account, burst EC2 that stops itself at 23:00, costs and budget | AWS SDK v3, Cost Explorer, Budgets |
 | Backup, CI/CD | Nightly encrypted backups to S3 with a restore drill; self-updates from CI with health checks and rollback | GitHub Actions, ghcr.io, `hc-updater` |
 | Amazon Q | An assistant on every page: answers "why/how does HomeCloud…" from its own docs with numbered sources, checks live status with read-only tools, and handles greetings and basic questions | Ollama on the GPU (qwen2.5:3b), RAG with embeddings in SQLite |
@@ -84,12 +85,15 @@ Traefik and Garage match it, the same pattern Kubernetes controllers use.
 - **Reconcile loops with guards.** Every loop has crash-loop limits (instances 5, services 10 restarts in 5 minutes,
   then `failed`), backs off on errors instead of retrying forever, and slows down when nothing is changing.
 - **Security by design, then reviewed.**
-  - Four separate auth "doors": Console session with TOTP 2FA, SigV4 API keys with scopes, an in-process token for
-    the stack engine, and a header token for VPC endpoints.
+  - Separate auth "doors": Console session (scrypt password + TOTP 2FA, 5 tries per 15 min, 30 min idle / 12 h max),
+    SigV4 API keys with scopes (read keys get an exact list of routes), a bearer token for the local agents (hc-agent,
+    hc-netd), an in-process token for the stack engine, and a header token for VPC endpoints.
   - CSRF header, strict CSP, sandboxed downloads, and a timing-safe compare for every token.
-  - Secrets only ever touch disk encrypted, through KMS.
+  - SecureStrings, secrets, API-key secrets and the GitHub token are KMS envelope-encrypted before they touch disk.
+    Host bootstrap secrets are gitignored chmod-600 files.
   - A full security review fixed a login-limit bypass, stored XSS through shared files, a path-encoding auth bypass
-    and an iptables injection. Each one has a regression test.
+    an iptables injection, an SSRF through SNS webhooks and over-broad read keys. Most have regression tests; the
+    shared-file fix was verified on the live stack.
 - **Safe operations.**
   - Updates install only images CI built and tested; a failed health check rolls back automatically, and database
     migrations wait for my click.
@@ -103,14 +107,15 @@ Traefik and Garage match it, the same pattern Kubernetes controllers use.
 - **A measured local AI assistant.** On a 4 GB GTX 1650 Ti: 35 tokens/s, 2.7 GB of VRAM, about 8 s per answer. An
   evaluation set measures it: the right doc is in the top 5 for 16/16 questions, and the off-topic cut-off (0.61) was set
   from measured scores, not guessed. Answers cite their sources; tools are read-only.
-- **Tested.** 91 unit and API tests (`node --test`) run against fake Docker, AWS, Garage, metrics stores and Ollama. 28
-  Playwright browser tests run at laptop and phone sizes, including request-storm and layout-overflow checks.
-- **Decisions written down.** [Ten ADRs](docs/adr/) record each major choice, for example why the laptop stays on
+- **Tested.** 91 unit and API tests (`node --test`) run against fake Docker, AWS, Garage, metrics stores and Ollama. 32
+  Playwright specs (about 87 browser tests per screen size) run at laptop and phone sizes, including request-storm and
+  layout-overflow checks. CI runs them without blocking merges yet.
+- **Decisions written down.** [Twelve ADRs](docs/adr/) record each major choice, for example why the laptop stays on
   Windows with WSL2 instead of Linux, and why it uses Compose instead of Kubernetes.
 
 ## Tech stack
 
-TypeScript everywhere (Node 26 runs it directly, no build step) · React 19 + Tailwind v4 · Fastify 5 + `node:sqlite` ·
+TypeScript everywhere (Node 26 runs the services directly, no build step; Vite builds the Console) · React 19 + Tailwind v4 · Fastify 5 + `node:sqlite` ·
 zod contracts shared by the API and the Console · Docker Engine on WSL2 · Traefik · Garage · VictoriaMetrics ·
 VictoriaLogs · Vector · ElasticMQ · ntfy · AWS SDK v3 + CloudFormation · GitHub Actions + ghcr.io · Playwright ·
 Tailscale · Ollama (qwen2.5:3b, nomic-embed-text) · libheif (WebAssembly)
@@ -141,7 +146,8 @@ IAM policies that returned 403 at midnight.
 | 7 | Hybrid AWS: on/off CloudFormation stacks, burst EC2, costs and budget | ✅ |
 | 8 | Encrypted backups with restore drill · self-update from CI with rollback · photo gallery with versioning | ✅ |
 | 9 | AI Assistant on the GPU: RAG over the docs with sources, read-only tools, help chat on every page | ✅ |
-| Next | Public apps through Cloudflare Tunnel · "what would this cost on AWS?" · hybrid search for the Assistant | 🔜 |
+| 10 | Users & roles with invite links · DNS records · Auto Scaling groups · log archive · alarm email · hybrid search | ✅ |
+| Next | Public apps through Cloudflare Tunnel · "what would this cost on AWS?" · OIDC sign-in (Google / Entra ID) | 🔜 |
 
 ## Docs
 - [Plan in plain words, with diagrams](docs/v2/00-v2-plan.md) · [all diagrams on one page](docs/v2/diagrams.html)
@@ -149,7 +155,8 @@ IAM policies that returned 403 at midnight.
 - [Tasks & status](docs/02-tasks.md)
 - [ADRs](docs/adr/): the decisions and their trade-offs
 - [Explainers](docs/explainers/): each phase explained for non-experts (HTML and PDF)
-- [Interview guide](docs/explainers/HomeCloud-Interview-Guide.pdf) · [LLMs, RAG and agents study guide](docs/explainers/HomeCloud-LLM-Agents-Study-Guide.pdf)
+- [Backup and recovery runbook](docs/runbooks/backup-and-recovery.md) · [Interview demo template](templates/interview-demo.yaml)
+- [Study path](docs/STUDY-PATH.md): the order to learn these docs · [Interview guide](docs/explainers/HomeCloud-Interview-Guide.pdf) · [LLMs, RAG and agents study guide](docs/explainers/HomeCloud-LLM-Agents-Study-Guide.pdf)
 - [Console UI design](design/console-batch1/README.md)
 
 ## Run it yourself

@@ -175,8 +175,8 @@
   <h2>5. Restore drill: proof without risk</h2>
   <p>A backup you've never restored is a hope, not a backup. The <b>Restore drill</b> button on each run:</p>
   <ol class="steps">
-    <li>downloads the run and decrypts every file,</li>
-    <li>checks every file's hash against the encrypted manifest,</li>
+    <li>downloads the run and decrypts the database, KMS and volume files,</li>
+    <li>checks their hashes against the encrypted manifest,</li>
     <li>opens the database copy read-only and runs SQLite's <code>integrity_check</code> (and counts users),</li>
     <li>checks the KMS and volume archives are complete tar files, and samples up to 25 bucket objects,</li>
     <li>deletes everything it downloaded. Nothing live is touched.</li>

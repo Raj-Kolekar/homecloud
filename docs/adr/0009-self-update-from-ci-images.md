@@ -23,7 +23,7 @@ Option 2 (owner's pick).
   and `CHANGES.txt` (recent commits). Only this token is needed: a **classic GitHub token with only `read:packages`**.
 - **`hc-updater`** (new container) does the work, because hc-api can't replace itself mid-request:
   pull → extract the bundle to `~/homecloud-deploy/<sha>/` (secrets linked, never copied) → DB snapshot
-  (`/data/pre-update/<sha>.db`) → `docker compose up -d --wait --no-build` for everything except itself → health check
+  (`/data/pre-update/pre-update-<sha12>.db`, the last 5 kept) → `docker compose up -d --wait --no-build` for everything except itself → health check
   (hc-api `/healthz`, every healthcheck) → on failure, **roll back** to the previous deploy folder (images still local).
   It replaces itself last. Keeps the last 3 deploy folders.
 - It has the Docker socket (compose needs it) but no published port, sits only on the internal `hc-control` network,

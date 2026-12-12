@@ -1,6 +1,6 @@
 # 02 · Tasks & status (v2)
 
-**Status: development complete (2026-12-12).** Phases 0–9 built and running on the laptop; final production review done 2026-12-12 · Last updated: 2026-12-12
+**Status: Phase 10 built (2026-12-12).** Phases 0–10 built; Phase 10 = owner's list after the final review (users & roles, DNS records, Auto Scaling, log archive, alarm email, hybrid search) · Last updated: 2026-12-12
 
 Legend: `[x]` done · `[ ]` todo · `[~]` in progress · 👤 = manual step (you) · 🤖 = repo/automation (Claude)
 How each phase is built: [v2/02-phase-plans.md](v2/02-phase-plans.md). Why: [v2/00-v2-plan.md](v2/00-v2-plan.md).
@@ -18,15 +18,16 @@ Decisions: ADR-0004 (v2), ADR-0005 (Windows + WSL2), ADR-0006 (hybrid AWS), ADR-
 | 7 | Hybrid AWS (CloudFormation on/off, costs) | burst EC2 joins home network; Stop; cost shown | ✅ built, AWS connected |
 | 8 | Extras: 8.1 backups · 8.2 updates · 8.3 photos (gallery, versioning, HEIC) | One demo per extra | ✅ built, deployed |
 | 9 | HomeCloud Assistant (local LLM on the GPU, RAG, tools, help chat) | Ask "why WSL2?" and get a cited answer | ✅ built, deployed, evaluated |
+| 10 | Users & roles (invites), DNS records, Auto Scaling groups, log archive, alarm email, hybrid search | Invite a Read-only user, then disable them; a service scales on CPU | 🟢 built + tested (👤 deploy: migration 10) |
 
-UI design batches (Claude Design): **Batch 1 ✅** in `design/console-batch1/` · Batch 2 (VPC/Subnets/SG/Instances) needed before Phase 2 ·
-Batch 3 before Phase 3–4 · Batch 4 before Phase 5–6 · Batch 5 before Phase 7.
+UI design batches (Claude Design, history): **Batch 1** in `design/console-batch1/` set the look; later pages were built to the same
+tokens and components, so batches 2–5 weren't needed.
 
 ---
 
 ## Do now (any time, independent of phases)
 - [ ] 👤 AWS: turn on **MFA for the root user**, and make sure the root user has no access keys
-- [ ] 👤 AWS: create a **$10/month budget** with e-mail alerts at 50/80/100% (Billing → Budgets)
+- [ ] 👤 AWS: the **$10/month budget** (alerts at 50/80/100% actual + 100% forecast) is created by the `hc-guardrails` stack: deploy it
 - [x] 👤 GitHub repo `Raj-Kolekar/homecloud` created, `main` pushed, `dev` branch for work (2026-12-08)
 - [ ] 👤 Check whether the laptop has a free RAM slot (optional 16 GB upgrade, ADR-0005)
 
@@ -81,10 +82,10 @@ Batch 3 before Phase 3–4 · Batch 4 before Phase 5–6 · Batch 5 before Phase
 
 ### 1.C hc-api 🤖
 - [x] Fastify + zod. `node:sqlite` migrations: `users`, `sessions`, `audit_log`, `settings`
-- [x] `create-admin` / `reset-password` / `reset-totp` / `list-users` / `delete-user` CLI · scrypt password + TOTP enrolment (QR) · session cookie, 30 min idle · login rate limit
+- [x] `create-admin` / `reset-password` / `reset-totp` / `list-users` / `delete-user` CLI · scrypt password + TOTP enrolment (QR) · session cookie, 30 min idle + 12 h max · single-use TOTP codes · login rate limit (5 tries / 15 min)
 - [x] Audit log for sign-ins and every change; CSRF header on every mutating request
 - [x] `/healthz`, `/v1/session`, `/v1/host`, `/v1/host/history`, `/v1/host/stream` (SSE), `/v1/host/power-profile`, `/v1/host/power`, `/v1/platform/health`, `/v1/platform/services/{name}/restart`, `/v1/cleanup`, `/v1/limits`, `/v1/audit`, `/v1/agent/*`
-- [x] Docker only through docker-socket-proxy (no EXEC, no VOLUMES). Clean up never removes `hc.id` containers or volumes
+- [x] Docker only through docker-socket-proxy (no EXEC, no SECRETS; volumes allowed from Phase 4). Clean up never removes `hc.id` containers or volumes
 - [x] Tests: auth flow, CSRF, agent token, commands, limits (9)
 
 ### 1.D Console 🤖 (from `design/console-batch1/README.md`)
@@ -100,11 +101,11 @@ Batch 3 before Phase 3–4 · Batch 4 before Phase 5–6 · Batch 5 before Phase
 - [x] `stacks/console.yml`: hc-docker-proxy + hc-api + hc-console · read-only, no capabilities, `mem_limit` · ports on `127.0.0.1` only (3000 Console, 3001 agent)
 - [x] `scripts/phase1-secrets.sh`: one shared agent token → `secrets/hc.env` + `%LOCALAPPDATA%\HomeCloud\agent.token`
 - [x] Tested in WSL (2026-12-09): all containers healthy · hc-api 44 MB, console 12 MB, proxy 6 MB · `/api/v1/agent/*` blocked via the Console (404) · unauthenticated API 401 · test data wiped afterwards
-- [ ] 👤 Commit + push `dev`; in WSL `cd ~/homecloud && git pull` (then `rm -rf ~/hc-test`, Claude's test copy)
-- [ ] 👤 In WSL: `./scripts/phase1-secrets.sh` → `docker compose -f stacks/console.yml up -d --build --wait`
-- [ ] 👤 In WSL: `docker compose -f stacks/console.yml exec -it hc-api node src/cli.ts create-admin --username <you>`
-- [ ] 👤 Windows (admin): `setup-host.ps1` again (registers `HomeCloud-Agent`) → `Start-ScheduledTask HomeCloud-Agent`
-- [ ] 👤 Windows: `tailscale serve reset` → `tailscale serve --bg --https=443 http://127.0.0.1:3000` · retire the smoke page: `docker compose -f stacks/smoke.yml down`
+- [x] 👤 Commit + push `dev`; in WSL `cd ~/homecloud && git pull` (`~/hc-test` removed 2026-12-12)
+- [x] 👤 In WSL: `./scripts/phase1-secrets.sh` → `docker compose -f stacks/console.yml up -d --build --wait`
+- [x] 👤 In WSL: `docker compose -f stacks/console.yml exec -it hc-api node src/cli.ts create-admin --username <you>`
+- [x] 👤 Windows (admin): `setup-host.ps1` again (registers `HomeCloud-Agent`) → `Start-ScheduledTask HomeCloud-Agent`
+- [x] 👤 Windows: `tailscale serve reset` → `tailscale serve --bg --https=443 http://127.0.0.1:3000` · smoke page retired 2026-12-12
 
 ### 1.F Verify & demo
 - [x] Claude, on this laptop: sign-in + TOTP enrolment, live Hardware tiles with real values, power-mode command → Windows → audit log, restart hc-console from the UI, mobile layout
@@ -203,7 +204,7 @@ Plan: [v2/02-phase-plans.md › Phase 5](v2/02-phase-plans.md).
 - [ ] 👤 Your demo · Playwright for Phases 4–5 + Settings (when you ask)
 - [x] Phase 5 explainer PDF
 
-## Phase 6: App services + Templates + CLI (built 2026-12-10, 👤 deploy + demo open)
+## Phase 6: App services + Templates + CLI (built 2026-12-10, deployed; 👤 demo open)
 Plan: [v2/02-phase-plans.md › Phase 6](v2/02-phase-plans.md). Decisions: [ADR-0007](adr/0007-app-services-in-phase-6.md).
 Explainer: [HomeCloud-Phase6-Explained.pdf](explainers/HomeCloud-Phase6-Explained.pdf).
 
@@ -217,7 +218,8 @@ Explainer: [HomeCloud-Phase6-Explained.pdf](explainers/HomeCloud-Phase6-Explaine
 - [x] API keys (IAM-lite, scopes stacks/ssm/secretsmanager/read, SigV4 verify) · `/aws` door: ssm + secretsmanager JSON, SNS Publish
 - [x] Postgres 17.6 + Ollama 0.13 (GPU) + "GPU check" in the image catalog · `g.small` size (NVIDIA DeviceRequests, max 3 GPU workloads)
 - [x] Checked against the real images (throwaway containers): KMS 7/7, SQS 11/11, Traefik vpce route + :80 as non-root
-- [ ] 👤 Deploy Phase 6 (runs DB migrations 6–7: new tables + 4 `ADD COLUMN`; see below) and do Demo A
+- [x] Deploy Phase 6 (DB migrations 6–7 ran; the live DB is at migration 9 since 2026-12-12)
+- [ ] 👤 Demo A
 - [x] GPU in Docker: verified 2026-12-12 (NVIDIA Container Toolkit 1.20, `nvidia` runtime; hc-ai runs on the GTX 1650 Ti)
 
 ### 6.B Templates + CLI 🤖
@@ -254,7 +256,8 @@ Menu: [v2/02-phase-plans.md › Phase 8](v2/02-phase-plans.md). Picked first (20
 - [x] `hc-updater`: check, apply (snapshot, compose up, health check, rollback), history, self-replace last
 - [x] hc-api: GitHub token (KMS-sealed), status/check/apply routes, nightly window, migration guard, `snapshot-db` CLI, `/healthz` reports migrations
 - [x] Console Updates page (checked in the browser with a fake updater); 5 new tests (78/78); images built in a scratch copy; docs; explainer
-- [ ] 👤 One last manual deploy (brings hc-updater), create the read-only GitHub token, paste it in Updates
+- [x] One last manual deploy (hc-updater runs)
+- [ ] 👤 Create the read-only GitHub token, paste it in Updates
 
 ---
 
@@ -279,6 +282,7 @@ Menu: [v2/02-phase-plans.md › Phase 8](v2/02-phase-plans.md). Picked first (20
 - [x] Deployed (2026-12-12): hc-ai image 5.8 GB, models 2.2 GB; 181 passages from 15 docs
 - [x] Measured on the GTX 1650 Ti: both models 100 % on the GPU, 2.7 GB of 4 GB VRAM; qwen2.5:3b **35 tokens/s** (prompt 75 tokens/s); ~8 s per answer; hc-ai 1.27 GB RAM while loaded (cap 1.8 GB, unloads after 10 idle min)
 - [x] Evaluation (first run): right doc in top 5 for 12/16, answers with the expected facts 15/18; weakest on-topic 0.652 vs strongest off-topic 0.565 → `AI_GATE` 0.61
+- [x] Evaluation (second run, after the set accepted every doc that genuinely covers a topic, `eval-questions.json` `_about`): right doc in top 5 for 16/16
 - [x] Floating "Ask HomeCloud" help chat on every page, aware of the current page
 - [x] General mode (owner request): greetings and basic general knowledge answered briefly, no tools or docs, labelled in the chat
 - [ ] Compare a second model (e.g. llama3.2:3b) on the same set
@@ -302,3 +306,19 @@ v1 phases were: 1 cloudflared/Traefik/Keycloak/Postgres/Valkey/MinIO/NATS · 2 S
 - [x] Playwright: `assistant.spec.ts` (setup, sources, loading notice, general mode, help chat page context + warm-up +
   maximize, closing mid-answer), `photos.spec.ts` (gallery thumbnails, viewer arrows/swipe, versions restore, Recently
   deleted), pages.spec adds assistant + costs. Ports can be moved with E2E_API_PORT / E2E_WEB_PORT
+
+## Phase 10 (2026-12-12, owner's list) · ADR-0011, ADR-0012
+- [x] Fixes: Images "Launch" buttons look clickable (accent outline); top RAM/CPU/Disk meter has fixed widths; menu
+  grouped the AWS way (Compute, Storage, Networking, Security & identity, Management, Monitoring, App integration, AI, Hybrid AWS)
+- [x] Users & access (ADR-0011): invite links (one-time, 1/3/7 days, hashed), roles Admin / Read-only, disable = signed out
+  at once, sign out, delete, last-admin + self-lockout rails; join page; Read-only banner; API keys follow their owner
+- [x] DNS records (ADR-0012): Alias / CNAME live via Docker aliases, A via hosts lines; type-first Create record form
+- [x] Auto Scaling groups: CPU target tracking for services, cooldowns, quota back-off, Activity
+- [x] Log archive: 03:00 daily → S3 Deep Archive, encrypted with the backup key; `cli.ts logs-decrypt`
+- [x] Alarm email via SES (signed with our own SigV4), 20/hour cap, test email; hc-guardrails `ses:SendEmail`
+- [x] Assistant hybrid search (BM25 + embeddings, RRF); eval set + 2 crash-loop questions
+- [x] Interview template `templates/interview-demo.yaml` (three tiers, SG chain, secret, volume, alarms → topic)
+- [x] Runbook: `docs/runbooks/backup-and-recovery.md` (AWS strategy per data kind, HomeCloud mapping, setup, new-laptop DR)
+- [ ] 👤 Deploy (migration 10: new tables only) · redeploy hc-guardrails · verify SES addresses · Backups: tick every
+  volume/bucket, passphrase, drill, log archive on (runbook §3)
+- [ ] Later: OIDC sign-in (Authorization Code + PKCE) mapped onto the same roles (ADR-0011)

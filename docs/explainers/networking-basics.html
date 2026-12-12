@@ -257,7 +257,7 @@
     <tr><td><code>/32</code></td><td>1</td><td>—</td><td>Exactly one address (a single device)</td></tr>
   </table>
   <p style="font-size:8.6pt;color:#5c6779">* AWS keeps 5 addresses in every subnet: the first four (network, router, DNS, spare) and the
-  last one. HomeCloud keeps 2 (the first for the network, <code>.1</code> for the gateway), and the last is “broadcast”.</p>
+  last one. HomeCloud loses 3 per subnet (the first for the network, <code>.1</code> for the gateway, and the last for “broadcast”), so a /24 has 253 usable addresses.</p>
   <div class="box green"><b>Quick way to read any CIDR:</b> 32 − prefix = free bits. Then double 1 that many times.
   <code>/26</code> → 32 − 26 = 6 → 2·2·2·2·2·2 = <b>64</b>.</div>
 </section>
@@ -396,8 +396,8 @@
     <tr><td>22</td><td>SSH (remote terminal)</td><td>Not used (WSL has no SSH server)</td></tr>
     <tr><td>80 / 443</td><td>Web (HTTP / HTTPS)</td><td>Tailscale serves the Console on 443 (HTTPS)</td></tr>
     <tr><td>3000</td><td>Dev web apps</td><td>The Console on <code>127.0.0.1:3000</code></td></tr>
-    <tr><td>3001</td><td>—</td><td>hc-api, only for hc-agent</td></tr>
-    <tr><td>5432</td><td>PostgreSQL database</td><td>Later, a database in the <code>data</code> subnet</td></tr>
+    <tr><td>3001</td><td>—</td><td>hc-api, only for hc-agent and hc-netd (on 127.0.0.1)</td></tr>
+    <tr><td>5432</td><td>PostgreSQL database</td><td>A database in the <code>data</code> subnet (the PostgreSQL 17 image in the catalog)</td></tr>
     <tr><td>2375</td><td>Docker API</td><td>Only the socket proxy, on an internal network</td></tr>
   </table>
   <figure>
@@ -423,7 +423,7 @@
 <section class="chapter">
   <h2>9. Firewalls: security groups</h2>
   <p>Routing decides whether a packet <i>can</i> get somewhere. A <b>firewall</b> decides whether it's <i>allowed</i>. In AWS
-  (and in HomeCloud Phase 2) the main firewall is a <b>security group</b>: a guard at each instance's door with a guest list.</p>
+  (and in HomeCloud Phase 2) the main firewall is a <b>security group</b>: a guard at the door with a guest list. In AWS the door is each instance; in HomeCloud a security group is attached to a <b>subnet</b> and checks connections coming into it from other subnets.</p>
   <figure>
     <svg viewBox="0 0 680 170" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial" font-size="11">
       <defs>
@@ -460,7 +460,7 @@
     <tr><td>NACL (AWS)</td><td>A second, simpler filter per subnet; stateless. HomeCloud skips it</td></tr>
   </table>
   <div class="box blue"><b>How HomeCloud does it:</b> Linux has a built-in firewall (<code>iptables</code>). In Phase 2 a tiny
-  helper, <b>hc-netd</b>, turns each security group into iptables rules in a chain Docker reserves for us (<code>DOCKER-USER</code>).</div>
+  helper, <b>hc-netd</b>, turns the security groups into iptables rules in its own chains (<code>HC-VPC</code>, <code>HC-SG-…</code>), hooked in from the chain Docker reserves for us (<code>DOCKER-USER</code>).</div>
 </section>
 
 <!-- ============================================================ 10 DNS + NAT -->
@@ -506,8 +506,8 @@
     <tr><td>Gateway <code>.1</code></td><td>The VPC router</td><td>Docker's gateway for that network</td></tr>
     <tr><td>Public subnet</td><td>Route to internet gateway</td><td>Normal network; the only way in is Traefik (Phase 3)</td></tr>
     <tr><td>Private subnet</td><td>Route to NAT gateway</td><td>Normal network, no published ports</td></tr>
-    <tr><td>Isolated subnet</td><td>No default route</td><td>Docker network with <code>--internal</code></td></tr>
-    <tr><td>Security group</td><td>Stateful rules per instance</td><td>iptables rules written by hc-netd</td></tr>
+    <tr><td>Isolated subnet</td><td>No default route</td><td>A normal Docker bridge plus an hc-netd rule that drops anything leaving the VPC</td></tr>
+    <tr><td>Security group</td><td>Stateful rules per instance</td><td>Stateful iptables rules per subnet (chain <code>HC-SG-…</code>), applied by hc-netd</td></tr>
     <tr><td>IPAM</td><td>VPC IP Address Manager</td><td>hc-api's CIDR checker: valid, inside the VPC, no overlap, next free /24</td></tr>
     <tr><td>VPN / peering</td><td>Client VPN, Transit Gateway</td><td>Tailscale (joins home ↔ AWS in Phase 7)</td></tr>
   </table>

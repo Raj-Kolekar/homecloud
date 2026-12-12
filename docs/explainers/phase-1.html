@@ -83,7 +83,8 @@
 
 <!-- ============================================================ HOW TO READ -->
 <section>
-  <h2>How to read this</h2>
+  <p style="border:1px solid #d97706;background:#fffbeb;color:#78350f;border-radius:8px;padding:10px 14px;font-size:13.5px"><b>Status note (2026-12-12):</b> this explainer is a snapshot written when Phase 1 was finished, so "what comes next" sections describe the plan at that time. Everything through Phase 9 is now built; for the current state see <code>docs/02-tasks.md</code> and the interview guide.</p>
+<h2>How to read this</h2>
   <p class="lead">Phase 0 gave us an always-on laptop with Linux, Docker and a private path from your phone. Phase 1 puts the
   first real HomeCloud software on it: a <b>Console</b> that looks like the AWS Console, where you sign in and watch the
   laptop's hardware live. As before, each chapter answers <b>what</b>, <b>why</b> and <b>how</b>, mostly with a picture.</p>
@@ -231,7 +232,7 @@
       <text x="26" y="66" fill="#5c6779" font-size="10">• CPU, RAM: from Node itself</text>
       <text x="26" y="84" fill="#5c6779" font-size="10">• battery, network, power mode:</text>
       <text x="36" y="98" fill="#5c6779" font-size="10">one PowerShell, kept open</text>
-      <text x="26" y="116" fill="#5c6779" font-size="10">• GPU: nvidia-smi every 5 s</text>
+      <text x="26" y="116" fill="#5c6779" font-size="10">• GPU: nvidia-smi every 15 s</text>
       <text x="26" y="134" fill="#5c6779" font-size="10">• disk + SSD health: every 60 s</text>
 
       <rect x="470" y="20" width="200" height="130" rx="10" fill="#ede7f6" stroke="#6a4fd3" stroke-width="1.4"/>
@@ -289,7 +290,7 @@
       <text x="582" y="61" text-anchor="middle" fill="#5c6779" font-size="9.5">who · what · when · from where</text>
       <rect x="492" y="116" width="180" height="52" rx="8" fill="#f6f7f9" stroke="#8a94a6"/>
       <text x="582" y="138" text-anchor="middle" font-weight="700">Docker, through the guard</text>
-      <text x="582" y="155" text-anchor="middle" fill="#5c6779" font-size="9.5">list · restart · clean up only</text>
+      <text x="582" y="155" text-anchor="middle" fill="#5c6779" font-size="9.5">list · restart · clean up (create too, from Phase 3)</text>
     </svg>
     <figcaption>Figure 4.1: Three checks before anything happens, and a record of everything afterwards.</figcaption>
   </figure>
@@ -300,7 +301,7 @@
     <tr><th style="width:50%">Allowed</th><th>Blocked</th></tr>
     <tr><td style="font-weight:400"><span class="ok">✓</span> list containers, images, networks · restart a container ·
       clean up unused images, stopped containers, build cache · disk usage</td>
-      <td><span class="no">✗</span> run commands inside containers (<code>exec</code>) · touch volumes (your data) ·
+      <td><span class="no">✗</span> run commands inside containers (<code>exec</code>) · read Docker secrets ·
       secrets · swarm/cluster functions</td></tr>
   </table>
   <div class="box blue"><b>Clean up is careful too:</b> it never removes a container that HomeCloud manages (marked
@@ -319,7 +320,7 @@
         <path d="M150,14 h122 l14,24 l-14,24 h-122 l14,-24 z" fill="#3b6fd6"/><text x="212" y="36">Password</text><text x="212" y="50" font-weight="400" font-size="9">12+ characters</text>
         <path d="M290,14 h122 l14,24 l-14,24 h-122 l14,-24 z" fill="#6a4fd3"/><text x="352" y="36">Scan QR code</text><text x="352" y="50" font-weight="400" font-size="9">first time only</text>
         <path d="M430,14 h122 l14,24 l-14,24 h-122 l14,-24 z" fill="#e8820c"/><text x="492" y="36">6-digit code</text><text x="492" y="50" font-weight="400" font-size="9">every sign-in</text>
-        <path d="M570,14 h100 l0,48 h-100 l14,-24 z" fill="#3f9142"/><text x="625" y="36">Signed in</text><text x="625" y="50" font-weight="400" font-size="9">30 min idle</text>
+        <path d="M570,14 h100 l0,48 h-100 l14,-24 z" fill="#3f9142"/><text x="625" y="36">Signed in</text><text x="625" y="50" font-weight="400" font-size="9">30 min idle · 12 h max</text>
       </g>
       <text x="340" y="88" text-anchor="middle" fill="#5c6779">5 wrong tries → wait 15 minutes · every success and failure goes to the audit log</text>
       <text x="340" y="106" text-anchor="middle" fill="#5c6779">Lost your phone? <tspan font-family="Consolas">node src/cli.ts reset-totp</tspan> sets up a new QR code</text>
@@ -334,7 +335,7 @@
         <tr><td>Cookie: HttpOnly + SameSite</td><td>Other websites and scripts reading or reusing your session</td></tr>
         <tr><td>CSRF header</td><td>A random web page making your browser click buttons for you</td></tr>
         <tr><td>Rate limit</td><td>Someone guessing passwords or codes</td></tr>
-        <tr><td>30-minute idle timeout</td><td>A forgotten open tab staying signed in</td></tr>
+        <tr><td>30-minute idle timeout, 12 hours at most</td><td>A forgotten open tab staying signed in, or a stolen session lasting forever</td></tr>
         <tr><td>Strict security headers</td><td>The page being loaded inside another site, or running outside code</td></tr>
       </table>
     </div>
@@ -442,7 +443,7 @@
   </figure>
   <table>
     <tr><th style="width:34%">Rule applied to every container</th><th>In plain words</th></tr>
-    <tr><td>Read-only file system</td><td>A break-in can't plant files inside the container</td></tr>
+    <tr><td>Read-only file system (all but the Docker guard, whose start-up script writes its own config)</td><td>A break-in can't plant files inside the container</td></tr>
     <tr><td>All Linux “capabilities” dropped, no privilege escalation</td><td>Even root inside the box can do very little</td></tr>
     <tr><td>Memory and CPU limits</td><td>One piece can't starve the laptop</td></tr>
     <tr><td>Health checks + <code>restart: unless-stopped</code></td><td>Docker notices when something is unwell and brings it back</td></tr>

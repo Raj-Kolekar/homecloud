@@ -83,7 +83,8 @@
 
 <!-- ============================================================ HOW TO READ -->
 <section>
-  <h2>How to read this</h2>
+  <p style="border:1px solid #d97706;background:#fffbeb;color:#78350f;border-radius:8px;padding:10px 14px;font-size:13.5px"><b>Status note (2026-12-12):</b> this explainer is a snapshot written when Phase 0 was finished, so "what comes next" sections describe the plan at that time. Everything through Phase 9 is now built; for the current state see <code>docs/02-tasks.md</code> and the interview guide.</p>
+<h2>How to read this</h2>
   <p class="lead">Phase 0 turned your laptop into an <b>always-on server</b> that you can reach from your phone, while keeping Windows
   for everyday use. Nothing here needs to be memorised: each chapter answers <b>what</b> a piece is, <b>why</b> we use it, and
   <b>how</b> it is set up, mostly with a diagram.</p>
@@ -254,7 +255,7 @@
     <tr><td>memory (<code>.wslconfig</code>)</td><td>4.5 GB</td><td>Linux can never take more than this</td></tr>
     <tr><td>swap</td><td>2 GB</td><td>Overflow space on disk if memory gets tight</td></tr>
     <tr><td>networkingMode</td><td>mirrored</td><td>Same network and localhost as Windows</td></tr>
-    <tr><td>sparseVhd · autoMemoryReclaim</td><td>on</td><td>Give unused disk and memory back to Windows</td></tr>
+    <tr><td>sparseVhd · autoMemoryReclaim</td><td>on · gradual</td><td>Give unused disk and memory back to Windows</td></tr>
     <tr><td>systemd (<code>/etc/wsl.conf</code>)</td><td>true</td><td>Linux starts Docker by itself, like a real server</td></tr>
     <tr><td>appendWindowsPath</td><td>false</td><td>Keep Windows programs out of Linux (faster, fewer surprises)</td></tr>
   </table>
@@ -524,7 +525,7 @@
     <tr><td><code>config/wsl/wsl.conf</code></td><td>Linux-side WSL settings (systemd)</td></tr>
     <tr><td><code>ansible/site.yml</code> · <code>ansible/roles/</code></td><td>The recipe and its roles</td></tr>
     <tr><td><code>scripts/verify-host.sh</code></td><td>Linux doctor</td></tr>
-    <tr><td><code>stacks/smoke.yml</code></td><td>The test page (retired when the Console arrives)</td></tr>
+    <tr><td><code>stacks/smoke.yml</code></td><td>The Phase 0 test page (no longer running; kept as the first proof)</td></tr>
     <tr><td><code>docs/02-tasks.md</code> · <code>docs/adr/0005…</code></td><td>Checklist and the "keep Windows" decision</td></tr>
   </table>
 </section>

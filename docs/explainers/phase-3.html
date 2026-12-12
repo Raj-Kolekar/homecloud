@@ -85,7 +85,8 @@
 
 <!-- ============================================================ HOW TO READ -->
 <section>
-  <h2>How to read this</h2>
+  <p style="border:1px solid #d97706;background:#fffbeb;color:#78350f;border-radius:8px;padding:10px 14px;font-size:13.5px"><b>Status note (2026-12-12):</b> this explainer is a snapshot written when Phase 3 was finished, so "what comes next" sections describe the plan at that time. Everything through Phase 9 is now built; for the current state see <code>docs/02-tasks.md</code> and the interview guide.</p>
+<h2>How to read this</h2>
   <p class="lead">Phase 2 built the roads (VPCs and subnets). Phase 3 builds the houses: things that actually <b>run</b>.
   You can now launch an <b>instance</b> (one machine), run a <b>service</b> (several identical copies of an app), and
   reach it through a <b>load balancer</b>, from the laptop or your phone. Everything heals itself if it crashes.</p>
@@ -93,7 +94,7 @@
     <tr><th style="width:20%">Word</th><th style="width:52%">Plain meaning</th><th>Like in AWS…</th></tr>
     <tr><td>Instance</td><td>One container with its own CPU and RAM, living in one subnet</td><td>EC2 instance</td></tr>
     <tr><td>Image</td><td>What the instance runs, pinned to an exact version (e.g. <code>nginx:1.27-alpine</code>)</td><td>AMI</td></tr>
-    <tr><td>Size</td><td>How much CPU and RAM it gets (<code>t.nano</code> … <code>t.medium</code>)</td><td>Instance type</td></tr>
+    <tr><td>Size</td><td>How much CPU and RAM it gets (<code>t.nano</code> … <code>t.medium</code>, and <code>g.small</code> with the GPU)</td><td>Instance type</td></tr>
     <tr><td>Service</td><td>"Keep N copies of this app running", with health checks and safe updates</td><td>ECS service</td></tr>
     <tr><td>Copy</td><td>One of the identical containers inside a service</td><td>ECS task</td></tr>
     <tr><td>Load balancer</td><td>The front door that spreads requests over the healthy copies</td><td>ALB</td></tr>
@@ -109,7 +110,7 @@
 <section class="chapter">
   <h2>1. The big idea in one picture</h2>
   <p>You ask for something in the Console. hc-api writes it down. A loop called the <b>compute reconciler</b> looks every
-  3 seconds and makes the laptop match: it starts, stops, replaces and updates containers. The load balancer gets a
+  3 seconds while something is changing (every 12 s when all is settled) and makes the laptop match: it starts, stops, replaces and updates containers. The load balancer gets a
   fresh list of healthy copies every time something changes.</p>
   <figure>
     <svg viewBox="0 0 680 300" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial" font-size="11">
@@ -198,6 +199,7 @@
         <tr><td>t.micro</td><td>0.5</td><td>256 MB</td></tr>
         <tr><td>t.small</td><td>1</td><td>512 MB</td></tr>
         <tr><td>t.medium</td><td>2</td><td>1 GB</td></tr>
+        <tr><td>g.small (GPU)</td><td>2</td><td>1.5 GB</td></tr>
       </table>
       <p>The size is a hard limit: the container can't use more. A size that wouldn't fit your workload limit is
       marked <b>won't fit</b> before you press Launch.</p>
@@ -222,7 +224,7 @@
       <defs><marker id="a3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#455064"/></marker></defs>
       <rect x="6" y="20" width="150" height="56" rx="8" fill="#eaf6e9" stroke="#3f9142" stroke-width="1.4"/><text x="81" y="44" text-anchor="middle" font-weight="700">running</text><text x="81" y="61" text-anchor="middle" fill="#5c6779" font-size="9.5">wanted = real</text>
       <rect x="180" y="20" width="150" height="56" rx="8" fill="#fdeeee" stroke="#c0392b"/><text x="255" y="44" text-anchor="middle" font-weight="700" fill="#a8322a">docker kill</text><text x="255" y="61" text-anchor="middle" fill="#5c6779" font-size="9.5">exit code 137</text>
-      <rect x="354" y="20" width="150" height="56" rx="8" fill="#fff7ea" stroke="#e8820c" stroke-width="1.4"/><text x="429" y="44" text-anchor="middle" font-weight="700" fill="#b8650a">reconciler notices</text><text x="429" y="61" text-anchor="middle" fill="#5c6779" font-size="9.5">within 3 s: start it</text>
+      <rect x="354" y="20" width="150" height="56" rx="8" fill="#fff7ea" stroke="#e8820c" stroke-width="1.4"/><text x="429" y="44" text-anchor="middle" font-weight="700" fill="#b8650a">reconciler notices</text><text x="429" y="61" text-anchor="middle" fill="#5c6779" font-size="9.5">within 12 s: start it</text>
       <rect x="528" y="20" width="146" height="56" rx="8" fill="#eaf6e9" stroke="#3f9142" stroke-width="1.4"/><text x="601" y="44" text-anchor="middle" font-weight="700">running again</text><text x="601" y="61" text-anchor="middle" fill="#5c6779" font-size="9.5">event in the audit log</text>
       <line x1="156" y1="48" x2="178" y2="48" stroke="#455064" stroke-width="1.6" marker-end="url(#a3)"/>
       <line x1="330" y1="48" x2="352" y2="48" stroke="#455064" stroke-width="1.6" marker-end="url(#a3)"/>
@@ -230,7 +232,7 @@
       <text x="340" y="110" text-anchor="middle" fill="#5c6779" font-size="10">Measured on the laptop: killed → running again in 2.9 s. The event reads:</text>
       <text x="340" y="128" text-anchor="middle" fill="#1f2430" font-size="10" font-family="Consolas">"web-1: restarted, its container had exited (code 137)"</text>
     </svg>
-    <figcaption>Figure 3.1: Self-healing is just "wanted vs real, every 3 seconds".</figcaption>
+    <figcaption>Figure 3.1: Self-healing is just "wanted vs real", checked every 3 s while things change and every 12 s when settled.</figcaption>
   </figure>
   <table>
     <tr><th style="width:36%">What happened</th><th>What the reconciler does</th></tr>
@@ -368,7 +370,7 @@
   <p>Every instance and service gets a name: <code>web-1.home.internal</code>. Inside its subnet, other machines can use
   the name instead of the IP. The DNS page lists all the names and where they point.</p>
   <div class="box blue"><b>Honest limit:</b> for now names only answer <b>inside the same subnet</b> (that's Docker's
-  built-in DNS). Names across subnets need a real DNS server, which comes in a later phase.</div>
+  built-in DNS). Names answer only inside the same subnet (Docker's own DNS); a DNS server for names across subnets was not built.</div>
   <h3>8.2 Settings</h3>
   <div class="cols">
     <div>
@@ -382,7 +384,7 @@
         <tr><td>Workload limits</td><td>Current use, with a link to change it</td></tr>
         <tr><td>Appearance, About</td><td>Dark/light theme; versions</td></tr>
       </table>
-      <p>Alerts, retention (Phase 5), CLI keys (Phase 6), AWS (Phase 7) and backups (Phase 8) are listed there with their phase.</p>
+      <p>Alerts (Phase 5) and CLI keys (Phase 6) were added to Settings later; AWS and backups got their own pages.</p>
     </div>
     <div><figure><img src="img/p3-phone-instances.png" alt="Instances on a phone"><figcaption>Figure 8.1: Instances on a phone: cards instead of a wide table.</figcaption></figure></div>
   </div>

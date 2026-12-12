@@ -94,3 +94,14 @@ cards with soft shadows on a light grey page. Tokens live in `apps/console/src/t
 | vmalert + Alertmanager | **Alarm evaluator inside hc-api** (30 s, OK/PENDING/ALARM/NO DATA, history) | Two fewer containers for one user's handful of alarms; same MetricsQL |
 | Full eco mode | Only the stats interval drops (15 s → 60 s) on battery | The rest needs Phase 8's labs/retention jobs |
 
+## Update 2026-12-12: built differently (final review)
+Recorded here so this ADR and the code agree:
+- **Reconcile loops:** network every 5 s; compute every 3 s while something is changing and every 12 s when settled,
+  plus an immediate run after every API change (performance review 2026-12-12).
+- **IDs:** AWS-style prefixes `vpc-`, `subnet-`, `sg-`, `i-`, `svc-`, `vol-`, `stack-`; buckets are identified by name.
+  Tags exist on VPCs and subnets. HRNs were planned and not built.
+- **Retention:** VictoriaMetrics keeps 30 days, VictoriaLogs 7 days.
+- **Bucket versioning:** Garage has none, so hc-api keeps its own saved versions under the reserved `.hc/` prefix
+  (10 versions, 30 days, "Recently deleted"; Phase 8.3).
+- **Docker access exceptions:** Vector also reads through the socket proxy (logs), and hc-updater mounts the raw socket
+  to run compose (ADR-0009).

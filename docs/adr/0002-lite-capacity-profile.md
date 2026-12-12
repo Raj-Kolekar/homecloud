@@ -1,6 +1,6 @@
 # ADR-0002: Run the 8 GB "lite" capacity profile
 
-- **Status:** Accepted; budget table amended by ADR-0004 and ADR-0005 (v2, Windows + WSL2)
+- **Status:** Superseded (v1 history). Replaced by ADR-0004 and ADR-0005 (v2, Windows + WSL2); Keycloak, Tempo and the CI job it budgets for were dropped in v2
 - **Date:** 2026-11-26
 - **Phase:** 0 (affects all)
 

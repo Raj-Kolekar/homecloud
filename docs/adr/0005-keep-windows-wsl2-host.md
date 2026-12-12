@@ -23,13 +23,13 @@ Option 2.
   `sparseVhd=true`, `hostAddressLoopback=true` (written by `scripts/windows/setup-host.ps1`). The VM is kept alive by the boot task, not by an idle-timeout setting.
 - **Keep-alive and boot:** the Task Scheduler task `HomeCloud-WSL` (S4U logon, so no stored password) runs `wsl -d Ubuntu-24.04 --exec sleep infinity` at boot, which starts systemd + Docker and keeps the VM running. Fallback if boot-without-login
   doesn't work: Windows auto-sign-in + lock screen (a trade-off the owner must accept explicitly).
-- **Power:** `powercfg` on AC: never sleep, never hibernate, lid close = do nothing. Windows Update active hours set to the max window.
+- **Power:** `powercfg` on AC and battery: never sleep, never hibernate, lid close = do nothing. Windows Update active hours set to the max window.
 - **Network access:** **Tailscale for Windows** runs on the host in unattended mode. The Console listens on `127.0.0.1` inside WSL
   (mirrored mode makes it Windows' localhost) and is published to the tailnet with **`tailscale serve`** (HTTPS,
   MagicDNS name). Windows Firewall keeps blocking inbound traffic, and there are no port forwards.
 - **Hardware data:** WSL2 only sees its own VM, so **hc-agent** (Node, on Windows, started by Task Scheduler) reports
-  the real CPU/RAM/disk/battery/network (via the `systeminformation` library + CIM/WMI), GPU via `nvidia-smi.exe`, and SSD health via
-  `Get-PhysicalDisk`. CPU temperature is optional, through LibreHardwareMonitor (Windows exposes it poorly). Actions are allow-listed:
+  the real CPU/RAM/disk/battery/network (as built: `node:os` + PowerShell CIM/WMI in one long-lived session; no npm dependencies), GPU via `nvidia-smi.exe`, and SSD health via
+  `Get-PhysicalDisk`. CPU temperature is not shown (Windows exposes it poorly; LibreHardwareMonitor was not added). Actions are allow-listed:
   power mode, reboot/shutdown. hc-agent pushes to hc-api on `127.0.0.1:3001` and long-polls for commands, with a shared token (it listens on nothing).
 - **Setup as code:** `scripts/windows/setup-host.ps1` (idempotent, run as admin) for the Windows parts. Ansible (`local` mode inside
   WSL) for Ubuntu. Roles `power`, `firewall` and `tailscale` are skipped when `host_profile=wsl`.
@@ -42,7 +42,7 @@ Option 2.
 | ↳ Ubuntu + Docker | 0.4 |
 | ↳ hc-api + Console + Traefik + socket proxy | 0.3 |
 | ↳ Garage | 0.15 |
-| ↳ Monitoring (VictoriaLogs, VictoriaMetrics, vmalert, Fluent Bit, ntfy) | 0.35 |
+| ↳ Monitoring (VictoriaLogs, VictoriaMetrics, ntfy, Vector; alarms run inside hc-api) | 0.35 (caps add up to ~0.55) |
 | ↳ **Workload limit (default)** | **2.5** |
 | ↳ Buffer | 0.8 |
 
@@ -68,3 +68,7 @@ Cause: with mirrored networking, WSL delivers localhost traffic on the **`loopba
 exceptions at the top of raw and nat PREROUTING, only for `-i loopback0 -d 127.0.0.1`. Traffic from the LAN still hits Docker's
 protections. `verify-host.sh` checks the rules are on top.
 
+## Update 2026-12-12: memory, as built
+The budget table above is the plan. As built, the platform's `mem_limit`s add up to about 1.4 GB without the optional
+Assistant: hc-netd (64 MB), hc-kms and hc-sqs (~180 MB), hc-updater and Vector were added after this ADR. hc-ai (Phase 9)
+adds up to 1.8 GB while a model is loaded (ADR-0010). The 4.5 GB VM cap and the 2.5 GB workload default are unchanged.

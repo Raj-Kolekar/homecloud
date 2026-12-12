@@ -25,8 +25,8 @@ Option 3.
   HMAC(key, bucket/key/size/mtime): unchanged objects are reused, changed ones uploaded again.
 - `run.json` is written last, so incomplete runs are recognisable and pruned after a day. Keep the last 30 runs; objects no
   kept run uses are deleted (S3 versioning keeps them 90 more days). If any kept manifest can't be read, nothing is deleted.
-- Nightly at 02:00 (HC_TZ), caught up within 6 h if hc-api was down, one retry after an hour, phone push and audit on
-  failure, `hc_backup_last_success_timestamp` for alarms.
+- Nightly at 02:00 (HC_TZ), caught up within 6 h if hc-api was down, one retry after an hour (a failure is audited; the phone push comes if the retry
+  fails too), `hc_backup_last_success_timestamp` for alarms.
 - **Restore drill** in the Console (download, decrypt, verify every hash, `integrity_check`, delete the copy).
   **Real restore** only through `cli.ts backup-restore`, into `/data/restore/<run>/`, with printed swap steps the owner runs.
 - The homecloud IAM user may only Put/Get/Delete under `hc-backup-*/homecloud/*` (hc-guardrails updated).
@@ -37,3 +37,7 @@ Option 3.
 - Volume and bucket backups read everything once per run for volumes, but only changed objects for buckets.
 - `secrets/*.env` are not backed up (they hold the keys to everything); the owner keeps them, or recreates them with the
   scripts. A restore on a new laptop: install, run the secrets scripts, `backup-restore`, swap.
+
+## Update 2026-12-12: as built
+- 02:00 and "keep 30 runs" are defaults; the owner can change both in the Console (keep 3–365 runs).
+- The restore drill fully checks the database, KMS and volume archives and a random sample of up to 25 bucket objects.
