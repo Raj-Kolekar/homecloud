@@ -77,7 +77,6 @@ export interface DeploymentView { id: string; profileId: string; version: number
 export interface ApiKeyView { id: string; label: string; scopes: string[]; createdAt: number; lastUsedAt: number | null }
 
 export const API_SCOPES = ['ssm', 'secretsmanager', 'stacks', 'read'] as const;
-export type ApiScope = (typeof API_SCOPES)[number];
 
 /** Names workloads use for VPC endpoints (Docker aliases of hc-lb on the VPC's subnets). */
 export const ENDPOINT_HOSTS = ['ssm.home.internal', 'secretsmanager.home.internal', 'sqs.home.internal', 'sns.home.internal', 'appconfig.home.internal'] as const;

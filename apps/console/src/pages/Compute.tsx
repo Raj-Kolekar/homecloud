@@ -1,10 +1,10 @@
 // Phase 3 pages: Instances (EC2), Services (ECS + load balancer), Images (AMIs), DNS (Route 53-lite).
 // Rules from CLAUDE.md: poll only through usePoll, forms explain every problem, phones get cards.
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { Box, ExternalLink, Layers, Play, Plus, RefreshCw, RotateCcw, Server, Square, Trash2, Undo2 } from 'lucide-react';
 import {
   catalogImage, checkEnv, checkImageRef, checkMountPath, checkName, checkQuota, formatMem, IMAGE_CATALOG, parseEnvValue, SIZE_NAMES, SIZES,
-  type AuditEntry, type CatalogImage, type DnsRecord, type InstanceView, type QuotaView, type ServiceView, type SizeName, type SubnetView,
+  type AuditEntry, type CatalogImage, type InstanceView, type QuotaView, type ServiceView, type SizeName, type SubnetView,
   type TaskState, type VolumeView, type VpcView, type BurstView,
 } from '@homecloud/shared';
 import { api } from '../api.ts';

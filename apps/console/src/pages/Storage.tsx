@@ -1,9 +1,9 @@
 // Phase 4 pages: Buckets (S3 via Garage) and Volumes (EBS-style disks for instances).
 // Rules from CLAUDE.md: poll only through usePoll, forms explain every problem, phones get cards.
 import { useRef, useState } from 'react';
-import { Copy, Database, Download, FolderOpen, HardDrive, History, Images, KeyRound, Link2, List, Plus, RotateCcw, Trash2, Upload } from 'lucide-react';
+import { Database, Download, FolderOpen, HardDrive, History, Images, KeyRound, Link2, List, Plus, RotateCcw, Trash2, Upload } from 'lucide-react';
 import {
-  checkBucketName, checkMountPath, checkName, formatMem, formatSize, isHeicName, isImageName, SHARE_EXPIRY, VERSION_KEEP,
+  checkBucketName, checkMountPath, checkName, formatSize, isHeicName, isImageName, SHARE_EXPIRY, VERSION_KEEP,
   type BucketView, type DeletedObjectView, type InstanceView, type ObjectListView, type ObjectVersionView, type ObjectView, type ShareExpiry, type ShareLinkView, type StorageStatus, type VolumeView,
 } from '@homecloud/shared';
 import { api } from '../api.ts';

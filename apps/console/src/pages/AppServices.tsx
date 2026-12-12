@@ -15,7 +15,6 @@ import { useWidth } from '../shell/Shell.tsx';
 import { Table, Td } from './Networks.tsx';
 import { ago } from '../format.ts';
 
-type Go = (k: string) => void;
 interface AppSvcStatus { kms: 'ok' | 'down' | 'off'; sqs: 'ok' | 'down' | 'off'; gpu: boolean; endpoints: boolean; endpointHosts: string[]; sqsEndpoint: string }
 
 /** A table on wide screens, cards on phones (same columns). */

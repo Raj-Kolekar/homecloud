@@ -23,7 +23,6 @@ export interface AssistantStatus {
 }
 
 export interface AssistantSource { n: number; source: string; heading: string; score: number }
-export interface AssistantMessage { role: 'user' | 'assistant'; content: string }
 /** The Console page the question was asked from (the floating help chat), so "this page" has a meaning. */
 export interface AssistantPageContext { key: string; label: string; about?: string }
 

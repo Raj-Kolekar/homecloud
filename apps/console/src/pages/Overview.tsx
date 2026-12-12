@@ -1,6 +1,6 @@
 // Overview (design screen A). Phase 1: health strip, host charts and activity are real; resource cards
 // show their empty state until the phase that brings them.
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Bell, Cloud, Cpu, Database, DollarSign, Layers, Plus, Server, Share2, type LucideIcon } from 'lucide-react';
 import { formatMem, type AlarmView, type AuditEntry, type BucketView, type HistoryPoint, type InstanceView, type ServiceView, type SubnetView, type VpcView } from '@homecloud/shared';
 import { api } from '../api.ts';
@@ -9,7 +9,7 @@ import { useLive } from '../data.tsx';
 import { ago, gb } from '../format.ts';
 import { AreaChart } from '../components/charts.tsx';
 import { Panel, PanelGrid, ResetLayout } from '../components/panel.tsx';
-import { Bar, Button, Card, IconTile, IdChip, Learn, PageHeader, RegionBadge, Segmented, Skeleton, StatusPill } from '../components/ui.tsx';
+import { Bar, Button, IconTile, IdChip, Learn, PageHeader, RegionBadge, Segmented, Skeleton, StatusPill } from '../components/ui.tsx';
 import type { Region } from '../shell/Shell.tsx';
 import { HealthStrip } from './HealthStrip.tsx';
 

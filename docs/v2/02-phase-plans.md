@@ -42,7 +42,7 @@ with nothing open to the internet or the LAN. **ADR:** 0005.
 | WSL config | `config/wsl/wsl.conf` → `/etc/wsl.conf` | `systemd=true`, sets the default user |
 | Ansible (inside WSL) | `ansible/` | New `host_profile: wsl`. Runs `base` + `docker`. Skips `power`, `firewall`, `tailscale` (Windows handles those). Docker networks change from v1's `edge/app/data/obs` to `hc-platform` + `hc-obs` (internal) |
 | WSL checks | `scripts/verify-host.sh` | Adapted: running in WSL2, systemd, Docker, Compose, the networks, no container port on `0.0.0.0` |
-| Smoke stack | `stacks/smoke.yml` | Unchanged apart from the network name. Proves Docker → Windows localhost → tailnet |
+| Smoke stack (retired 2026-12-12: the Console proves the same path) | `stacks/smoke.yml` | Unchanged apart from the network name. Proves Docker → Windows localhost → tailnet |
 
 ### Where the repo lives
 - You edit the repo on Windows (`C:\Users\…\Personal Project\homecloud`), the same as now.

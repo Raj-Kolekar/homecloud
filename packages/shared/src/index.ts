@@ -94,7 +94,6 @@ export interface CleanupPreview { items: { label: string; bytes: number }[]; tot
 
 // Platform services the Console may restart (container names in stacks/console.yml).
 export const PLATFORM_SERVICES = ['hc-api', 'hc-console', 'hc-docker-proxy', 'hc-netd', 'hc-lb', 'hc-garage', 'hc-metrics', 'hc-logs', 'hc-vector', 'hc-ntfy', 'hc-kms', 'hc-sqs'] as const;
-export type PlatformService = (typeof PLATFORM_SERVICES)[number];
 
 export const GiB = 1024 ** 3;
 

@@ -2,7 +2,6 @@
 // the words the server would use. Rule: 2–31 characters, lowercase letters, digits and dashes, starting with a letter
 // (subnet names end up in Docker labels and DNS names in Phase 3, which is why the rule is strict).
 export const NAME_RE = /^[a-z][a-z0-9-]{1,30}$/;
-export const NAME_RULE = '2–31 lowercase letters, digits or dashes, starting with a letter';
 
 /** Closest valid name, e.g. "Test overlap" → "test-overlap". Empty string if nothing usable is left. */
 export function suggestName(name: string): string {

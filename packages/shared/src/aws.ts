@@ -1,6 +1,5 @@
 // Phase 7 (ADR-0006): the real AWS side. Views shared by hc-api and the Console.
 
-export const AWS_REGION_DEFAULT = 'ap-south-1';
 
 export type AwsConnState = 'off' | 'ok' | 'wrong-account' | 'error';
 export interface AwsStatus {
@@ -57,4 +56,3 @@ export function burstUsdPerHour(type: string, market: 'spot' | 'on-demand'): num
 }
 
 /** "12-digit AWS account id" check shared by the Console and hc-api. */
-export const checkAccountId = (s: string) => (/^\d{12}$/.test(s) ? null : 'An AWS account id is 12 digits.');

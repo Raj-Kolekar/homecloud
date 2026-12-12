@@ -51,7 +51,6 @@ export function signRequest(p: {
   };
 }
 
-export const EMPTY_SHA256 = sha256hex('');
 
 // ------------------------------------------------------------------ verification (Phase 6 API keys)
 export interface SigInput {
