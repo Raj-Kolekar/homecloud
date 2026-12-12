@@ -1,5 +1,6 @@
 # hc-updater image (Phase 8.2, ADR-0009). Build from the repo root: docker build -f apps/hc-updater/Dockerfile .
-# Node + the Docker CLI with compose. No npm packages. Runs as root only to use the Docker socket; no capabilities.
+# Node + the Docker CLI with compose. No npm packages. Compose runs it as your WSL user (HC_UID) in the docker group,
+# so it can use the Docker socket without being root; no capabilities.
 ARG NODE_IMAGE=node:26.14.0-alpine
 FROM ${NODE_IMAGE}
 RUN apk add --no-cache docker-cli docker-cli-compose

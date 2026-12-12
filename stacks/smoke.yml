@@ -7,7 +7,7 @@ name: homecloud-smoke
 
 services:
   landing:
-    image: nginxinc/nginx-unprivileged:1.27-alpine # pin a digest once the stack stabilises
+    image: nginxinc/nginx-unprivileged:1.29.8-alpine # pin a digest once the stack stabilises
     restart: unless-stopped
     ports:
       - "127.0.0.1:8080:8080" # never 0.0.0.0: loopback only, devices reach it via tailscale serve

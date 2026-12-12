@@ -1,6 +1,10 @@
 # Vector (Phase 5): reads every container's logs through the Docker guard (no host mounts) and sends them to
 # VictoriaLogs, with HomeCloud's labels as searchable fields (hc_kind, hc_id, hc_service, hc_name).
 data_dir: /var/lib/vector
+# Local health endpoint for the container healthcheck (not reachable from outside the container).
+api:
+  enabled: true
+  address: 127.0.0.1:8686
 
 sources:
   docker:

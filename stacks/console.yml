@@ -18,6 +18,8 @@ services:
     image: tecnativa/docker-socket-proxy:0.3.0
     container_name: hc-docker-proxy
     restart: unless-stopped
+    read_only: true                   # it only renders its config into /run and /tmp (tmpfs below)
+    security_opt: ["no-new-privileges:true"]
     environment:
       CONTAINERS: 1   # list + restart + prune stopped containers
       IMAGES: 1       # prune unused images
@@ -35,6 +37,11 @@ services:
     networks: [hc-control]
     mem_limit: 48m
     cpus: 0.25
+    healthcheck:                      # Docker's own ping, through the proxy (2026-12-12: every service has one)
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:2375/_ping"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
     labels: { hc.platform: docker-proxy }
 
   hc-api:
@@ -125,6 +132,12 @@ services:
     tmpfs: [/tmp, /run]
     mem_limit: 64m
     cpus: 0.25
+    healthcheck:                      # healthy = it fetched and applied the ruleset in the last minute
+      test: ["CMD", "node", "-e", "process.exit(Date.now() - Number(require('fs').readFileSync('/tmp/hc-netd.ok', 'utf8')) < 60000 ? 0 : 1)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
     depends_on: [hc-api]
     labels: { hc.platform: netd }
 
@@ -255,6 +268,11 @@ services:
     networks: [hc-platform, hc-control]
     mem_limit: 128m
     cpus: 0.5
+    healthcheck:                      # Vector's API answers on localhost inside the container only
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8686/health"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
     depends_on: [hc-logs, hc-docker-proxy]
     labels: { hc.platform: vector }
 

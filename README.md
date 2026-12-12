@@ -8,7 +8,8 @@ HomeCloud turns one always-on laptop into a small cloud with an AWS-style Consol
 subnets, launch instances and load-balanced services, keep files in S3-compatible buckets, store secrets encrypted
 with KMS, watch metrics, logs and alarms, and deploy all of it from CloudFormation-style templates. When the laptop
 isn't enough, it switches real AWS resources on and off in my own account, behind a least-privilege IAM user and a
-budget guard. It has no open inbound ports: my devices reach it over Tailscale.
+budget guard. A local AI assistant on the laptop's GPU answers questions about the system from its own design docs.
+It has no open inbound ports: my devices reach it over Tailscale.
 
 <!-- Demo video: in GitHub's README editor, drag HomeCloud-demo.mp4 onto this line to embed it, or link the LinkedIn post. -->
 
@@ -20,7 +21,7 @@ budget guard. It has no open inbound ports: my devices reach it over Tailscale.
 |---|---|---|
 | VPC, subnets, security groups | Real isolated networks with firewall rules and a reachability checker | Docker bridge networks + iptables (applied by `hc-netd`) |
 | EC2, ECS + ALB | Instances from images and sizes; services with N copies, health checks, rolling updates, self-healing | Docker Engine API + Traefik |
-| S3, EBS | Buckets with quotas, access keys and expiring share links; volumes that outlive instances | Garage (S3-compatible) |
+| S3, EBS | Buckets with quotas, access keys and expiring share links; a photo gallery with a full-screen viewer (HEIC too), versioning and "Recently deleted"; volumes that outlive instances | Garage (S3-compatible), thumbnails made in the browser, libheif (WebAssembly) |
 | CloudWatch | Metrics, logs, custom dashboards, alarms that push to my phone | VictoriaMetrics, VictoriaLogs, Vector, ntfy |
 | KMS, Secrets Manager, Parameter Store | Envelope encryption; nothing secret is stored in plain text | local-kms + AES-256-GCM data keys |
 | SQS, SNS, AppConfig | Queues, topics with fan-out, versioned config | ElasticMQ + own API |
@@ -28,6 +29,7 @@ budget guard. It has no open inbound ports: my devices reach it over Tailscale.
 | IAM access keys, AWS CLI | API keys with scopes, signed exactly like AWS (SigV4); the `hc` CLI and `aws --endpoint-url` both work | Own SigV4 signer and verifier |
 | Hybrid cloud | On/off CloudFormation stacks in my real AWS account, burst EC2 that stops itself at 23:00, costs and budget | AWS SDK v3, Cost Explorer, Budgets |
 | Backup, CI/CD | Nightly encrypted backups to S3 with a restore drill; self-updates from CI with health checks and rollback | GitHub Actions, ghcr.io, `hc-updater` |
+| Amazon Q | An assistant on every page: answers "why/how does HomeCloud…" from its own docs with numbered sources, checks live status with read-only tools, and handles greetings and basic questions | Ollama on the GPU (qwen2.5:3b), RAG with embeddings in SQLite |
 
 ## Screenshots
 
@@ -58,6 +60,7 @@ flowchart LR
       ST[Garage S3 · VictoriaMetrics/Logs<br/>KMS · SQS · ntfy]
       W[(My instances<br/>and services)]
       UPD[hc-updater]
+      AI[hc-ai<br/>Ollama on the GPU]
     end
   end
   AWS[(My AWS account<br/>CloudFormation stacks)]
@@ -68,6 +71,7 @@ flowchart LR
   API --> NETD
   API --> LB --> W
   API --> ST
+  API -- questions --> AI
   API -- least-privilege IAM --> AWS
   GH --> UPD -- install, health check, rollback --> API
 ```
@@ -94,11 +98,14 @@ Traefik and Garage match it, the same pattern Kubernetes controllers use.
 - **Real AWS, carefully.** Nothing calls AWS unless the access key belongs to the expected account. The IAM user's
   rights come from a guardrails stack (least privilege), behind a $10 budget alarm. Cost Explorer is read once a day
   because each call costs money.
-- **Performance on 7 GB of RAM.** The whole platform fits in about 1.2 GB. All polling goes through one hook (fixed
+- **Performance on 7 GB of RAM.** The core platform fits in about 1.2 GB (the optional Assistant adds ~1.3 GB while a model is loaded, and unloads when idle). All polling goes through one hook (fixed
   interval, no overlap, pauses in hidden tabs) after I found and fixed a 70 requests/second storm.
-- **Tested.** 87 unit and API tests (`node --test`) run against fake Docker, AWS, Garage and metrics stores. 28
+- **A measured local AI assistant.** On a 4 GB GTX 1650 Ti: 35 tokens/s, 2.7 GB of VRAM, about 8 s per answer. An
+  evaluation set measures it: the right doc is in the top 5 for 16/16 questions, and the off-topic cut-off (0.61) was set
+  from measured scores, not guessed. Answers cite their sources; tools are read-only.
+- **Tested.** 91 unit and API tests (`node --test`) run against fake Docker, AWS, Garage, metrics stores and Ollama. 28
   Playwright browser tests run at laptop and phone sizes, including request-storm and layout-overflow checks.
-- **Decisions written down.** [Nine ADRs](docs/adr/) record each major choice, for example why the laptop stays on
+- **Decisions written down.** [Ten ADRs](docs/adr/) record each major choice, for example why the laptop stays on
   Windows with WSL2 instead of Linux, and why it uses Compose instead of Kubernetes.
 
 ## Tech stack
@@ -106,7 +113,7 @@ Traefik and Garage match it, the same pattern Kubernetes controllers use.
 TypeScript everywhere (Node 26 runs it directly, no build step) · React 19 + Tailwind v4 · Fastify 5 + `node:sqlite` ·
 zod contracts shared by the API and the Console · Docker Engine on WSL2 · Traefik · Garage · VictoriaMetrics ·
 VictoriaLogs · Vector · ElasticMQ · ntfy · AWS SDK v3 + CloudFormation · GitHub Actions + ghcr.io · Playwright ·
-Tailscale
+Tailscale · Ollama (qwen2.5:3b, nomic-embed-text) · libheif (WebAssembly)
 
 ## How I built it
 
@@ -132,8 +139,9 @@ IAM policies that returned 403 at midnight.
 | 5 | Monitoring: metrics, logs, dashboards, alarms, audit log | ✅ |
 | 6 | App services (Parameter Store, Secrets Manager, KMS, SQS, SNS, AppConfig), templates, `hc` CLI | ✅ |
 | 7 | Hybrid AWS: on/off CloudFormation stacks, burst EC2, costs and budget | ✅ |
-| 8 | Encrypted backups with restore drill · self-update from CI with rollback | ✅ |
-| Next | Public apps through Cloudflare Tunnel · "what would this cost on AWS?" · local AI on the GPU | 🔜 |
+| 8 | Encrypted backups with restore drill · self-update from CI with rollback · photo gallery with versioning | ✅ |
+| 9 | AI Assistant on the GPU: RAG over the docs with sources, read-only tools, help chat on every page | ✅ |
+| Next | Public apps through Cloudflare Tunnel · "what would this cost on AWS?" · hybrid search for the Assistant | 🔜 |
 
 ## Docs
 - [Plan in plain words, with diagrams](docs/v2/00-v2-plan.md) · [all diagrams on one page](docs/v2/diagrams.html)
@@ -141,6 +149,7 @@ IAM policies that returned 403 at midnight.
 - [Tasks & status](docs/02-tasks.md)
 - [ADRs](docs/adr/): the decisions and their trade-offs
 - [Explainers](docs/explainers/): each phase explained for non-experts (HTML and PDF)
+- [Interview guide](docs/explainers/HomeCloud-Interview-Guide.pdf) · [LLMs, RAG and agents study guide](docs/explainers/HomeCloud-LLM-Agents-Study-Guide.pdf)
 - [Console UI design](design/console-batch1/README.md)
 
 ## Run it yourself

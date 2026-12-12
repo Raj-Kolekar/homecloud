@@ -1,10 +1,10 @@
 # 02 · Tasks & status (v2)
 
-**Current phase: 8.2 (Updates from the Console)** · Phase 7 built 2026-12-10 · Phases 3–5 accepted 2026-12-10 · Phase 0 ✅ 2026-12-08 · Phase 1 ✅ 2026-12-09 · Phase 2 built 2026-12-09 (👤 demo open) · Last updated: 2026-12-10
+**Status: development complete (2026-12-12).** Phases 0–9 built and running on the laptop; final production review done 2026-12-12 · Last updated: 2026-12-12
 
 Legend: `[x]` done · `[ ]` todo · `[~]` in progress · 👤 = manual step (you) · 🤖 = repo/automation (Claude)
 How each phase is built: [v2/02-phase-plans.md](v2/02-phase-plans.md). Why: [v2/00-v2-plan.md](v2/00-v2-plan.md).
-Decisions: ADR-0004 (v2), ADR-0005 (Windows + WSL2), ADR-0006 (hybrid AWS).
+Decisions: ADR-0004 (v2), ADR-0005 (Windows + WSL2), ADR-0006 (hybrid AWS), ADR-0007…0010 (app services, backups, updates, Assistant).
 
 | Phase | Scope | Exit demo | Status |
 |---|---|---|---|
@@ -14,9 +14,10 @@ Decisions: ADR-0004 (v2), ADR-0005 (Windows + WSL2), ADR-0006 (hybrid AWS).
 | 3 | Instances, services, Traefik, quotas, Settings | Killed container returns; scale 1→3 | 🟢 built + tested (👤 demo open) |
 | 4 | Buckets (Garage), volumes | Upload in UI, list with `aws` CLI | 🟢 built + tested (👤 demo open) |
 | 5 | Logs, metrics, alarms, audit, Eco mode | Alarm → phone → restart → OK | 🟢 built + tested (👤 demo open) |
-| 6 | App services (Parameter Store, Secrets Manager, KMS, SQS, SNS, AppConfig) + templates + `hc` CLI | Data subnet reads a secret via endpoint; one YAML builds and deletes everything | ⚪ planned |
-| 7 | Hybrid AWS (CloudFormation on/off, costs) | burst EC2 joins home network; Stop; cost shown | ⚪ |
-| 8 | Extras, one at a time | One demo per extra | ⚪ |
+| 6 | App services (Parameter Store, Secrets Manager, KMS, SQS, SNS, AppConfig) + templates + `hc` CLI | Data subnet reads a secret via endpoint; one YAML builds and deletes everything | ✅ built, deployed (migrations 6–7) |
+| 7 | Hybrid AWS (CloudFormation on/off, costs) | burst EC2 joins home network; Stop; cost shown | ✅ built, AWS connected |
+| 8 | Extras: 8.1 backups · 8.2 updates · 8.3 photos (gallery, versioning, HEIC) | One demo per extra | ✅ built, deployed |
+| 9 | HomeCloud Assistant (local LLM on the GPU, RAG, tools, help chat) | Ask "why WSL2?" and get a cited answer | ✅ built, deployed, evaluated |
 
 UI design batches (Claude Design): **Batch 1 ✅** in `design/console-batch1/` · Batch 2 (VPC/Subnets/SG/Instances) needed before Phase 2 ·
 Batch 3 before Phase 3–4 · Batch 4 before Phase 5–6 · Batch 5 before Phase 7.
@@ -217,7 +218,7 @@ Explainer: [HomeCloud-Phase6-Explained.pdf](explainers/HomeCloud-Phase6-Explaine
 - [x] Postgres 17.6 + Ollama 0.13 (GPU) + "GPU check" in the image catalog · `g.small` size (NVIDIA DeviceRequests, max 3 GPU workloads)
 - [x] Checked against the real images (throwaway containers): KMS 7/7, SQS 11/11, Traefik vpce route + :80 as non-root
 - [ ] 👤 Deploy Phase 6 (runs DB migrations 6–7: new tables + 4 `ADD COLUMN`; see below) and do Demo A
-- [ ] 👤 GPU: `cd ~/homecloud/ansible && ansible-playbook site.yml -K --tags gpu`, then `docker run --rm --gpus all ubuntu:24.04 nvidia-smi`
+- [x] GPU in Docker: verified 2026-12-12 (NVIDIA Container Toolkit 1.20, `nvidia` runtime; hc-ai runs on the GTX 1650 Ti)
 
 ### 6.B Templates + CLI 🤖
 - [x] Template parser (`!Ref`, `!GetAtt`, `!Sub`, long forms), all problems at once, dependency graph + cycle check
@@ -273,7 +274,7 @@ Menu: [v2/02-phase-plans.md › Phase 8](v2/02-phase-plans.md). Picked first (20
 - [x] Knowledge: README, CLAUDE.md, ADRs, phase plans, task list baked into hc-api; chunked by headings; embeddings in SQLite (migration 9); re-embeds only changed chunks
 - [x] `/v1/assistant/*`: status, one-click setup (pulls `qwen2.5:3b` + `nomic-embed-text`), reindex, streamed chat (SSE) with sources, off-topic gate, 3 read-only tools (platform health, resource lists, host), guards (1 at a time, 20 per 10 min, 90 s, 600 tokens)
 - [x] Console: AI → Assistant (setup with progress, chat, citations, sources, tool chips, stop, starters)
-- [x] Tests with a fake Ollama (setup, citations, gate refuses without running the model, tool call); fake also in the e2e stack
+- [x] Tests with a fake Ollama (setup, citations, the gate routing to docs or general mode, tool call, page context); fake also in the e2e stack
 - [x] Evaluation set (26 questions) + `node src/cli.ts assistant-eval [--answers]`
 - [x] Deployed (2026-12-12): hc-ai image 5.8 GB, models 2.2 GB; 181 passages from 15 docs
 - [x] Measured on the GTX 1650 Ti: both models 100 % on the GPU, 2.7 GB of 4 GB VRAM; qwen2.5:3b **35 tokens/s** (prompt 75 tokens/s); ~8 s per answer; hc-ai 1.27 GB RAM while loaded (cap 1.8 GB, unloads after 10 idle min)
@@ -281,8 +282,17 @@ Menu: [v2/02-phase-plans.md › Phase 8](v2/02-phase-plans.md). Picked first (20
 - [x] Floating "Ask HomeCloud" help chat on every page, aware of the current page
 - [x] General mode (owner request): greetings and basic general knowledge answered briefly, no tools or docs, labelled in the chat
 - [ ] Compare a second model (e.g. llama3.2:3b) on the same set
-- [ ] Later: hybrid search (FTS5), a floating chat button, LoRA fine-tune only if the evaluation shows a behaviour problem
+- [ ] Later: hybrid search (FTS5), LoRA fine-tune only if the evaluation shows a behaviour problem
 
 ### v1 plan (superseded by ADR-0004, kept for reference)
 v1 phases were: 1 cloudflared/Traefik/Keycloak/Postgres/Valkey/MinIO/NATS · 2 SnapVault · 3 GitLab CI + Grafana stack ·
 4 hardening + restic DR · 5 K3s. Their good parts come back as v2 Phase 8 extras.
+
+## Final review (2026-12-12)
+- [x] Production review of the whole repo; fixed: restoring the oldest of 10 versions (was pruned first), chat answers
+  aborted when the chat closes, server stops generating when the browser disconnects, setup double-click, HEIC decoder
+  memory freed on failure + idle shutdown, thumbnail backfill queue dropped when leaving the gallery, thumbnails only
+  for files that exist, fenced code not read as headings
+- [x] Healthchecks for hc-docker-proxy, hc-netd, hc-vector (every service now has one); proxy read-only; nginx images
+  pinned to 1.29.8; nginx re-resolves hc-api (no 502 after redeploys); THIRD_PARTY_NOTICES.md
+- [x] Docs: README, CLAUDE.md, ADR-0010 and this list brought up to date; interview guide in `explainers/`

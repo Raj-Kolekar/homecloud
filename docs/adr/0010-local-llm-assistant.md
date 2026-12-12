@@ -21,6 +21,8 @@ and must not let the CPU melt.
 Option 3.
 - **hc-ai** (new container, compose profile `ai`, opt-in): `ollama/ollama:0.13.0` with the NVIDIA GPU, no published
   port, only on `hc-platform`, models in the `hc-ai-models` volume. One request at a time, models unload after 10 min.
+  Memory cap 1.8 GB (measured 1.27 GB with both models loaded). With the profile on, the platform plus the 2.5 GB
+  workload limit can exceed the 4.5 GB VM at peak, so lower `WORKLOAD_RAM_GIB` if you run big workloads and chat at once.
 - **Models** (pulled from the Console with one click, ~2.3 GB): chat `qwen2.5:3b` (4-bit, ~1.9 GB, fits fully in VRAM,
   supports tool calling) and embeddings `nomic-embed-text` (~0.3 GB). The evaluation set decides if another model is better.
 - **Knowledge**: README, `CLAUDE.md`, ADRs, phase plans and the task list are baked into the hc-api image, split by
@@ -29,7 +31,7 @@ Option 3.
   millisecond; no vector database, no new service.
 - **Answers**: top 5 chunks go into the prompt with numbered sources; the model must answer only from them and cite
   `[n]`. A **retrieval gate** in code refuses off-topic questions before the model runs.
-- **Tools (read-only)**: platform health, resource lists (instances, services, VPCs, buckets, alarms), host summary.
+- **Tools (read-only)**: platform health, resource lists (instances, services, VPCs, subnets, buckets, volumes, alarms), host summary.
   They call hc-api's own GET routes in-process as the signed-in user (the stack engine's door, no new door). At most
   3 tool calls per question. Tools never return secret values.
 - **Door**: `/v1/assistant/*` is a normal Console route (session + 2FA). Not open to API keys. Answers render as text.
@@ -38,7 +40,7 @@ Option 3.
 
 ## Consequences
 - Answers can be wrong (a 3B model); every answer shows its sources so they can be checked, and an evaluation set
-  (`tests/assistant/questions.json`) measures retrieval hits, refusals and key facts after every change.
+  (`apps/hc-api/src/assistant/eval-questions.json`, run with `node src/cli.ts assistant-eval`) measures retrieval hits, refusals and key facts after every change.
 - New migration (9): the updater asks before installing this version (ADR-0009).
 - hc-ai is opt-in: hosts without an NVIDIA GPU just don't enable the `ai` profile; the Console shows "not set up".
 - Fine-tuning (LoRA) is a later, optional step, done only if the evaluation shows a behaviour problem.

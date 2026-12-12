@@ -17,7 +17,7 @@ COPY packages/shared ./packages/shared
 COPY apps/console ./apps/console
 RUN npm run build -w @homecloud/console
 
-FROM nginxinc/nginx-unprivileged:1.29-alpine
+FROM nginxinc/nginx-unprivileged:1.29.8-alpine
 # Phase 8.2: which commit this image is, and how many DB migrations it has (set by CI; the updater reads them)
 ARG HC_REVISION=dev
 ARG HC_MIGRATIONS=0

@@ -1,0 +1,509 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>HomeCloud: Interview Defense Guide</title>
+<style>
+  @page { size: A4; margin: 17mm 16mm 16mm 16mm;
+    @top-left  { content: "HomeCloud · Interview defense guide"; font: 700 8.5pt 'Segoe UI', Arial, sans-serif; color: #1f2430; vertical-align: bottom; padding-bottom: 3mm; border-bottom: 0.4pt solid #c9ced8; }
+    @top-right { content: "Know it, explain it, defend it · 2026-12-12"; font: 400 8pt 'Segoe UI', Arial, sans-serif; color: #7a8394; vertical-align: bottom; padding-bottom: 3mm; border-bottom: 0.4pt solid #c9ced8; }
+    @bottom-right { content: counter(page); font: 400 8pt 'Segoe UI', Arial, sans-serif; color: #7a8394; vertical-align: top; padding-top: 3mm; border-top: 0.4pt solid #c9ced8; }
+    @bottom-left { content: ""; border-top: 0.4pt solid #c9ced8; }
+  }
+  @page cover { margin: 0; @top-left { content: none; border: 0 } @top-right { content: none; border: 0 } @bottom-right { content: none; border: 0 } @bottom-left { content: none; border: 0 } }
+  * { box-sizing: border-box; }
+  html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body { margin: 0; font-family: 'Segoe UI', 'DejaVu Sans Condensed', Arial, sans-serif; font-size: 9.5pt; line-height: 1.42; color: #1f2430; }
+  code { font-family: Consolas, 'DejaVu Sans Mono', monospace; font-size: 0.93em; background: #f1f3f7; padding: 0 1mm; border-radius: 1mm; }
+  pre { font-family: Consolas, monospace; font-size: 8.1pt; background: #f4f6f9; border: 0.4pt solid #dde1e8; border-radius: 2mm; padding: 2.4mm 3mm; margin: 1.5mm 0 3.5mm; white-space: pre-wrap; break-inside: avoid; }
+  .cover { page: cover; height: 297mm; background: #1f2430; color: #fff; position: relative; break-after: page; }
+  .cover .stripe { position: absolute; top: 78mm; left: 0; right: 0; height: 3.2mm; background: #f39c12; }
+  .cover .inner { position: absolute; top: 90mm; left: 17mm; right: 17mm; }
+  .cover h1 { font-size: 28pt; margin: 0 0 3mm; }
+  .cover .sub { color: #f5b041; font-weight: 700; font-size: 13pt; margin-bottom: 3mm; }
+  .cover .tag { color: #aab2c0; font-size: 9.6pt; margin-bottom: 10mm; }
+  .cover ol { list-style: none; padding: 0; margin: 0; font-size: 9.4pt; color: #dfe3ea; columns: 2; column-gap: 8mm; }
+  .cover li { margin: 0 0 2mm; break-inside: avoid; }
+  .cover li b { display: inline-block; width: 8mm; color: #f5b041; }
+  .cover .foot { position: absolute; bottom: 13mm; left: 17mm; right: 17mm; color: #7d8696; font-style: italic; font-size: 8.4pt; }
+  h2 { font-size: 18pt; margin: 0 0 2.5mm; }
+  h3 { color: #c87a12; font-size: 11.5pt; margin: 4.5mm 0 1.5mm; break-after: avoid; }
+  p { margin: 0 0 2.3mm; }
+  ul, ol { margin: 0.5mm 0 2.8mm; padding-left: 5mm; }
+  li { margin-bottom: 1mm; }
+  .chapter { break-before: page; }
+  .lead { font-size: 10.1pt; }
+  table { width: 100%; border-collapse: collapse; margin: 1.5mm 0 3.5mm; font-size: 8.5pt; break-inside: avoid; }
+  th { background: #2b303b; color: #fff; text-align: left; font-weight: 600; padding: 1.3mm 2mm; }
+  td { padding: 1.2mm 2mm; border-bottom: 0.4pt solid #dde1e8; vertical-align: top; }
+  tr:nth-child(even) td { background: #f4f6f9; }
+  td:first-child { font-weight: 600; }
+  figure { margin: 2mm 0 4mm; break-inside: avoid; }
+  figure svg { width: 100%; height: auto; display: block; }
+  figcaption { color: #7a8394; font-style: italic; font-size: 8.3pt; margin-top: 1.2mm; }
+  .box { border-left: 2.2mm solid #f39c12; background: #fff7ea; padding: 2.3mm 3.2mm; margin: 2mm 0 3.2mm; break-inside: avoid; }
+  .box.green { border-color: #3f9142; background: #eef8ee; }
+  .box.blue { border-color: #3b6fd6; background: #eef3fc; }
+  .box.red { border-color: #c0392b; background: #fdeeee; }
+  .say { border-left: 2.2mm solid #6a55d8; background: #f3f0ff; padding: 2.3mm 3.2mm; margin: 2mm 0 3.2mm; break-inside: avoid; font-style: italic; }
+  .say::before { content: "Say it like this: "; font-style: normal; font-weight: 700; color: #6a55d8; }
+  .qa { break-inside: avoid; margin-bottom: 2.6mm; }
+  .qa .q { font-weight: 700; margin-bottom: 0.6mm; }
+  .qa .q::before { content: "Q  "; color: #c87a12; }
+  .qa .a { padding-left: 5mm; }
+  .story { break-inside: avoid; border: 0.5pt solid #dde1e8; border-radius: 2mm; padding: 2.5mm 3.2mm; margin: 0 0 3mm; }
+  .story b.t { display: block; font-size: 10.2pt; margin-bottom: 1mm; color: #1f2430; }
+  .story .k { color: #c87a12; font-weight: 700; }
+</style>
+</head>
+<body>
+
+<section class="cover">
+  <div class="stripe"></div>
+  <div class="inner">
+    <h1>HomeCloud: Interview Defense Guide</h1>
+    <div class="sub">Know every box, every decision, every number, and the stories behind them</div>
+    <div class="tag">A self-hosted mini-AWS on one laptop · TypeScript · Docker · iptables · S3 · KMS · CloudFormation-style IaC · real AWS · local LLM</div>
+    <ol>
+      <li><b>1</b>How to use this guide; your pitches</li>
+      <li><b>2</b>The whole system on one page</li>
+      <li><b>3</b>The numbers to memorise</li>
+      <li><b>4</b>Decisions and trade-offs (the ADRs)</li>
+      <li><b>5</b>The control plane and reconcile loops</li>
+      <li><b>6</b>Networking: VPCs with bridges and iptables</li>
+      <li><b>7</b>Compute: instances, services, load balancer</li>
+      <li><b>8</b>Storage: Garage, S3, photos, versioning</li>
+      <li><b>9</b>Observability: metrics, logs, alarms</li>
+      <li><b>10</b>Security model and the security review</li>
+      <li><b>11</b>App services, IaC and hybrid AWS</li>
+      <li><b>12</b>Operations: backups, updates, self-healing</li>
+      <li><b>13</b>The AI Assistant in one page</li>
+      <li><b>14</b>Testing and quality</li>
+      <li><b>15</b>Stories to tell (STAR)</li>
+      <li><b>16</b>Tough questions, with answers</li>
+      <li><b>17</b>Honest limits and what's next</li>
+    </ol>
+  </div>
+  <div class="foot">Companion: "LLMs, RAG and Agents" study guide (the AI chapter in depth). Every number here was measured or read from the code on 2026-12-12.</div>
+</section>
+
+<!-- 1 -->
+<section>
+  <h2>1 · How to use this guide</h2>
+  <p class="lead">Interviewers test three things: <b>do you understand what you built</b>, <b>can you explain why</b>, and
+  <b>can you talk about what went wrong</b>. This guide is organised the same way: the system, the decisions, then the stories
+  and hard questions. Read chapters 2–4 until you can draw and explain them from memory; use the rest as reference.</p>
+  <div class="box blue"><b>The golden rule:</b> never claim more than you can explain. "I don't know, but here's how I'd find
+  out" beats a confident wrong answer. Every claim in this guide is something you can open in the repo and show.</div>
+
+  <h3>The 30-second pitch</h3>
+  <div class="say">After my AWS Developer Associate exam I wanted to really understand how a cloud works inside, so I built
+  HomeCloud: a self-hosted mini-AWS on my old gaming laptop. It has an AWS-style console where I create VPCs, launch
+  instances and load-balanced services, store photos in S3-compatible buckets, keep secrets encrypted with KMS, watch
+  metrics and alarms on my phone, and deploy everything from CloudFormation-style templates. When the laptop isn't enough
+  it switches real AWS resources on and off in my own account, behind a least-privilege IAM user and a $10 budget. It even
+  has a local AI assistant on the laptop's GPU that answers questions about the system from its own design docs.</div>
+
+  <h3>The 2-minute walkthrough (draw while you talk)</h3>
+  <ol>
+    <li><b>Where it runs:</b> Windows 11 stays on the laptop; HomeCloud runs in a WSL2 Linux VM with Docker. My devices reach it
+    over Tailscale, so there are no open ports.</li>
+    <li><b>The brain:</b> <code>hc-api</code>, a TypeScript/Fastify service with SQLite. It stores the <i>desired</i> state and
+    reconcile loops make Docker, iptables, Traefik and Garage match it, like Kubernetes controllers.</li>
+    <li><b>The pieces:</b> VPCs are Docker bridge networks with firewall rules I render myself; instances and services are
+    containers; buckets are Garage (S3 API); metrics and logs are VictoriaMetrics and VictoriaLogs.</li>
+    <li><b>Safety:</b> every reconcile loop has crash-loop guards; updates come from CI with health checks and automatic
+    rollback; backups are encrypted on the laptop before they reach S3.</li>
+    <li><b>Quality:</b> 91 unit and API tests against fake Docker/AWS/S3, 28 Playwright browser tests, a security review whose
+    findings I fixed, and an ADR for every major decision.</li>
+  </ol>
+
+  <h3>How the project was built (say this up front)</h3>
+  <div class="say">I designed it phase by phase (requirements, architecture, tasks, build, verify) and built it with an AI
+  pair programmer, Claude Code. I made the design decisions and wrote them down as ADRs, reviewed the code, ran every phase on
+  the real laptop and debugged it there. I can walk you through any part and explain why it is the way it is.</div>
+  <p>Saying this first removes the "did you write it yourself?" trap. Then prove it by explaining things deeply. That is exactly
+  what this guide prepares you for.</p>
+</section>
+
+<!-- 2 -->
+<section class="chapter">
+  <h2>2 · The whole system on one page</h2>
+  <figure>
+    <svg viewBox="0 0 760 440" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial" font-size="11.5">
+      <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#555"/></marker></defs>
+      <rect x="10" y="10" width="150" height="70" rx="8" fill="#eef3fc" stroke="#3b6fd6"/><text x="85" y="35" text-anchor="middle" font-weight="700">My devices</text><text x="85" y="53" text-anchor="middle">browser · phone</text><text x="85" y="68" text-anchor="middle">hc CLI · aws CLI</text>
+      <rect x="10" y="110" width="150" height="56" rx="8" fill="#fff" stroke="#999"/><text x="85" y="133" text-anchor="middle" font-weight="700">Tailscale</text><text x="85" y="151" text-anchor="middle">private network, HTTPS</text>
+      <rect x="190" y="10" width="560" height="420" rx="10" fill="#fbfbfd" stroke="#c9ced8"/><text x="205" y="30" font-weight="700">Windows 11 laptop</text>
+      <rect x="205" y="42" width="160" height="50" rx="8" fill="#fff" stroke="#999"/><text x="285" y="63" text-anchor="middle" font-weight="700">hc-agent</text><text x="285" y="80" text-anchor="middle">hardware · watchdog</text>
+      <rect x="380" y="42" width="355" height="50" rx="8" fill="#fff7ea" stroke="#f39c12"/><text x="557" y="63" text-anchor="middle" font-weight="700">GTX 1650 Ti (4 GB)</text><text x="557" y="80" text-anchor="middle">hc-ai: Ollama, qwen2.5:3b + embeddings</text>
+      <rect x="205" y="104" width="530" height="316" rx="10" fill="#f4f6f9" stroke="#c9ced8"/><text x="218" y="122" font-weight="700">WSL2 Ubuntu 24.04 · Docker Engine (VM capped at 4.5 GB)</text>
+      <rect x="220" y="134" width="150" height="50" rx="8" fill="#fff" stroke="#999"/><text x="295" y="155" text-anchor="middle" font-weight="700">hc-console</text><text x="295" y="172" text-anchor="middle">React · nginx :3000</text>
+      <rect x="400" y="134" width="170" height="70" rx="8" fill="#1f2430"/><text x="485" y="157" text-anchor="middle" font-weight="700" fill="#fff">hc-api</text><text x="485" y="175" text-anchor="middle" fill="#cfd4dc">Fastify · SQLite</text><text x="485" y="192" text-anchor="middle" fill="#cfd4dc">reconcile loops · audit</text>
+      <rect x="590" y="134" width="130" height="50" rx="8" fill="#fff" stroke="#999"/><text x="655" y="155" text-anchor="middle" font-weight="700">hc-updater</text><text x="655" y="172" text-anchor="middle">CI images, rollback</text>
+      <rect x="220" y="224" width="120" height="50" rx="8" fill="#fff" stroke="#999"/><text x="280" y="245" text-anchor="middle" font-weight="700">hc-netd</text><text x="280" y="262" text-anchor="middle">iptables (NET_ADMIN)</text>
+      <rect x="350" y="224" width="120" height="50" rx="8" fill="#fff" stroke="#999"/><text x="410" y="245" text-anchor="middle" font-weight="700">docker-proxy</text><text x="410" y="262" text-anchor="middle">limited Docker API</text>
+      <rect x="480" y="224" width="110" height="50" rx="8" fill="#fff" stroke="#999"/><text x="535" y="245" text-anchor="middle" font-weight="700">hc-lb</text><text x="535" y="262" text-anchor="middle">Traefik</text>
+      <rect x="600" y="224" width="120" height="50" rx="8" fill="#fff" stroke="#999"/><text x="660" y="245" text-anchor="middle" font-weight="700">Garage</text><text x="660" y="262" text-anchor="middle">S3 API</text>
+      <rect x="220" y="294" width="500" height="44" rx="8" fill="#fff" stroke="#999"/><text x="470" y="313" text-anchor="middle" font-weight="700">VictoriaMetrics · VictoriaLogs · Vector · local-kms · ElasticMQ (SQS) · ntfy</text><text x="470" y="329" text-anchor="middle">observability and app services</text>
+      <rect x="220" y="352" width="500" height="56" rx="8" fill="#eef8ee" stroke="#3f9142"/><text x="470" y="374" text-anchor="middle" font-weight="700">Your workloads: instances and services</text><text x="470" y="392" text-anchor="middle">containers on per-subnet bridges = VPCs, firewalled by HC-VPC / HC-SG chains</text>
+      <line x1="85" y1="80" x2="85" y2="108" stroke="#555" marker-end="url(#a)"/>
+      <line x1="160" y1="140" x2="218" y2="158" stroke="#555" marker-end="url(#a)"/>
+      <line x1="370" y1="159" x2="398" y2="159" stroke="#555" marker-end="url(#a)"/>
+      <line x1="285" y1="92" x2="440" y2="132" stroke="#555" marker-end="url(#a)"/>
+      <line x1="440" y1="204" x2="290" y2="222" stroke="#555" marker-end="url(#a)"/>
+      <line x1="470" y1="204" x2="415" y2="222" stroke="#555" marker-end="url(#a)"/>
+      <line x1="500" y1="204" x2="530" y2="222" stroke="#555" marker-end="url(#a)"/>
+      <line x1="530" y1="204" x2="650" y2="222" stroke="#555" marker-end="url(#a)"/>
+      <line x1="570" y1="140" x2="588" y2="155" stroke="#555" marker-end="url(#a)"/>
+      <line x1="535" y1="274" x2="520" y2="350" stroke="#555" stroke-dasharray="4 3" marker-end="url(#a)"/>
+    </svg>
+    <figcaption>Requests come from my devices over Tailscale into the Console (nginx), which proxies /api to hc-api. hc-api is the
+    only component that decides changes; hc-netd and the Docker socket proxy are the only ones with power, and each does one thing.
+    Real AWS (not drawn) is reached from hc-api with a least-privilege IAM user.</figcaption>
+  </figure>
+
+  <h3>One request, end to end: "Launch instance"</h3>
+  <ol>
+    <li>The Console posts the form to <code>/api/v1/instances</code> with the session cookie and a CSRF header.</li>
+    <li>nginx forwards to hc-api. hc-api checks the session, validates the body with zod (the same rules the form used),
+    checks the RAM/CPU quota, writes a row with <i>desired = running, state = pending</i> and an audit entry. It answers at once.</li>
+    <li>The compute reconciler (every 3 s while something is pending) sees a pending row with no container: pulls the image if
+    needed, creates the container on the subnet's bridge with memory/CPU/PID limits, no-new-privileges, dropped NET_RAW, starts it.</li>
+    <li>Next pass: the container runs, so the row becomes <i>running</i> with its IP. The Console's poll shows it.</li>
+    <li>If it keeps crashing: after 5 restarts in 5 minutes the row becomes <i>failed</i> and the loop stops retrying.</li>
+  </ol>
+  <div class="say">The API never touches Docker directly when you click. It records what you want; a loop makes reality match, so
+  a crash, a reboot or a manual change outside HomeCloud is repaired the same way: by the next pass.</div>
+</section>
+
+<!-- 3 -->
+<section class="chapter">
+  <h2>3 · The numbers to memorise</h2>
+  <table>
+    <tr><th>Area</th><th>Number</th><th>Why it matters</th></tr>
+    <tr><td>Laptop</td><td>Ryzen 5 4600H · 7.36 GB usable RAM · GTX 1650 Ti 4 GB · 477 GB SSD</td><td>Everything is designed around tight memory</td></tr>
+    <tr><td>WSL2 VM</td><td>capped at 4.5 GB; workloads default limit 2.5 GB; platform ≈ 1.2 GB</td><td>Windows must stay usable</td></tr>
+    <tr><td>Code</td><td>~23,000 lines of TypeScript · 6 apps + 1 shared package</td><td>One language end to end</td></tr>
+    <tr><td>Tests</td><td>91 unit/API tests · 28 Playwright browser tests (laptop + phone sizes)</td><td>Fakes for Docker, AWS, Garage, Ollama</td></tr>
+    <tr><td>Decisions</td><td>10 ADRs (v2: 0004–0010)</td><td>Every big choice written with alternatives</td></tr>
+    <tr><td>Reconcile</td><td>network every 5 s · compute 3 s while busy, 12 s when settled</td><td>~100 → ~25 Docker calls/min when idle</td></tr>
+    <tr><td>Crash guards</td><td>instances 5 restarts / services 10 replacements in 5 min → failed</td><td>No endless crash loops</td></tr>
+    <tr><td>Sign-in</td><td>scrypt password + TOTP; 5 failed tries per 15 min per client; 30 min idle / 12 h max session</td><td>Brute force and stolen-session limits</td></tr>
+    <tr><td>Backups</td><td>AES-256-GCM; key = scrypt(passphrase, N=2^15); nightly 02:00; keep 30 runs</td><td>Encrypted before it leaves the laptop</td></tr>
+    <tr><td>AWS</td><td>ap-south-1 · $10/month budget · burst EC2 stops itself at 23:00</td><td>Can't run up a bill</td></tr>
+    <tr><td>Photos</td><td>thumbnails ~20 KB WebP made in the browser; 10 versions × 30 days; HEIC decoded in a worker (~1 s)</td><td>The laptop never resizes images</td></tr>
+    <tr><td>Assistant</td><td>qwen2.5:3b 4-bit · <b>35 tokens/s</b> · 2.7 GB VRAM · ~8 s/answer · 182 passages · gate 0.61</td><td>Measured, not guessed</td></tr>
+    <tr><td>Assistant eval</td><td>right doc in top 5: 16/16 · general questions routed: 6/6 · answers with key facts: 15/18</td><td>An evaluation set, run after every change</td></tr>
+    <tr><td>Console</td><td>bundle 703 KB → 207 KB gzip · one Overview tab ≈ 48 requests/min (was a ~70 req/s storm)</td><td>Performance work you can show</td></tr>
+  </table>
+</section>
+
+<!-- 4 -->
+<section class="chapter">
+  <h2>4 · Decisions and trade-offs</h2>
+  <p class="lead">Each decision is an ADR in <code>docs/adr/</code>. For each, know: the problem, the options, why this one, and what it costs.</p>
+  <table>
+    <tr><th>Decision</th><th>Alternatives</th><th>Why this</th><th>Cost / trade-off</th></tr>
+    <tr><td>Own control plane (ADR-0004)</td><td>Kubernetes/K3s; OpenStack; just Compose files</td><td>Learn how a cloud works inside; one laptop can't afford K8s overhead; an AWS-like console was the goal</td><td>I maintain the reconcilers myself; no ecosystem of operators</td></tr>
+    <tr><td>Keep Windows, run in WSL2 (0005)</td><td>Wipe and install Ubuntu Server (ADR-0001, superseded)</td><td>The laptop stays usable as a PC; no reinstall</td><td>WSL2 quirks: memory cap, mirrored networking, a Windows-side agent for real hardware data</td></tr>
+    <tr><td>TypeScript everywhere</td><td>Go for the API, Python for tooling</td><td>One language for API, Console, CLI, agent; zod contracts shared by server and forms</td><td>Node is heavier than Go for a daemon</td></tr>
+    <tr><td>SQLite (node:sqlite)</td><td>Postgres</td><td>One file, no server, ~0 RAM; one writer is enough</td><td>No concurrent writers; backups must snapshot the file</td></tr>
+    <tr><td>Garage for S3</td><td>MinIO (community edition cut back in 2025), SeaweedFS</td><td>Small, S3 API, single node</td><td>No S3 versioning → HomeCloud does versioning itself</td></tr>
+    <tr><td>VictoriaMetrics + VictoriaLogs</td><td>Prometheus + Loki + Grafana</td><td>Much less RAM, one binary each</td><td>Fewer integrations than the Grafana stack</td></tr>
+    <tr><td>Firewall via iptables (hc-netd)</td><td>Docker's own isolation; Cilium/Calico</td><td>Security-group semantics (stateful, per-subnet rules) Docker doesn't have</td><td>I own correctness of the ruleset (tested renderer)</td></tr>
+    <tr><td>Hybrid AWS via CloudFormation (0006)</td><td>Terraform; manual console clicks</td><td>Stacks are on/off units with change sets; native to AWS</td><td>AWS-only; templates must be linted (cfn-lint in CI)</td></tr>
+    <tr><td>App services (0007)</td><td>Run LocalStack</td><td>Real APIs where cheap (local-kms, ElasticMQ), own code where AWS is bookkeeping</td><td>Not 100 % API-compatible</td></tr>
+    <tr><td>Encrypted backups to S3 (0008)</td><td>restic/borg; unencrypted sync</td><td>Encrypt before upload; dedupe by HMAC; restore drill proves it works</td><td>Restore is a CLI flow by design (never overwrites live data)</td></tr>
+    <tr><td>Self-update from CI images (0009)</td><td>Build on the laptop; Watchtower</td><td>Laptop only downloads tested images; rollback = previous images already on disk</td><td>Needs a read-only GitHub token; migrations need a click</td></tr>
+    <tr><td>Local LLM + RAG (0010)</td><td>Cloud LLM API; fine-tuning only</td><td>Private, free per question, uses the idle GPU; RAG for facts</td><td>3B model is weaker; must evaluate and cite</td></tr>
+  </table>
+  <div class="box"><b>Where the build differs from the first ADR text (know these):</b> ADR-0004 planned argon2, Fluent Bit,
+  vmalert, dockerode and better-sqlite3. The build uses <b>scrypt</b> (built into node:crypto, no native module),
+  <b>Vector</b> (one small shipper for all containers), <b>its own alarm evaluator</b> in hc-api (alarms are rows the Console
+  edits, evaluated every 30 s), <b>its own small Docker client</b> through a socket proxy, and <b>node:sqlite</b> (built into Node
+  26, no native build). Each change removed a native dependency or a container. Say so plainly if asked.</div>
+</section>
+
+<!-- 5 -->
+<section class="chapter">
+  <h2>5 · The control plane and reconcile loops</h2>
+  <p class="lead">The single most important idea in HomeCloud: <b>declarative desired state + reconcile loops</b>, the same
+  pattern as Kubernetes controllers and AWS's own control planes.</p>
+  <ul>
+    <li><b>Desired state</b> lives in SQLite (rows for VPCs, subnets, instances, services…). API calls only change rows.</li>
+    <li><b>Actual state</b> is read from Docker, iptables, Traefik, Garage.</li>
+    <li>A <b>reconciler</b> compares them and does the smallest change that closes the gap. Running it twice does nothing extra (<b>idempotent</b>).</li>
+    <li>Loops never overlap (<code>running</code> + <code>again</code> flags): a kick while a pass runs schedules exactly one more pass.</li>
+  </ul>
+  <h3>Guards (a rule for every loop)</h3>
+  <ul>
+    <li><b>Crash-loop limits:</b> an instance that restarts 5 times in 5 minutes, or a service that replaces copies 10 times, becomes <code>failed</code> and stops being retried.</li>
+    <li><b>Back-off on errors:</b> a failed subnet network is retried after 30 s, 1, 2, 4… up to 15 minutes, audited once (it used to retry every 5 s forever; found in the performance review).</li>
+    <li><b>Same error logged once a minute,</b> not every pass.</li>
+    <li><b>Adaptive pace:</b> compute runs every 3 s while something changes, every 12 s when all is settled; API actions <code>kick()</code> it immediately.</li>
+  </ul>
+  <h3>Drift repair</h3>
+  <p>If someone deletes a subnet's Docker network by hand, the next pass sees "row says available, network missing", marks it
+  <i>drifted</i>, recreates it and audits <code>RepairDrift</code>. Orphans (containers or networks HomeCloud made whose rows are gone) are removed.</p>
+  <div class="say">I chose reconcile loops over doing the work inside API calls because the real world fails halfway: Docker
+  restarts, the laptop reboots, someone runs a manual command. A loop converges from any state, so I only write the "make it
+  so" logic once.</div>
+</section>
+
+<!-- 6 -->
+<section class="chapter">
+  <h2>6 · Networking: VPCs with bridges and iptables</h2>
+  <ul>
+    <li>A <b>VPC</b> is an address block (e.g. 10.10.0.0/16) with checks for overlaps with the home Wi-Fi, Docker's pools and Tailscale.</li>
+    <li>Each <b>subnet</b> is its own Docker bridge network (its own Linux bridge) with a /24-style CIDR and a gateway. Types: public, private, data.</li>
+    <li><b>hc-api renders</b> the whole firewall as <code>iptables-restore</code> text (a pure, unit-tested function); <b>hc-netd</b>, the only container with <code>NET_ADMIN</code> on the host network, applies it atomically.</li>
+  </ul>
+  <h3>The HC-VPC chain, in order</h3>
+  <ol>
+    <li>Replies of allowed connections pass (<b>stateful</b>, like AWS security groups).</li>
+    <li>A <b>data</b> subnet can't send anything outside its VPC (isolated subnet).</li>
+    <li>New connections into a subnet with <b>security groups</b> go to <code>HC-SG-&lt;id&gt;</code>: listed sources/ports allowed, the rest dropped.</li>
+    <li>Subnets of the same VPC reach each other (AWS's "local" route).</li>
+    <li>Any other new connection into a subnet is dropped (other VPCs, the LAN).</li>
+    <li>Everything else returns to Docker's rules (internet egress, masquerade).</li>
+  </ol>
+  <div class="box"><b>The detail interviewers love:</b> Docker 28 added raw-table rules that dropped traffic between containers on
+  different bridges, which broke same-VPC traffic. I set the subnet bridges to <code>gateway_mode_ipv4=nat-unprotected</code>, which
+  turns Docker's guard off, and HC-VPC took over the job ("nothing new from outside the VPC"). That's why that rule is
+  marked as "must keep" in the project rules.</div>
+  <p>A <b>reachability checker</b> answers "can A reach B on port P?" by walking the same rules, and <b>DNS</b> gives resources names like
+  <code>web-1.home.internal</code>. Security-group descriptions are validated as one plain line, because iptables-restore treats a
+  line break as a new command (fixed in the security review).</p>
+</section>
+
+<!-- 7 -->
+<section class="chapter">
+  <h2>7 · Compute: instances, services, load balancer</h2>
+  <ul>
+    <li><b>Instances</b> (EC2-like): one container from a pinned image catalog (nginx, Postgres, Redis, Ubuntu, Ollama…) and a size
+    (t.nano … t.medium, g.small with the GPU). Hardened: memory/CPU/PID limits, no-new-privileges, NET_RAW dropped, volumes only (no host paths).</li>
+    <li><b>Services</b> (ECS-like): N copies with a health path; rolling updates one copy at a time; broken copies replaced.</li>
+    <li><b>hc-lb</b> (Traefik) gets a config file written by hc-api: one router per service, health checks, only healthy copies get traffic.</li>
+    <li><b>Quota:</b> every launch checks the workload RAM/CPU limit first, with the reason in plain words if it doesn't fit.</li>
+    <li><b>Env from secrets:</b> <code>ssm:/path</code> and <code>secret:name#key</code> references are resolved at start, so values never sit in the instance definition.</li>
+    <li><b>Volumes</b> (EBS-like): Docker volumes with size limits that outlive instances; attach only while stopped.</li>
+  </ul>
+  <div class="say">The interesting part isn't starting containers, it's the failure handling: health checks, crash-loop limits,
+  draining a copy before removing it, and making sure a failing call never repeats every few seconds forever.</div>
+</section>
+
+<!-- 8 -->
+<section class="chapter">
+  <h2>8 · Storage: Garage, S3, photos, versioning</h2>
+  <ul>
+    <li><b>Garage</b> provides the S3 API. hc-api talks to it with <b>AWS Signature V4</b> it signs itself; buckets get quotas and
+    per-bucket access keys, so the real <code>aws s3</code> CLI works against HomeCloud.</li>
+    <li><b>Share links:</b> 144-bit random tokens, stored only as a hash, with an expiry checked on every use. Files on share links
+    only open in the browser if their type can't run code (images, video, audio, text); everything else downloads, always
+    with a sandbox Content-Security-Policy (stored-XSS fix from the security review).</li>
+    <li><b>Photos like Google Photos:</b> a gallery grouped by day and a full-screen viewer with swipe. <b>Thumbnails are made by the
+    browser</b> (canvas → ~20 KB WebP) and stored next to the photo, so the laptop never resizes images.</li>
+    <li><b>HEIC</b> (Samsung/iPhone): Chrome can't show it, so a Web Worker decodes it with libheif compiled to WebAssembly
+    (3000×4000 in ~1 s) and stores a thumbnail plus a 2048 px JPEG preview. CSP allows <code>'wasm-unsafe-eval'</code> only.</li>
+    <li><b>Versioning:</b> Garage has no S3 versioning, so hc-api copies the old object (server-side CopyObject) to
+    <code>.hc/versions/&lt;key&gt;/&lt;ms&gt;</code> before a replace or delete; newest 10 kept for 30 days; "Recently deleted" lists files
+    that are gone but have versions. <code>.hc/</code> is reserved: hidden and not writable.</li>
+  </ul>
+  <div class="box"><b>A bug you can tell:</b> after restoring a version, the viewer still showed the old photo. Cause: I let browsers
+  cache full-size photos for an hour, but the address didn't change when the file did. Fix: every photo address carries the
+  file's modified time, so a new version gets a new address. Classic cache-invalidation lesson.</div>
+</section>
+
+<!-- 9 -->
+<section class="chapter">
+  <h2>9 · Observability: metrics, logs, alarms</h2>
+  <ul>
+    <li><b>Metrics:</b> hc-api exposes <code>/metrics</code> (Prometheus format, including per-container stats it collects); VictoriaMetrics scrapes it every 15 s, keeps 30 days.</li>
+    <li><b>Logs:</b> Vector ships every container's stdout to VictoriaLogs; the Console searches and live-tails them, JSON pretty-printed.</li>
+    <li><b>Dashboards:</b> CloudWatch-style custom dashboards (stored as one JSON list, no migration).</li>
+    <li><b>Alarms:</b> rows with a query, threshold and "for N minutes"; hc-api evaluates them every 30 s and pushes to the phone through <b>ntfy</b>.</li>
+    <li><b>Hardware:</b> hc-agent on Windows pushes real CPU/RAM/GPU/disk/battery every 2 s (WSL only sees its own VM).</li>
+  </ul>
+  <h3>The request-storm story (performance)</h3>
+  <p>An early Console made about <b>70 requests per second</b>: a React effect had fetched data in its dependency list, so every
+  answer triggered the next fetch. Fix: one polling hook, <code>usePoll</code> (fixed interval, no overlap, pauses in hidden tabs,
+  drops late answers), and a rule that no fetched data goes into effect dependencies. One Overview tab is now about 48 requests
+  per minute. Later reviews added downsampled history (8,640 → 360 points), caches, indexes and a paused live stream in hidden tabs.</p>
+</section>
+
+<!-- 10 -->
+<section class="chapter">
+  <h2>10 · Security model and the security review</h2>
+  <h3>Four authentication "doors"</h3>
+  <table>
+    <tr><th>Door</th><th>Who</th><th>How</th></tr>
+    <tr><td>Console session</td><td>Me, in the browser</td><td>scrypt password + TOTP 2FA → HttpOnly, SameSite=Strict, Secure cookie; CSRF header on every change</td></tr>
+    <tr><td>API keys</td><td>hc CLI, aws CLI</td><td>SigV4 signatures checked by hc-api; scoped (stacks, read lists, per service on /aws); body must be signed</td></tr>
+    <tr><td>In-process token</td><td>Stack engine, Assistant tools</td><td>Random per process, never leaves hc-api (app.inject)</td></tr>
+    <tr><td>VPC endpoints</td><td>Workloads in a VPC</td><td>Only through hc-lb, which adds a secret header</td></tr>
+  </table>
+  <ul>
+    <li><b>Secrets at rest:</b> KMS envelope encryption: a data key per value, the data key itself encrypted by local-kms. Nothing secret is stored in plain text.</li>
+    <li><b>Least privilege in containers:</b> read-only filesystems, all capabilities dropped, non-root where possible; only hc-netd has NET_ADMIN; hc-api reaches Docker through a socket proxy.</li>
+    <li><b>No open ports:</b> everything binds to 127.0.0.1; devices come in through Tailscale.</li>
+  </ul>
+  <h3>The security review (great interview material)</h3>
+  <p>Before thinking about public exposure I had the whole codebase reviewed and fixed every real finding, each with a regression test:</p>
+  <table>
+    <tr><th>Finding</th><th>Impact</th><th>Fix</th></tr>
+    <tr><td>Login limit keyed on a client-supplied X-Forwarded-For</td><td>Unlimited password guessing; memory DoS</td><td>nginx sets the client address itself; trust only the nearest hop; capped table</td></tr>
+    <tr><td>Shared HTML/SVG files opened on the Console's origin</td><td>Stored XSS → account takeover</td><td>Only safe types inline; sandbox CSP on every file response</td></tr>
+    <tr><td>Auth checked the raw URL; the router decodes it (<code>/%761/host</code>)</td><td>Bypass if reached directly</td><td>Auth follows the matched route</td></tr>
+    <tr><td>Line breaks in firewall descriptions</td><td>iptables-restore injection</td><td>One-line validation + control chars stripped</td></tr>
+    <tr><td>"read" API keys could download files and logs</td><td>Data exposure</td><td>Exact allow-list of routes</td></tr>
+    <tr><td>SNS http endpoints could target the home network</td><td>SSRF</td><td>Private ranges blocked; connect to the checked IP (DNS rebinding)</td></tr>
+    <tr><td>Low: TOTP reuse, no absolute session limit, unsigned bodies, deep templates, missing HSTS</td><td>Hardening</td><td>All fixed</td></tr>
+  </table>
+</section>
+
+<!-- 11 -->
+<section class="chapter">
+  <h2>11 · App services, IaC and hybrid AWS</h2>
+  <h3>App services (ADR-0007)</h3>
+  <p>Parameter Store, Secrets Manager (versions, generate, rotate), KMS (local-kms), SQS (ElasticMQ), SNS (fan-out to phone, queues,
+  HTTP), AppConfig (versioned config, gradual rollout). Workloads reach them through <b>VPC endpoints</b> (hc-lb attached to the VPC with
+  names like <code>ssm.home.internal</code>), so a "data" subnet with no internet can still read its secrets, exactly like AWS interface endpoints.</p>
+  <h3>Infrastructure as code: the stack engine</h3>
+  <ul>
+    <li>CloudFormation-style YAML with <code>HC::*</code> types, <code>Ref</code>, <code>GetAtt</code>, <code>Sub</code>, parameters and outputs.</li>
+    <li>Dependencies are found from references and ordered (a topological sort); creation follows the order, deletion runs it in reverse.</li>
+    <li><b>Change sets:</b> preview "4 add · 0 change · 0 remove" before anything happens; failures roll back.</li>
+    <li>Providers call hc-api's own routes in-process, so templates get exactly the same validation and quotas as the Console.</li>
+    <li>The <code>hc</code> CLI deploys stacks with a signed API key: <code>hc stack deploy web-demo -f …</code>.</li>
+  </ul>
+  <h3>Hybrid AWS (ADR-0006)</h3>
+  <ul>
+    <li>Personal account only. <b>Account guard:</b> nothing calls AWS unless the key's account equals the configured account id.</li>
+    <li><b>hc-guardrails</b> stack creates the least-privilege IAM policy and a $10/month budget (50/80/100 % e-mails).</li>
+    <li>Stacks: network (VPC without a NAT Gateway, which would cost ~$33/month idle), backup bucket, burst EC2 (spot or on-demand) that joins Tailscale and stops itself at 23:00.</li>
+    <li>Costs from Cost Explorer are read once a day, because each call costs $0.01.</li>
+    <li>I never deploy to real AWS from code or automation: the owner presses Deploy. Tests use a fake AWS cloud.</li>
+  </ul>
+</section>
+
+<!-- 12 -->
+<section class="chapter">
+  <h2>12 · Operations: backups, updates, self-healing</h2>
+  <h3>Backups (ADR-0008)</h3>
+  <ul>
+    <li>Key = scrypt(passphrase, salt, N=2^15); the passphrase is never stored. Files: <code>HCB1 | iv | AES-256-GCM | tag</code>; names encrypted too.</li>
+    <li>Deduplication: objects stored once under HMAC(key, bucket/key/size/mtime). Keep 30 runs; S3 versioning keeps deleted objects 90 more days.</li>
+    <li><b>Restore drill</b> in the Console: download, decrypt, verify every hash, SQLite <code>integrity_check</code>. A real restore goes to a new folder; code never overwrites live data.</li>
+  </ul>
+  <h3>Self-update (ADR-0009)</h3>
+  <ul>
+    <li>CI builds and tests images, publishes them to ghcr.io with the commit sha and the migration count as labels.</li>
+    <li><b>hc-updater</b> pulls, snapshots the database, runs compose, health-checks, and <b>rolls back</b> to the previous folder on failure. It replaces itself last.</li>
+    <li>A version with new database migrations is never installed without my click.</li>
+  </ul>
+  <h3>Self-healing stories</h3>
+  <ul>
+    <li><b>hc-agent watchdog:</b> the Windows agent died silently overnight (Task Scheduler only retries a task that fails to start). Root
+    cause found with a regression test: a failed PowerShell spawn was an uncaught error. Fix: handle it, log crashes, and a supervisor process that restarts the agent with back-off.</li>
+    <li><b>502 after a deploy:</b> recreating hc-api gave it a new IP, but nginx had resolved the name once at start. Fix: resolve through
+    Docker's DNS every 10 s. Proven by forcing hc-api onto a new address with the Console still running.</li>
+  </ul>
+</section>
+
+<!-- 13 -->
+<section class="chapter">
+  <h2>13 · The AI Assistant in one page</h2>
+  <p class="lead">Full depth is in the companion "LLMs, RAG and Agents" study guide. The essentials:</p>
+  <ul>
+    <li><b>What:</b> answers "why/how does HomeCloud…" from its own docs (README, ADRs, phase plans, task list) with numbered sources, checks live state with read-only tools, and handles greetings and basic questions in a short, clearly-labelled general mode.</li>
+    <li><b>Where:</b> <code>hc-ai</code> = Ollama on the GTX 1650 Ti; qwen2.5:3b (4-bit) for answers, nomic-embed-text for search. Opt-in compose profile; no published port.</li>
+    <li><b>RAG:</b> docs split along headings (182 passages), embedded once into SQLite (re-embedding only what changed), brute-force cosine search (a few hundred vectors: milliseconds, so no vector database).</li>
+    <li><b>Gate:</b> code (not the model) decides docs vs general mode. 0.5 was a guess; measuring showed on-topic ≥ 0.652 and off-topic ≤ 0.565, so 0.61.</li>
+    <li><b>Tools:</b> platform health, resource lists, host stats, through the in-process door as the signed-in user; max 3 calls.</li>
+    <li><b>Safety:</b> trusted docs only, read-only tools, no secrets reach the prompt, answers rendered as text, one question at a time, 20 per 10 minutes.</li>
+    <li><b>Measured:</b> 35 tokens/s, 2.7 GB VRAM, ~8 s per answer; eval 16/16 retrieval, 15/18 answers with the key facts.</li>
+  </ul>
+  <div class="say">The model is small, so I didn't trust it: I made it cite sources, put the off-topic decision in code, gave it
+  only read-only tools, and built an evaluation set so every claim about quality is a measured number.</div>
+</section>
+
+<!-- 14 -->
+<section class="chapter">
+  <h2>14 · Testing and quality</h2>
+  <ul>
+    <li><b>Unit and API tests (91, node:test):</b> the real Fastify app with an in-memory SQLite and <b>fakes</b> for Docker, AWS, Garage, VictoriaMetrics/Logs, the updater and Ollama. They test behaviour through HTTP, the way the Console uses it.</li>
+    <li><b>Browser tests (28, Playwright):</b> a throwaway stack, laptop and phone sizes, plus a request-storm check and a layout-overflow check.</li>
+    <li><b>Regression tests for every security finding</b> and for real bugs (e.g. the PowerShell crash test fails on the old code and passes on the new).</li>
+    <li><b>Typecheck</b> with <code>tsc --strict</code> across all apps; Node runs TypeScript directly (type stripping), so only erasable syntax.</li>
+    <li><b>CI:</b> GitHub Actions on every push: typecheck, tests, cfn-lint, image builds; images published only after tests pass.</li>
+    <li><b>The Assistant has an evaluation set</b> (26 questions) instead of "it seems to work".</li>
+  </ul>
+  <div class="say">Why fakes instead of mocks? A fake is a tiny working implementation (an in-memory Garage that really stores
+  objects), so tests exercise real request flows and catch integration mistakes, and the same fakes power the throwaway stack I
+  use for demos.</div>
+</section>
+
+<!-- 15 -->
+<section class="chapter">
+  <h2>15 · Stories to tell (Situation · Task · Action · Result)</h2>
+  <div class="story"><b class="t">1 · The 70 requests/second Console</b>
+  <span class="k">S</span> The Console felt slow and hc-api was busy doing nothing useful. <span class="k">T</span> Find out why and stop it
+  coming back. <span class="k">A</span> Counted requests per tab, found an effect whose dependencies included fetched data, built one
+  polling hook with clear rules, and added a browser test that fails on request storms. <span class="k">R</span> ~70 req/s → ~48 req/min per tab; a rule in the project guidelines.</div>
+  <div class="story"><b class="t">2 · The agent that died at night</b>
+  <span class="k">S</span> The Hardware page was blank one morning. <span class="k">T</span> Find the cause, not just restart it. <span class="k">A</span> Read Task
+  Scheduler state and logs; reproduced a crash path (PowerShell failing to start) in a test that failed on the old code; handled it,
+  logged crashes, added a supervisor with back-off. <span class="k">R</span> Verified by killing the agent: back in 5 s with a logged reason.</div>
+  <div class="story"><b class="t">3 · The security review</b>
+  <span class="k">S</span> Before exposing anything publicly. <span class="k">T</span> Know the real risks. <span class="k">A</span> Ran a full review, verified each
+  finding in code, fixed eight real issues with regression tests, verified on the live stack (e.g. a shared HTML file now downloads with a sandbox CSP).
+  <span class="k">R</span> Including a login-limit bypass and a stored XSS that would have mattered in production.</div>
+  <div class="story"><b class="t">4 · Measuring instead of guessing (the Assistant gate)</b>
+  <span class="k">S</span> The off-topic gate was set to 0.5 by intuition. <span class="k">T</span> Know if it works. <span class="k">A</span> Built a 26-question
+  evaluation; first run was invalid (it ran on a half-built index: caught and re-run); measured on-topic ≥ 0.652 vs off-topic ≤ 0.565.
+  <span class="k">R</span> Gate 0.61: 6/6 correct routing instead of 1/6.</div>
+  <div class="story"><b class="t">5 · The 502 after a deploy</b>
+  <span class="k">S</span> "Can't reach hc-api" right after I redeployed. <span class="k">T</span> Restore service, then make it impossible. <span class="k">A</span> Saw hc-api
+  healthy directly but 502 through nginx → nginx had cached the old IP. Restarted the Console (minutes of impact), then made nginx re-resolve via
+  Docker DNS and proved it by forcing a new IP. <span class="k">R</span> Updates and deploys can recreate hc-api safely now.</div>
+</section>
+
+<!-- 16 -->
+<section class="chapter">
+  <h2>16 · Tough questions, with answers</h2>
+  <div class="qa"><div class="q">Why not just use Kubernetes (K3s)?</div><div class="a">The goal was to understand cloud control planes by building one, and K3s's own overhead (~0.5–1 GB) is a big share of a 4.5 GB VM. I used the same pattern Kubernetes uses (desired state + reconcilers) at a size that fits. For a multi-machine setup I'd move to K3s.</div></div>
+  <div class="qa"><div class="q">Isn't this a single point of failure?</div><div class="a">Yes, by design: it's one laptop. I mitigated what I could: self-healing loops, automatic restarts, rollback on bad updates, and encrypted off-site backups with a tested restore. Real HA would need a second machine and replicated storage.</div></div>
+  <div class="qa"><div class="q">How would you scale it to more machines?</div><div class="a">Move the desired state from SQLite to Postgres (or etcd), run reconcilers per node with leader election, replace bridges with an overlay network (VXLAN/WireGuard), run Garage multi-node with replication, and put the scheduler in front of placement. Or adopt K3s at that point.</div></div>
+  <div class="qa"><div class="q">Why SQLite for a control plane?</div><div class="a">One writer, small data, zero memory overhead, and the file is easy to snapshot before migrations and updates. The trade-off (no concurrent writers) doesn't matter on one node.</div></div>
+  <div class="qa"><div class="q">How do VPCs actually isolate traffic?</div><div class="a">Each subnet is its own Linux bridge. hc-api renders iptables rules (HC-VPC and per-security-group chains) that hc-netd applies: stateful replies allowed, same-VPC allowed, data subnets can't leave the VPC, everything else new is dropped.</div></div>
+  <div class="qa"><div class="q">What happens if a container keeps crashing?</div><div class="a">The reconciler restarts it; after 5 restarts in 5 minutes the instance becomes failed and it stops retrying, so a broken image can't hammer the laptop. Services get 10 replacements per 5 minutes.</div></div>
+  <div class="qa"><div class="q">How are secrets protected?</div><div class="a">Envelope encryption with KMS: each value gets its own data key, which is itself encrypted by the KMS key. SQLite only holds ciphertext. Values are never logged, and the Assistant's tools never return them.</div></div>
+  <div class="qa"><div class="q">Why is it not exposed to the internet?</div><div class="a">Tailscale gives my devices private HTTPS access with zero open ports, which removes the largest attack surface. I prepared for public exposure (security review, Cloudflare-aware client IPs) but decided against it for a home system.</div></div>
+  <div class="qa"><div class="q">How do you stop AWS costs from running away?</div><div class="a">An account guard (wrong account = no calls), a least-privilege IAM user from a guardrails stack, a $10 budget with alerts, no NAT Gateway, burst EC2 that stops itself at 23:00, and Cost Explorer read only once a day.</div></div>
+  <div class="qa"><div class="q">What would break first under load?</div><div class="a">Memory: the WSL VM is 4.5 GB. Workloads are quota-limited to 2.5 GB, platform services have memory caps, and the Assistant unloads its model when idle. CPU-wise, hc-api is single-threaded Node, fine for one user.</div></div>
+  <div class="qa"><div class="q">How do updates avoid breaking the system?</div><div class="a">Only CI-tested images; a DB snapshot first; health checks after; automatic rollback to the previous folder whose images are still on disk; migrations need an explicit click.</div></div>
+  <div class="qa"><div class="q">Did you write this yourself? How did you use AI?</div><div class="a">I used Claude Code as a pair programmer. I owned the design (the ADRs), the reviews, the debugging on the real machine and the decisions when things went wrong. I'm happy to go deep on any part: pick one.</div></div>
+  <div class="qa"><div class="q">What was the hardest bug?</div><div class="a">Pick one you understand best from chapter 15 (the Docker 28 raw-table change breaking same-VPC traffic, or the request storm). Describe the symptom, how you narrowed it down, the fix, and the test that keeps it fixed.</div></div>
+  <div class="qa"><div class="q">What would you do differently?</div><div class="a">Write the evaluation sets and request-count tests from day one, add structured tracing earlier, and pick K3s if the goal had been running apps rather than learning control planes.</div></div>
+  <div class="qa"><div class="q">How is this different from LocalStack?</div><div class="a">LocalStack emulates AWS APIs for testing. HomeCloud actually runs things: real containers, real network isolation, real storage, a console, and it connects to real AWS for what the laptop can't do.</div></div>
+  <div class="qa"><div class="q">Why not Terraform for AWS?</div><div class="a">The AWS side is a handful of on/off stacks; CloudFormation gives change sets and deletion as one unit with no extra state file to keep safe. HomeCloud's own templates mirror that model.</div></div>
+</section>
+
+<!-- 17 -->
+<section class="chapter">
+  <h2>17 · Honest limits and what's next</h2>
+  <table>
+    <tr><th>Limit</th><th>Why it's acceptable here</th><th>What I'd do</th></tr>
+    <tr><td>One machine, no HA</td><td>Home project, encrypted off-site backups</td><td>Second node, replicated storage, K3s</td></tr>
+    <tr><td>Not on the public internet</td><td>Security over convenience</td><td>Cloudflare Tunnel + Access in front, per-app exposure</td></tr>
+    <tr><td>APIs are AWS-like, not identical</td><td>The goal was the concepts</td><td>Broaden compatibility where tools need it</td></tr>
+    <tr><td>3B local model</td><td>Cites sources, evaluated, narrow job</td><td>Larger model / hybrid search / re-ranker; LoRA only if eval shows a behaviour gap</td></tr>
+    <tr><td>Uploads from the aws CLI aren't versioned</td><td>Garage has no versioning; HomeCloud versions Console uploads</td><td>An S3 proxy layer, or a storage engine with versioning</td></tr>
+  </table>
+  <div class="box green"><b>Final tip:</b> in the interview, open the repo and show one ADR, one test and one piece of the live
+  Console. Showing beats telling, and it proves you know where everything is.</div>
+</section>
+
+</body>
+</html>
