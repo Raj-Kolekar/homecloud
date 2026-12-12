@@ -117,6 +117,10 @@ test('Security groups: rule validation and sources', async () => {
   assert.equal(good.json().rules[0].portTo, 5432);
   const host = await app.inject({ method: 'POST', url: `/v1/security-groups/${sg.id}/rules`, headers: h, payload: { protocol: 'all', source: '10.10.9.9' } });
   assert.equal(host.json().rules[1].source, '10.10.9.9/32');
+  // Security review 2026-12-12 (M1): a line break in a description would start a new iptables-restore command.
+  const inject = await app.inject({ method: 'POST', url: `/v1/security-groups/${sg.id}/rules`, headers: h, payload: { protocol: 'all', source: 'vpc', description: 'x\nCOMMIT\n*filter\n-I INPUT 1 -j ACCEPT' } });
+  assert.equal(inject.statusCode, 400);
+  assert.match(inject.body, /one line/);
 });
 
 test('netd endpoints need the agent token; the Console cannot use them with a session', async () => {

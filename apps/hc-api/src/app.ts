@@ -14,7 +14,7 @@ import type { Config } from './config.ts';
 import { getSetting, setSetting, type Db } from './db.ts';
 import type { Docker } from './docker.ts';
 import type { HostStore } from './hoststore.ts';
-import { hashPassword, newToken, newTotpSecret, otpauthUri, safeEqual, sha256, verifyPassword, verifyTotp } from './auth/crypto.ts';
+import { hashPassword, newToken, newTotpSecret, otpauthUri, safeEqual, sha256, totpStep, verifyPassword } from './auth/crypto.ts';
 import { kernel, readMeminfo } from './wsl.ts';
 import { HttpError, NetStore } from './net/store.ts';
 import { NetReconciler } from './net/reconciler.ts';
@@ -57,7 +57,12 @@ declare module 'fastify' {
 const COOKIE = 'hc_session';
 
 export function buildApp({ config, db, store, docker, aws, awsClock }: Deps): FastifyInstance {
-  const app = Fastify({ logger: { level: process.env.LOG_LEVEL ?? 'info' }, trustProxy: true, bodyLimit: 256 * 1024 });
+  // trustProxy (nearest hop only): believe exactly one X-Forwarded-For value, the one the Console's nginx sets (it replaces whatever
+  // the client sent). `true` took the leftmost entry, which the client controls (security review 2026-12-12, H1).
+  const app = Fastify({ logger: { level: process.env.LOG_LEVEL ?? 'info' }, trustProxy: (_addr: string, hop: number) => hop === 0, bodyLimit: 256 * 1024,
+    // No "incoming request"/"request completed" pair for every call (~100 lines a minute per open Console tab): the
+    // hook below logs what matters, slow requests and failures, with their route.
+    disableRequestLogging: true });
   // hc-agent posts every 2 s and the stream stays open: keep those out of the request log.
   const quiet = { logLevel: 'warn' as const };
   // Name slow requests in the log (the default "request completed" line has no route). Long-polls/streams and the
@@ -65,19 +70,27 @@ export function buildApp({ config, db, store, docker, aws, awsClock }: Deps): Fa
   const SLOW_OK = ['/v1/host/stream', '/v1/agent/commands', '/v1/reachability'];
   app.addHook('onResponse', async (req, reply) => {
     const ms = reply.elapsedTime;
+    const route = req.routeOptions.url ?? req.url.split('?')[0];
     if (ms > 300 && !SLOW_OK.some((p) => req.url.startsWith(p))) {
-      req.log.warn({ method: req.method, route: req.routeOptions.url ?? req.url, ms: Math.round(ms), status: reply.statusCode }, 'slow request');
+      req.log.warn({ method: req.method, route, ms: Math.round(ms), status: reply.statusCode }, 'slow request');
+    } else if (reply.statusCode >= 400 && reply.statusCode !== 401) {
+      req.log.info({ method: req.method, route, status: reply.statusCode, ms: Math.round(ms) }, 'request refused');
     }
   });
 
   // ------------------------------------------------------------ helpers
   const idleMs = config.sessionIdleMin * 60_000;
   const failures = new Map<string, { n: number; until: number }>();
+  const SESSION_MAX_MS = 12 * 3600_000; // signed in at most 12 h, however active (like the AWS console)
+  const lastTotpStep = new Map<number, number>(); // a code works once, not again within its 90 s window
+  // Unknown usernames still cost one scrypt, so the answer time doesn't tell which usernames exist (M4).
+  const DUMMY_HASH = hashPassword(newToken());
 
   function source(req: FastifyRequest): string {
-    // tailscale serve adds the signed-in tailnet user; otherwise fall back to the client address.
+    // tailscale serve adds the signed-in tailnet user (nginx drops the header on Cloudflare traffic); otherwise the
+    // client address. Capped: it is stored in the audit log.
     const ts = req.headers['tailscale-user-login'];
-    return (typeof ts === 'string' && ts) || req.ip;
+    return ((typeof ts === 'string' && ts) || req.ip).slice(0, 120);
   }
 
   function audit(req: FastifyRequest | null, actor: string, action: string, resource: string | null, result: AuditEntry['result'], detail?: string): void {
@@ -105,7 +118,7 @@ export function buildApp({ config, db, store, docker, aws, awsClock }: Deps): Fa
     const session = db.prepare('SELECT * FROM sessions WHERE id_hash = ?').get(sha256(token)) as SessionRow | undefined;
     if (!session) return null;
     const now = Date.now();
-    if (now - session.last_seen > idleMs) {
+    if (now - session.last_seen > idleMs || now - session.created_at > SESSION_MAX_MS) {
       db.prepare('DELETE FROM sessions WHERE id_hash = ?').run(session.id_hash);
       return null;
     }
@@ -121,6 +134,11 @@ export function buildApp({ config, db, store, docker, aws, awsClock }: Deps): Fa
   function fail(key: string): void {
     const f = failures.get(key);
     const now = Date.now();
+    // Keep the table small whatever an attacker sends: drop expired entries, and the oldest if still too many.
+    if (failures.size > 5000) {
+      for (const [k, v] of failures) if (v.until <= now) failures.delete(k);
+      for (const k of failures.keys()) { if (failures.size <= 4000) break; failures.delete(k); }
+    }
     failures.set(key, f && f.until > now ? { n: f.n + 1, until: now + 15 * 60_000 } : { n: 1, until: now + 15 * 60_000 });
   }
 
@@ -131,10 +149,16 @@ export function buildApp({ config, db, store, docker, aws, awsClock }: Deps): Fa
   // ------------------------------------------------------------ guards
   // In-process calls from the stack engine (app.inject) carry a per-process token and the user they act for.
   const internalToken = newToken();
-  // API keys (hc CLI) may use: everything under /v1/stacks ("stacks" scope) and read-only lists ("read" or "stacks").
-  const KEY_READ = ['/v1/stacks', '/v1/instances', '/v1/services', '/v1/vpcs', '/v1/subnets', '/v1/security-groups', '/v1/buckets', '/v1/volumes', '/v1/queues', '/v1/topics', '/v1/alarms', '/v1/appconfig'];
+  // API keys (hc CLI) may use: everything under /v1/stacks ("stacks" scope) and these read-only lists and details
+  // ("read" or "stacks"). An exact list of routes, not prefixes: file downloads, container logs and AppConfig
+  // contents stay Console-only (security review 2026-12-12, M2).
+  const KEY_READ = new Set(['/v1/instances', '/v1/instances/:id', '/v1/instances/:id/events', '/v1/services', '/v1/services/:id', '/v1/services/:id/events',
+    '/v1/vpcs', '/v1/vpcs/:id', '/v1/vpcs/:id/next-subnet', '/v1/subnets', '/v1/security-groups', '/v1/buckets', '/v1/buckets/:name/objects', '/v1/volumes',
+    '/v1/queues', '/v1/topics', '/v1/alarms', '/v1/alarms/presets', '/v1/alarms/:id/history', '/v1/appconfig']);
   app.addHook('onRequest', async (req, reply) => {
-    const url = req.url.split('?')[0]!;
+    // The route that will actually run, not the raw URL: the router decodes %-escapes and accepts absolute URLs, so
+    // a raw-URL check could be dodged with /%761/host (security review 2026-12-12, H3).
+    const url = req.routeOptions.url ?? req.url.split('?')[0]!;
     if (url === '/healthz' || !url.startsWith('/v1/')) return;
 
     const internal = req.headers['x-hc-internal'];
@@ -146,7 +170,7 @@ export function buildApp({ config, db, store, docker, aws, awsClock }: Deps): Fa
       return;
     }
     if (String(req.headers.authorization ?? '').startsWith('AWS4-HMAC-SHA256 ')) {
-      const ok = url === '/v1/stacks' || url.startsWith('/v1/stacks/') || (req.method === 'GET' && KEY_READ.some((p) => url === p || url.startsWith(`${p}/`)));
+      const ok = url === '/v1/stacks' || url.startsWith('/v1/stacks/') || (req.method === 'GET' && KEY_READ.has(url));
       if (!ok) return reply.code(403).send({ error: 'API keys can use /v1/stacks and read-only lists; everything else needs the Console.' });
       req.sigv4 = true; // checked in preHandler, once the raw body is in
       return;
@@ -185,12 +209,14 @@ export function buildApp({ config, db, store, docker, aws, awsClock }: Deps): Fa
     if (!req.sigv4) return;
     const parts = parseAuth(req.headers.authorization);
     if (!parts) return reply.code(401).send({ error: 'Malformed AWS4-HMAC-SHA256 Authorization header.' });
+    // The body must be covered by the signature, or a captured request could be replayed with another body (L2).
+    if (req.headers['x-amz-content-sha256'] === 'UNSIGNED-PAYLOAD') return reply.code(401).send({ error: 'Sign the request body (x-amz-content-sha256 must be its SHA-256).' });
     const k = await appsvc!.keys.lookup(parts.keyId).catch(() => null);
     if (!k) return reply.code(401).send({ error: `Unknown access key ${parts.keyId}.` });
     const path = `${String(req.headers['x-forwarded-prefix'] ?? '')}${req.url.split('?')[0]}`;
     const why = verify({ method: req.method, path, query: req.query as Record<string, string>, headers: req.headers, body: req.rawBody ?? '' }, parts, k.secret);
     if (why) return reply.code(401).send({ error: `Signature check failed: ${why}.` });
-    const url = req.url.split('?')[0]!;
+    const url = req.routeOptions.url ?? req.url.split('?')[0]!;
     const isStacks = url === '/v1/stacks' || url.startsWith('/v1/stacks/');
     if (isStacks ? !k.scopes.includes('stacks') : !(k.scopes.includes('read') || k.scopes.includes('stacks'))) {
       return reply.code(403).send({ error: `This key (${k.scopes.join(', ')}) may not do that. Create a key with the ${isStacks ? 'stacks' : 'read'} scope.` });
@@ -221,7 +247,8 @@ export function buildApp({ config, db, store, docker, aws, awsClock }: Deps): Fa
     const key = `login:${req.ip}`;
     if (limited(key)) return reply.code(429).send({ error: 'Too many attempts. Wait 15 minutes.' });
     const user = db.prepare('SELECT * FROM users WHERE username = ?').get(body.username) as UserRow | undefined;
-    if (!user || !verifyPassword(body.password, user.pass_hash)) {
+    const passOk = verifyPassword(body.password, user?.pass_hash ?? DUMMY_HASH);
+    if (!user || !passOk) {
       fail(key);
       audit(req, body.username, 'SignIn', null, 'FAILED', 'wrong username or password');
       return reply.code(401).send({ error: 'Wrong username or password.' });
@@ -249,7 +276,8 @@ export function buildApp({ config, db, store, docker, aws, awsClock }: Deps): Fa
     const user = req.user!;
     const key = `totp:${user.id}`;
     if (limited(key)) return reply.code(429).send({ error: 'Too many attempts. Wait 15 minutes.' });
-    if (!user.totp_secret || !verifyTotp(user.totp_secret, code)) {
+    const step = user.totp_secret ? totpStep(user.totp_secret, code) : null;
+    if (step === null || step <= (lastTotpStep.get(user.id) ?? -1)) {
       fail(key);
       audit(req, user.username, 'SignIn', null, 'FAILED', 'wrong code');
       return reply.code(401).send({ error: 'That code is not right. Check the time on your phone.' });
@@ -258,6 +286,7 @@ export function buildApp({ config, db, store, docker, aws, awsClock }: Deps): Fa
       db.prepare('UPDATE users SET totp_enrolled = 1 WHERE id = ?').run(user.id);
       audit(req, user.username, 'EnrollTotp', null, 'OK');
     }
+    lastTotpStep.set(user.id, step);
     db.prepare('UPDATE sessions SET totp_ok = 1 WHERE id_hash = ?').run(req.session!.id_hash);
     failures.delete(key);
     failures.delete(`login:${req.ip}`);
@@ -454,7 +483,8 @@ export function buildApp({ config, db, store, docker, aws, awsClock }: Deps): Fa
     return reply;
   });
 
-  app.get('/v1/cleanup', async (): Promise<CleanupPreview> => {
+  // `docker system df` takes seconds; the Hardware page asks on every visit. Kept 5 minutes, dropped after a cleanup.
+  const cleanupPreview = cached(async (): Promise<CleanupPreview> => {
     const u = await docker.diskUsage();
     const items = [
       { label: 'Unused images', bytes: u.images },
@@ -462,10 +492,12 @@ export function buildApp({ config, db, store, docker, aws, awsClock }: Deps): Fa
       { label: 'Build cache', bytes: u.buildCache },
     ];
     return { items, totalBytes: items.reduce((a, i) => a + i.bytes, 0) };
-  });
+  }, 5 * 60_000);
+  app.get('/v1/cleanup', () => cleanupPreview());
 
   app.post('/v1/cleanup', async (req) => {
     const freed = await docker.prune();
+    void cleanupPreview.refresh().catch(() => {});
     audit(req, req.user!.username, 'CleanUp', 'docker', 'OK', `freed ${freed} bytes`);
     return { ok: true, freedBytes: freed };
   });

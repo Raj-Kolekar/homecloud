@@ -201,3 +201,8 @@ Resources:
     assert.equal((await app.inject({ url: '/v1/host', headers: signed('GET', '/v1/host') })).statusCode, 403);
   } finally { await close(); }
 });
+
+test('security review 2026-12-12 (L7): a template nested very deep is refused before the recursive checks', () => {
+  const deep = `Resources:\n  A:\n    Type: HC::SSM::Parameter\n    Properties:\n      Value: ${'['.repeat(60)}1${']'.repeat(60)}\n`;
+  assert.throws(() => parseTemplate(deep), /nested more than 40 levels/);
+});

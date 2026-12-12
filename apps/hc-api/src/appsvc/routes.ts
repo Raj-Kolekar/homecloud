@@ -4,6 +4,8 @@
 //   3. /vpce/* the same protocol from workloads inside a VPC with endpoints on (hc-lb adds a shared header; the
 //              caller's address tells us which VPC it is in, like an instance role)
 import { lookup } from 'node:dns/promises';
+import http from 'node:http';
+import https from 'node:https';
 import { randomUUID } from 'node:crypto';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
@@ -98,19 +100,40 @@ export function registerAppSvcRoutes(app: FastifyInstance, d: AppSvcDeps): AppSv
   const secretView = (name: string): SecretView => secrets.view(secrets.get(name), usedBy(name));
 
   // ------------------------------------------------------------ SNS fan-out
-  /** http endpoints may not point at HomeCloud's own containers or the host (that would let a message reach Docker). */
-  const safeHttp = async (url: string): Promise<string | null> => {
+  /**
+   * http endpoints must be on the public internet: not HomeCloud's own containers or the host (a message could reach
+   * Docker), not the home network or the tailnet. Returns the checked IPv4 address; delivery connects to exactly that
+   * address, so a DNS answer that changes in between can't redirect it (security review 2026-12-12, M3).
+   */
+  const PRIVATE: [number, number, number][] = [[0, 0, 8], [10, 0, 8], [100, 64, 10], [127, 0, 8], [169, 254, 16], [172, 16, 12], [192, 168, 16], [198, 18, 15], [224, 0, 3]];
+  const checkHttp = async (url: string): Promise<{ ip: string } | { bad: string }> => {
     let u: URL;
-    try { u = new URL(url); } catch { return 'not a URL'; }
-    if (!/^https?:$/.test(u.protocol)) return 'only http(s)';
-    const host = u.hostname.replace(/^\[|\]$/g, '');
-    if (!host.includes('.') && !/^[\d:]+$/.test(host)) return 'use a full name or an address (HomeCloud\'s own containers are off limits)';
+    try { u = new URL(url); } catch { return { bad: 'not a URL' }; }
+    if (!/^https?:$/.test(u.protocol)) return { bad: 'only http(s)' };
+    const host = u.hostname;
+    if (host.includes(':') || host.startsWith('[')) return { bad: 'use a name or an IPv4 address' };
+    if (!host.includes('.')) return { bad: 'use a full name or an address (HomeCloud\'s own containers are off limits)' };
     let ip = host;
-    if (!/^\d+\.\d+\.\d+\.\d+$/.test(host)) { try { ip = (await lookup(host, { family: 4 })).address; } catch { return `can't resolve ${host}`; } }
-    const n = ip.split('.').map(Number);
-    if (n[0] === 127 || n[0] === 0 || (n[0] === 169 && n[1] === 254) || (n[0] === 172 && n[1]! >= 16 && n[1]! <= 31)) return 'that address is inside HomeCloud itself';
-    return null;
+    if (!/^\d+\.\d+\.\d+\.\d+$/.test(host)) { try { ip = (await lookup(host, { family: 4 })).address; } catch { return { bad: `can't resolve ${host}` }; } }
+    const [a = 0, b = 0, c = 0, d = 0] = ip.split('.').map(Number);
+    const n = ((a << 24) >>> 0) + (b << 16) + (c << 8) + d;
+    for (const [x, y, bits] of PRIVATE) {
+      const base = ((x << 24) >>> 0) + (y << 16), mask = bits === 0 ? 0 : (~0 << (32 - bits)) >>> 0;
+      if (((n & mask) >>> 0) === ((base & mask) >>> 0)) return { bad: 'that address is private (HomeCloud itself, your home network or the tailnet)' };
+    }
+    return { ip };
   };
+  const safeHttp = async (url: string): Promise<string | null> => { const r = await checkHttp(url); return 'bad' in r ? r.bad : null; };
+  /** POST to an http(s) endpoint, connecting to the already-checked address (TLS still verifies the name). */
+  const postPinned = (url: string, ip: string, body: string, headers: Record<string, string>): Promise<number> => new Promise((resolve, reject) => {
+    const u = new URL(url);
+    const mod = u.protocol === 'https:' ? https : http;
+    const req = mod.request(u, { method: 'POST', headers: { ...headers, 'content-length': Buffer.byteLength(body) }, timeout: 5000,
+      lookup: ((_h: string, _o: unknown, cb: (e: Error | null, a: string, f: number) => void) => cb(null, ip, 4)) as never }, (res) => { res.resume(); resolve(res.statusCode ?? 0); });
+    req.on('timeout', () => req.destroy(new Error('timed out after 5 s')));
+    req.on('error', reject);
+    req.end(body);
+  });
   const publish = async (topicId: string, subject: string, message: string): Promise<void> => {
     const t = topics.get(topicId);
     const envelope = JSON.stringify({ Type: 'Notification', MessageId: randomUUID(), TopicArn: arn('sns', t.name), Subject: subject, Message: message, Timestamp: new Date().toISOString() });
@@ -123,10 +146,10 @@ export function registerAppSvcRoutes(app: FastifyInstance, d: AppSvcDeps): AppSv
         } else if (s.protocol === 'sqs') {
           await sqs().send(s.endpoint, envelope);
         } else {
-          const bad = await safeHttp(s.endpoint);
-          if (bad) throw new Error(bad);
-          const r = await fetch(s.endpoint, { method: 'POST', headers: { 'content-type': 'application/json', 'x-amz-sns-message-type': 'Notification' }, body: envelope, signal: AbortSignal.timeout(5000), redirect: 'manual' });
-          if (!r.ok) throw new Error(`HTTP ${r.status}`);
+          const c = await checkHttp(s.endpoint);
+          if ('bad' in c) throw new Error(c.bad);
+          const status = await postPinned(s.endpoint, c.ip, envelope, { 'content-type': 'application/json', 'x-amz-sns-message-type': 'Notification' });
+          if (status < 200 || status >= 300) throw new Error(`HTTP ${status}`);
         }
         topics.logDelivery(t.id, `${s.protocol}:${s.endpoint}`, true, 'delivered');
       } catch (e) {
@@ -561,6 +584,7 @@ export function registerAppSvcRoutes(app: FastifyInstance, d: AppSvcDeps): AppSv
   const keyCaller = async (req: FastifyRequest): Promise<Caller | string> => {
     const parts = parseAuth(req.headers.authorization);
     if (!parts) return 'Sign the request with an HomeCloud API key (AWS Signature V4).';
+    if (req.headers['x-amz-content-sha256'] === 'UNSIGNED-PAYLOAD') return 'Sign the request body (x-amz-content-sha256 must be its SHA-256).';
     const k = await keys.lookup(parts.keyId).catch(() => null);
     if (!k) return `Unknown access key ${parts.keyId}.`;
     const why = verify({ method: req.method, path: `${String(req.headers['x-forwarded-prefix'] ?? '')}${req.url.split('?')[0]}`, query: req.query as Record<string, string>, headers: req.headers, body: typeof req.body === 'string' ? req.body : (req as { rawBody?: string }).rawBody ?? '' }, parts, k.secret);

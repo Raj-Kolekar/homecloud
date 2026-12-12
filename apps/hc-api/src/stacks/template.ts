@@ -29,6 +29,14 @@ export function parseTemplate(text: string): Template {
   let t: unknown;
   try { t = parse(text, { customTags: TAGS, maxAliasCount: 50 }); } catch (e) { throw new TemplateError([`Not valid YAML: ${(e as Error).message.split('\n')[0]}`]); }
   if (!t || typeof t !== 'object' || Array.isArray(t)) throw new TemplateError(['A template is a mapping with a "Resources" section.']);
+  // The checks below walk the template recursively; a 200 KB file nested thousands deep would overflow the stack (L7).
+  const depth = (v: unknown, d: number): number => {
+    if (d > 40 || !v || typeof v !== 'object') return d;
+    let m = d;
+    for (const x of Object.values(v)) { m = Math.max(m, depth(x, d + 1)); if (m > 40) break; }
+    return m;
+  };
+  if (depth(t, 0) > 40) throw new TemplateError(['The template is nested more than 40 levels deep.']);
   const tpl = t as Template;
   if (!tpl.Resources || typeof tpl.Resources !== 'object' || Object.keys(tpl.Resources).length === 0) throw new TemplateError(['Add a "Resources" section with at least one resource.']);
   return tpl;

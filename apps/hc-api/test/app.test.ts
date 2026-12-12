@@ -163,3 +163,32 @@ test('account: change password (checks + other devices signed out), sign out oth
   const actions = (db.prepare("SELECT action || ':' || result AS x FROM audit_log WHERE action IN ('ChangePassword','SignOutOthers') ORDER BY id").all() as { x: string }[]).map((r) => r.x);
   assert.deepEqual(actions, ['ChangePassword:FAILED', 'ChangePassword:OK', 'SignOutOthers:OK']);
 });
+
+test('security review 2026-12-12: encoded paths, TOTP reuse, spoofed client address, old sessions', async () => {
+  const { app, db } = await setup();
+  // H3: the router decodes %76 to "v"; auth must follow the route that runs, not the raw URL.
+  assert.equal((await app.inject({ url: '/%761/host' })).statusCode, 401);
+  assert.equal((await app.inject({ method: 'POST', url: '/%761/cleanup', headers: csrf })).statusCode, 401);
+
+  // H1: only the last X-Forwarded-For hop (the one nginx sets) counts; extra entries a client adds don't reset the limit.
+  for (let i = 0; i < 5; i++) {
+    await app.inject({ method: 'POST', url: '/v1/auth/login', headers: { ...csrf, 'x-forwarded-for': `10.9.9.${i}, 203.0.113.7` }, payload: { username: 'tester', password: 'nope' } });
+  }
+  const blocked = await app.inject({ method: 'POST', url: '/v1/auth/login', headers: { ...csrf, 'x-forwarded-for': '10.9.9.99, 203.0.113.7' }, payload: { username: 'tester', password: 'test-password-123' } });
+  assert.equal(blocked.statusCode, 429);
+
+  // L1: a TOTP code works once.
+  const login = await app.inject({ method: 'POST', url: '/v1/auth/login', headers: { ...csrf, 'x-forwarded-for': '198.51.100.1' }, payload: { username: 'tester', password: 'test-password-123' } });
+  const cookie = cookieOf(login);
+  const { secret } = (await app.inject({ url: '/v1/auth/totp/setup', headers: { cookie } })).json();
+  const code = totp(secret);
+  assert.equal((await app.inject({ method: 'POST', url: '/v1/auth/totp', headers: { cookie, ...csrf }, payload: { code } })).statusCode, 200);
+  const again = await app.inject({ method: 'POST', url: '/v1/auth/login', headers: { ...csrf, 'x-forwarded-for': '198.51.100.1' }, payload: { username: 'tester', password: 'test-password-123' } });
+  const reuse = await app.inject({ method: 'POST', url: '/v1/auth/totp', headers: { cookie: cookieOf(again), ...csrf }, payload: { code } });
+  assert.equal(reuse.statusCode, 401);
+
+  // L6: a session older than 12 h ends, however recently it was used.
+  assert.equal((await app.inject({ url: '/v1/host', headers: { cookie } })).statusCode, 200);
+  db.prepare('UPDATE sessions SET created_at = ?').run(Date.now() - 13 * 3600_000);
+  assert.equal((await app.inject({ url: '/v1/host', headers: { cookie } })).statusCode, 401);
+});

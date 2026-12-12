@@ -70,16 +70,15 @@ export function registerStorageRoutes(app: FastifyInstance, d: StorageDeps): { s
     const g = need();
     await bootstrap();
     const list = await g.listBuckets();
-    const out: BucketView[] = [];
-    for (const b of list) {
-      const i = await g.bucketById(b.id);
-      out.push({
-        name: i.globalAliases[0] ?? i.id.slice(0, 12), id: i.id, createdAt: Date.parse(i.created), objects: i.objects, bytes: i.bytes,
-        quotaBytes: i.quotas.maxSize, keys: i.keys.filter((k) => k.accessKeyId !== g.keyId).map((k) => ({ id: k.accessKeyId, name: k.name })),
-      });
-    }
+    const infos = await Promise.all(list.map((b) => g.bucketById(b.id)));
+    const out: BucketView[] = infos.map((i) => ({
+      name: i.globalAliases[0] ?? i.id.slice(0, 12), id: i.id, createdAt: Date.parse(i.created), objects: i.objects, bytes: i.bytes,
+      quotaBytes: i.quotas.maxSize, keys: i.keys.filter((k) => k.accessKeyId !== g.keyId).map((k) => ({ id: k.accessKeyId, name: k.name })),
+    }));
     return out.sort((a, b) => a.name.localeCompare(b.name));
-  }, 3000);
+    // Asked by the metrics scrape (15 s), the Overview (15 s) and the bucket pages (10 s): a 3 s cache always missed.
+    // Changes made here refresh it at once (fresh()); uploads from the aws CLI show up within 30 s.
+  }, 30_000, { stale: true });
   const fresh = () => bucketList.refresh();
   const bucket = async (name: string) => {
     const b = (await bucketList()).find((x) => x.name === name);
@@ -158,13 +157,20 @@ export function registerStorageRoutes(app: FastifyInstance, d: StorageDeps): { s
     return { ok: true, key, size };
   });
 
+  const SAFE_INLINE = /^(image\/(png|jpe?g|gif|webp|avif|bmp)|video\/[\w.+-]+|audio\/[\w.+-]+|text\/plain)\s*(;|$)/i;
   const streamOut = async (bucketName: string, key: string, reply: import('fastify').FastifyReply, inline = false) => {
     const r = await need().get(bucketName, key).catch((e) => { throw friendly(e); });
     if (!r || !r.body) throw new HttpError(404, 'That file does not exist (any more).');
     const file = key.split('/').pop() ?? 'download';
-    reply.header('content-type', r.headers.get('content-type') ?? 'application/octet-stream');
+    const type = r.headers.get('content-type') ?? 'application/octet-stream';
+    // Files are served on the Console's own address, and their type comes from whoever uploaded them. Only types
+    // that can't run code open in the browser; HTML, SVG, JS and the rest download. The sandbox CSP stops scripts
+    // even if a browser decides to render something anyway (security review 2026-12-12, H2).
+    const viewable = inline && SAFE_INLINE.test(type);
+    reply.header('content-type', type);
     if (r.headers.get('content-length')) reply.header('content-length', r.headers.get('content-length')!);
-    reply.header('content-disposition', `${inline ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(file)}`);
+    reply.header('content-disposition', `${viewable ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(file)}`);
+    reply.header('content-security-policy', "sandbox; default-src 'none'; img-src 'self' data:; media-src 'self'; style-src 'unsafe-inline'");
     reply.header('x-content-type-options', 'nosniff');
     return reply.send(Readable.fromWeb(r.body as import('node:stream/web').ReadableStream));
   };

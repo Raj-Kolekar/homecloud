@@ -82,12 +82,18 @@ export function totp(secretB32: string, timeMs = Date.now(), digits = 6, stepSec
 
 /** Accepts the current code and one step either side (clock drift). */
 export function verifyTotp(secretB32: string, code: string, timeMs = Date.now()): boolean {
+  return totpStep(secretB32, code, timeMs) !== null;
+}
+
+/** The 30 s step the code belongs to (current or one either side), or null. Lets callers refuse a code used twice. */
+export function totpStep(secretB32: string, code: string, timeMs = Date.now()): number | null {
   const c = code.replace(/\s/g, '');
-  if (!/^\d{6}$/.test(c)) return false;
-  return [-1, 0, 1].some((d) => {
-    const expected = totp(secretB32, timeMs + d * 30_000);
-    return timingSafeEqual(Buffer.from(expected), Buffer.from(c));
-  });
+  if (!/^\d{6}$/.test(c)) return null;
+  for (const d of [-1, 0, 1]) {
+    const t = timeMs + d * 30_000;
+    if (timingSafeEqual(Buffer.from(totp(secretB32, t)), Buffer.from(c))) return Math.floor(t / 30_000);
+  }
+  return null;
 }
 
 export function otpauthUri(secretB32: string, account: string, issuer = 'HomeCloud'): string {

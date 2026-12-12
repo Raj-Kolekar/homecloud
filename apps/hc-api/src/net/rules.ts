@@ -20,7 +20,9 @@ export interface RuleInput {
   attachments: { sg_id: string; subnet_id: string }[];
 }
 
-const q = (s: string) => `"${s.replace(/["\\]/g, '').slice(0, 250)}"`;
+// Comments go into iptables-restore input, one rule per line: a line break would start a new command there
+// (security review 2026-12-12, M1). Control characters, quotes and backslashes are dropped.
+const q = (s: string) => `"${s.replace(/["\\\x00-\x1f\x7f]/g, '').slice(0, 250)}"`;
 
 export function renderRuleset(input: RuleInput): NetdRuleset {
   const live = input.subnets.filter((s) => s.state === 'available' || s.state === 'drifted');

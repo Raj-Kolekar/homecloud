@@ -18,6 +18,7 @@ export interface NetDeps {
 }
 
 const Name = z.string().min(1).max(40);
+const OneLine = z.string().max(200).regex(/^[^\x00-\x1f\x7f]*$/, 'Use one line of text (no line breaks or control characters).');
 const Id = (p: string) => z.string().regex(new RegExp(`^${p}-[0-9a-f]{8}$`), `expected a ${p}- id`);
 
 export function netRuleset(store: NetStore) {
@@ -104,7 +105,7 @@ export function registerNetRoutes(app: FastifyInstance, { store, reconciler, doc
   // ------------------------------------------------------------ security groups
   app.get('/v1/security-groups', async () => store.sgRows().map((g) => store.sgView(g)));
   app.post('/v1/security-groups', async (req) => {
-    const b = z.object({ vpcId: Id('vpc'), name: Name, description: z.string().max(200).default('') }).parse(req.body);
+    const b = z.object({ vpcId: Id('vpc'), name: Name, description: OneLine.default('') }).parse(req.body);
     const row = store.createSg(b.vpcId, b.name, b.description);
     audit(req, who(req), 'CreateSecurityGroup', row.id, 'OK', row.name);
     return store.sgView(row);
@@ -124,7 +125,7 @@ export function registerNetRoutes(app: FastifyInstance, { store, reconciler, doc
       portFrom: z.number().int().nullable().optional(),
       portTo: z.number().int().nullable().optional(),
       source: z.string().min(1).max(40),
-      description: z.string().max(200).optional(),
+      description: OneLine.optional(),
     }).parse(req.body);
     const rule = store.addRule(id, b);
     audit(req, who(req), 'AuthorizeIngress', id, 'OK', `${rule.protocol} ${rule.port_from ?? ''}${rule.port_to && rule.port_to !== rule.port_from ? '-' + rule.port_to : ''} from ${rule.source}`);
