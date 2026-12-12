@@ -96,8 +96,19 @@ test('invite → join → Read-only is enforced → disable kicks them out → a
     const inv3 = (await app.inject({ method: 'POST', url: '/v1/invites', headers: as(owner.cookie), payload: { username: 'third', role: 'viewer', days: 7 } })).json();
     assert.equal((await app.inject({ method: 'DELETE', url: `/v1/invites/${inv3.id}`, headers: as(owner.cookie) })).statusCode, 200);
     assert.equal((await app.inject({ method: 'POST', url: '/v1/auth/invite/preview', headers: csrf, payload: { token: inv3.token } })).statusCode, 404, 'revoked');
+    // Deleting a user takes their API keys with them (keys name their owner by username: no inheritance by a later "demo").
+    db.prepare("INSERT INTO api_keys (id, label, secret_enc, scopes, owner, created_at) VALUES ('AKIAHCDEMO', 'demo key', 'x', '[]', 'demo', 0)").run();
     assert.equal((await app.inject({ method: 'DELETE', url: '/v1/users/demo', headers: as(owner.cookie) })).statusCode, 200);
     assert.equal((await app.inject({ url: '/v1/users', headers: as(owner.cookie) })).json().length, 1);
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM api_keys WHERE owner = 'demo'").get()!.n, 0);
+
+    // An admin's open invites die with their admin rights (a disabled or demoted admin can't still mint admins).
+    const inv4 = (await app.inject({ method: 'POST', url: '/v1/invites', headers: as(owner.cookie), payload: { username: 'second', role: 'admin', days: 7 } })).json();
+    await app.inject({ method: 'POST', url: '/v1/auth/invite/accept', headers: csrf, payload: { token: inv4.token, password: 'another-admin-passphrase-9' } });
+    const second = await signIn('second', 'another-admin-passphrase-9');
+    const minted = (await app.inject({ method: 'POST', url: '/v1/invites', headers: as(second.cookie), payload: { username: 'mallory', role: 'admin', days: 7 } })).json();
+    assert.equal((await app.inject({ method: 'PUT', url: '/v1/users/second', headers: as(owner.cookie), payload: { disabled: true } })).statusCode, 200);
+    assert.equal((await app.inject({ method: 'POST', url: '/v1/auth/invite/preview', headers: csrf, payload: { token: minted.token } })).statusCode, 404);
 
     const actions = (db.prepare("SELECT action FROM audit_log WHERE action IN ('InviteUser','AcceptInvite','DisableUser','EnableUser','RevokeInvite','DeleteUser')").all() as { action: string }[]).map((a) => a.action);
     for (const a of ['InviteUser', 'AcceptInvite', 'DisableUser', 'EnableUser', 'RevokeInvite', 'DeleteUser']) assert.ok(actions.includes(a), `audited: ${a}`);

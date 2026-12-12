@@ -63,12 +63,11 @@ export class DnsRecords {
     return row;
   }
 
-  remove(id: string, w: DnsWorld): DnsRow {
+  remove(id: string): DnsRow {
     const row = this.rows().find((x) => x.id === id);
     if (!row) throw new HttpError(404, 'No such record.');
     const users = this.rows().filter((x) => x.type === 'CNAME' && x.target === row.name);
     if (users.length) throw new HttpError(409, `${users.map((u) => `${u.name}.${ZONE}`).join(', ')} point${users.length === 1 ? 's' : ''} at it. Delete ${users.length === 1 ? 'that' : 'those'} first.`);
-    void w;
     this.db.prepare('DELETE FROM dns_records WHERE id = ?').run(id);
     return row;
   }
@@ -105,10 +104,16 @@ export class DnsRecords {
  *  container reconnects to its subnet network (a sub-second blip). Called only when a record for it changes. */
 export async function applyAliases(docker: Docker, resourceId: string, aliases: string[]): Promise<number> {
   const mine = (await docker.running()).filter((c) => c.labels['hc.id'] === resourceId || c.labels['hc.service'] === resourceId);
+  let n = 0;
   for (const c of mine) {
     const net = `hc-${c.labels['hc.subnet']}`;
-    await docker.disconnectNetwork(net, c.name);
-    await docker.connectNetwork(net, c.name, aliases);
+    try {
+      await docker.disconnectNetwork(net, c.name);
+      // Back on the network whatever happens: with the new names, else with none (the next record change or a
+      // restart adds them), so a slow Docker call can't leave a running container cut off.
+      try { await docker.connectNetwork(net, c.name, aliases); } catch { await docker.connectNetwork(net, c.name, []); }
+      n++;
+    } catch { /* this copy keeps its old names; carry on with the others */ }
   }
-  return mine.length;
+  return n;
 }

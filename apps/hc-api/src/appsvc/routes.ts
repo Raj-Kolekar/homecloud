@@ -14,6 +14,7 @@ import { getSetting, type Db } from '../db.ts';
 import type { Docker } from '../docker.ts';
 import { HttpError, type NetStore } from '../net/store.ts';
 import type { ComputeStore } from '../compute/store.ts';
+import { accessOf } from '../auth/access.ts';
 import type { ComputeReconciler } from '../compute/reconciler.ts';
 import { safeEqual } from '../auth/crypto.ts';
 import { cached } from '../cache.ts';
@@ -598,6 +599,12 @@ export function registerAppSvcRoutes(app: FastifyInstance, d: AppSvcDeps): AppSv
     if (!k) return `Unknown access key ${parts.keyId}.`;
     const why = verify({ method: req.method, path: `${String(req.headers['x-forwarded-prefix'] ?? '')}${req.url.split('?')[0]}`, query: req.query as Record<string, string>, headers: req.headers, body: typeof req.body === 'string' ? req.body : (req as { rawBody?: string }).rawBody ?? '' }, parts, k.secret);
     if (why) return `Signature check failed: ${why}.`;
+    // A key can't do more than its owner can now (ADR-0011; final review 2026-12-12: /aws skipped this check).
+    const owner = db.prepare('SELECT id FROM users WHERE username = ?').get(k.owner) as { id: number } | undefined;
+    if (!owner) return 'The owner of this key no longer exists.';
+    const a = accessOf(db, owner.id);
+    if (a.disabled) return 'The owner of this key is disabled.';
+    if (a.role === 'viewer') return 'The owner of this key is Read-only, and /aws serves secret values and changes.';
     keys.touch(parts.keyId);
     return { kind: 'key', id: parts.keyId, owner: k.owner, scopes: k.scopes };
   };

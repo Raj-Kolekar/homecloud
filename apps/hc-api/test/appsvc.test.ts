@@ -165,6 +165,20 @@ test('/aws door: an API key with the ssm scope reads a SecureString; without the
     assert.equal((await app.inject({ method: 'POST', url: '/v1/secrets/reveal', headers: h, payload: { name: 'db-password' } })).json().value.length, 24);
     const audit = (db.prepare("SELECT action FROM audit_log WHERE action IN ('GetSecretValue','CreateAccessKey','PutParameter')").all() as { action: string }[]).map((r) => r.action);
     assert.deepEqual(audit.sort(), ['CreateAccessKey', 'CreateAccessKey', 'GetSecretValue', 'PutParameter']);
+
+    // Final review 2026-12-12: a key can't outlive or outdo its owner at /aws either (ADR-0011).
+    db.prepare('INSERT INTO users (username, pass_hash, created_at) VALUES (?, ?, ?)').run('helper', hashPassword('helper-password-123'), Date.now());
+    const helperId = (db.prepare("SELECT id FROM users WHERE username = 'helper'").get() as { id: number }).id;
+    // A fresh key handed to "helper" before its first use (lookups are cached; real keys never change owner).
+    const hk = (await app.inject({ method: 'POST', url: '/v1/api-keys', headers: h, payload: { label: 'helper cli', scopes: ['ssm'] } })).json() as { id: string; secret: string };
+    db.prepare("UPDATE api_keys SET owner = 'helper' WHERE id = ?").run(hk.id);
+    assert.equal((await call(hk, 'AmazonSSM.GetParameter', { Name: '/web/token' })).statusCode, 200, 'an enabled admin owner: fine');
+    db.prepare("INSERT INTO user_access (user_id, role, disabled, updated_at) VALUES (?, 'admin', 1, ?)").run(helperId, Date.now());
+    assert.match((await call(hk, 'AmazonSSM.GetParameter', { Name: '/web/token' })).body, /owner of this key is disabled/);
+    db.prepare("UPDATE user_access SET disabled = 0, role = 'viewer' WHERE user_id = ?").run(helperId);
+    assert.match((await call(hk, 'AmazonSSM.GetParameter', { Name: '/web/token' })).body, /owner of this key is Read-only/);
+    db.prepare('DELETE FROM users WHERE id = ?').run(helperId);
+    assert.match((await call(hk, 'AmazonSSM.GetParameter', { Name: '/web/token' })).body, /no longer exists/);
   } finally { await app.close(); k.server.close(); }
 });
 

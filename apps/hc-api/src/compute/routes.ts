@@ -84,7 +84,7 @@ export function registerComputeRoutes(app: FastifyInstance, d: ComputeDeps): voi
       const w = world();
       const before = records.rows().find((r) => r.id === id);
       const target = before ? records.resolve(before.name, w)?.id ?? null : null;
-      const row = records.remove(id, w);
+      const row = records.remove(id);
       await refresh(target);
       audit(req, who(req), 'ChangeResourceRecordSets', `${row.name}.home.internal`, 'OK', `DELETE ${row.type}`);
       return { deleted: row.id };

@@ -51,6 +51,8 @@ export class AutoScaler {
       let svc;
       try { svc = this.d.store.serviceRow(g.service_id); } catch { continue; }
       if (svc.deleting) continue;
+      // A failed service hit its crash guard (CLAUDE.md): scaling it would reset the guard. Wait for Retry.
+      if (svc.state === 'failed') { this.readings.delete(g.id); continue; }
       const cpu = this.cpuNow(g.service_id);
       if (cpu !== null) this.readings.set(g.id, [...(this.readings.get(g.id) ?? []), cpu].slice(-SCALING.window));
       const avg = this.averageCpu(g.id);

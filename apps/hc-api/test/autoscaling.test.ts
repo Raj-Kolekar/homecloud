@@ -11,9 +11,9 @@ import { SIZES } from '@homecloud/shared';
 
 test('target tracking: scale out on CPU, cooldowns, gentle scale-in, min/max, quota back-off', () => {
   const db = openDb(':memory:');
-  let copies = 1, roomFor = 10, clock = 1_000_000;
+  let copies = 1, roomFor = 10, clock = 1_000_000, state = 'steady';
   const store = {
-    serviceRow: () => ({ id: 'svc-00000001', name: 'web', desired_count: copies, revision: 1, deleting: 0 }),
+    serviceRow: () => ({ id: 'svc-00000001', name: 'web', desired_count: copies, revision: 1, deleting: 0, state }),
     revision: () => ({ size: 't.small' }),
     scale: (_id: string, n: number) => { if (n > roomFor) throw new HttpError(409, 'Not enough room'); copies = n; },
     serviceView: () => ({ copies: [] }),
@@ -47,6 +47,11 @@ test('target tracking: scale out on CPU, cooldowns, gentle scale-in, min/max, qu
   assert.equal(refused, 1);
   step(60); step(60); assert.equal(audits.filter((a) => a.includes('FAILED')).length, 1, 'backing off');
   roomFor = 10; step(300); assert.ok(copies > 1, 'tries again after 5 minutes');
+
+  // A service that hit its crash guard (failed) is left alone: scaling would reset the guard (final review 2026-12-12).
+  state = 'failed'; const stuck = copies; cpuPerCopy = share; step(600); step(600); step(600);
+  assert.equal(copies, stuck);
+  state = 'steady';
 
   // Paused groups don't act.
   db.prepare('UPDATE scaling_groups SET enabled = 0').run();

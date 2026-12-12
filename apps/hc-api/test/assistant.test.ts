@@ -157,6 +157,12 @@ test('GPU watchdog: an unhealthy hc-ai (lost GPU) is restarted once, not again w
   assert.equal(await a.gpuWatch(), 'waiting', 'no restart loop');
   clock += 6 * 60_000;
   assert.equal(await a.gpuWatch(), 'restarted', 'may try again after 15 minutes');
+  clock += 16 * 60_000;
+  assert.equal(await a.gpuWatch(), 'restarted', 'third restart today');
+  clock += 16 * 60_000;
+  assert.equal(await a.gpuWatch(), 'gave-up', 'no endless restarts: 3 a day');
+  assert.equal(restarts, 3);
+  assert.match(audits.at(-1)!, /stopped trying/);
   status = 'Up 10 seconds (healthy)';
   assert.equal(await a.gpuWatch(), 'ok');
 });

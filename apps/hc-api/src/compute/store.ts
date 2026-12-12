@@ -86,10 +86,13 @@ export class ComputeStore {
   }
 
   // ------------------------------------------------------------ shared checks
+  /** Phase 10: names your DNS records use (an instance or service with one would take the record over). */
+  reservedNames: () => string[] = () => [];
   private checkNewName(name: string, ignore?: string): void {
     const taken = [
       ...this.instanceRows().filter((i) => i.desired !== 'terminated' && i.id !== ignore).map((i) => i.name),
       ...this.serviceRows().filter((s) => s.id !== ignore).map((s) => s.name),
+      ...this.reservedNames(),
     ];
     const c = checkName(name, taken);
     if (!c.ok) throw new HttpError(400, `Name: ${c.error}${c.fix ? ` Try "${c.fix}".` : ''}`);

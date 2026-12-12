@@ -46,12 +46,12 @@ export function DnsPage() {
           </Table>
         </Card>
       )}
-      {creating && <CreateRecord names={(rows ?? []).map((r) => r.name)} onClose={() => setCreating(false)} onDone={reload} />}
+      {creating && <CreateRecord names={(rows ?? []).map((r) => r.name)} cnameTargets={(rows ?? []).filter((r) => r.type !== 'A' || !r.custom).map((r) => r.name)} onClose={() => setCreating(false)} onDone={reload} />}
     </>
   );
 }
 
-function CreateRecord({ names, onClose, onDone }: { names: string[]; onClose: () => void; onDone: () => void }) {
+function CreateRecord({ names, cnameTargets, onClose, onDone }: { names: string[]; cnameTargets: string[]; onClose: () => void; onDone: () => void }) {
   const { toast } = useApp();
   const [type, setType] = useState<DnsType>('ALIAS');
   const [name, setName] = useState('');
@@ -72,7 +72,9 @@ function CreateRecord({ names, onClose, onDone }: { names: string[]; onClose: ()
   const nameErr = name ? dnsLabelProblem(label) ?? (names.includes(`${label}.home.internal`) ? `${label}.home.internal already exists.` : null) : null;
   const ipList = ips.split(/[\s,]+/).filter(Boolean);
   const ipErr = type === 'A' && ips ? (ipList.length > 4 ? 'At most four addresses.' : ipList.map(ipv4Problem).find(Boolean) ?? null) : null;
-  const cnameErr = type === 'CNAME' && target && !names.includes(`${target.replace(/\.home\.internal$/, '')}.home.internal`) ? 'Not a name in home.internal yet (see the list).' : null;
+  const cnameName = `${target.replace(/\.home\.internal$/, '')}.home.internal`;
+  // A CNAME ends at an instance or service: not at an A record (fixed addresses live in hosts lines, not Docker DNS).
+  const cnameErr = type === 'CNAME' && target && !cnameTargets.includes(cnameName) ? (names.includes(cnameName) ? 'That name is an A record; a CNAME must lead to an instance or service.' : 'Not a name in home.internal yet (see the list).') : null;
   const problem = !label ? 'Type a name.' : nameErr ?? (type === 'ALIAS' ? (!target ? 'Pick what it points at.' : null) : type === 'CNAME' ? (!target ? 'Type the name it points at.' : cnameErr) : (!ipList.length ? 'Type an IPv4 address.' : ipErr));
   const value = type === 'A' ? ipList.join(', ') : type === 'ALIAS' ? (targets?.find((t) => t.id === target)?.label ?? '—') : target ? `${target.replace(/\.home\.internal$/, '')}.home.internal` : '—';
 

@@ -61,6 +61,7 @@ export function registerAccessRoutes(app: FastifyInstance, d: AccessDeps) {
   const setAccess = (userId: number, a: Access, invitedBy?: string | null) => db.prepare(`INSERT INTO user_access (user_id, role, disabled, invited_by, updated_at) VALUES (?, ?, ?, ?, ?)
     ON CONFLICT(user_id) DO UPDATE SET role = excluded.role, disabled = excluded.disabled, updated_at = excluded.updated_at`).run(userId, a.role, a.disabled ? 1 : 0, invitedBy ?? null, Date.now());
   const signOutAll = (userId: number) => Number(db.prepare('DELETE FROM sessions WHERE user_id = ?').run(userId).changes);
+  const dropInvitesBy = (username: string) => db.prepare('DELETE FROM invites WHERE created_by = ? AND used_at IS NULL').run(username);
   const pending = () => db.prepare('SELECT * FROM invites WHERE used_at IS NULL AND expires_at > ? ORDER BY created_at DESC').all(Date.now()) as unknown as InviteRow[];
   const inviteView = (r: InviteRow): InviteView => ({ id: r.id_hash.slice(0, 12), username: r.username, role: r.role, createdBy: r.created_by, createdAt: r.created_at, expiresAt: r.expires_at });
 
@@ -86,6 +87,7 @@ export function registerAccessRoutes(app: FastifyInstance, d: AccessDeps) {
     setAccess(u.id, next);
     let out = 0;
     if (next.disabled && !now.disabled) out = signOutAll(u.id); // kick: every session ends now
+    if (next.disabled || next.role !== 'admin') dropInvitesBy(username); // their open invites die with their admin rights
     if (next.role !== now.role) audit(req, me(req).username, 'UpdateUserRole', username, 'OK', `${now.role} → ${next.role}`);
     if (next.disabled !== now.disabled) audit(req, me(req).username, next.disabled ? 'DisableUser' : 'EnableUser', username, 'OK', next.disabled ? `signed out of ${out} session(s)` : undefined);
     return { username, ...next };
@@ -109,6 +111,10 @@ export function registerAccessRoutes(app: FastifyInstance, d: AccessDeps) {
     const a = accessOf(db, u.id);
     if (a.role === 'admin' && !a.disabled && enabledAdmins() <= 1) throw new HttpError(400, 'This is the last admin.');
     db.prepare('DELETE FROM users WHERE id = ?').run(u.id); // sessions and user_access go with it (foreign keys)
+    // API keys name their owner by username: remove them too, so a later user with the same name can't inherit them.
+    const keysGone = Number(db.prepare('DELETE FROM api_keys WHERE owner = ?').run(username).changes);
+    dropInvitesBy(username);
+    if (keysGone) audit(req, me(req).username, 'DeleteAccessKey', username, 'OK', `${keysGone} API key(s) of the deleted user`);
     audit(req, me(req).username, 'DeleteUser', username, 'OK');
     return { deleted: username };
   });

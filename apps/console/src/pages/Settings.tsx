@@ -1,7 +1,7 @@
 // Settings: what can be set today (profile, password, sessions, limits, theme, versions). Parts that belong to later
 // phases are listed with their phase, so nothing looks broken or missing without a reason.
-import { useState } from 'react';
-import { BellRing, Copy, KeyRound, LogOut, Mail, Monitor, Palette, ShieldCheck, SlidersHorizontal, Terminal, Trash2 } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { BellRing, KeyRound, LogOut, Mail, Monitor, Palette, ShieldCheck, SlidersHorizontal, Terminal, Trash2 } from 'lucide-react';
 import { API_SCOPES, checkPassword, formatMem, type AccountView, type ApiKeyView, type HostView, type QuotaView } from '@homecloud/shared';
 import { api } from '../api.ts';
 import { Button, Card, IconTile, PageHeader, Segmented, Skeleton, StatusPill } from '../components/ui.tsx';
@@ -237,9 +237,13 @@ function AlertEmail() {
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [busy, setBusy] = useState(false);
+  const filled = useRef(false);
   usePoll(async (alive) => {
     const x = await api<{ enabled: boolean; from: string; to: string; available: boolean }>('/v1/notifications/email');
-    if (alive()) { setCfg(x); setFrom((f) => f || x.from); setTo((t) => t || x.to); }
+    if (!alive()) return;
+    setCfg(x);
+    // Fill the fields once; later refreshes never overwrite what you're typing (Console rule).
+    if (!filled.current) { filled.current = true; setFrom(x.from); setTo(x.to); }
   }, 60_000, []);
   const bad = (v: string) => (v && !/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(v) ? 'An email address like you@example.com.' : null);
   const save = async (enabled: boolean) => {

@@ -55,7 +55,7 @@ interface SessionRow { id_hash: string; user_id: number; totp_ok: number; create
 
 declare module 'fastify' {
   interface FastifyRequest { user?: UserRow; session?: SessionRow; sigv4?: boolean; rawBody?: string; apiKey?: string }
-  interface FastifyInstance { netReconciler: NetReconciler; computeReconciler: ComputeReconciler; storage: { start: () => void; stop: () => void }; monitoring: { start: () => void; stop: () => void }; appsvc: AppSvc; stacks: StackEngine; backups: ReturnType<typeof registerBackupRoutes>; updates: ReturnType<typeof registerUpdateRoutes>; assistant: ReturnType<typeof registerAssistantRoutes>; autoscaler: AutoScaler; awsSide: { start: () => void; stop: () => void; tick: () => Promise<void> } }
+  interface FastifyInstance { netReconciler: NetReconciler; computeReconciler: ComputeReconciler; storage: { start: () => void; stop: () => void }; monitoring: { start: () => void; stop: () => void }; appsvc: AppSvc; stacks: StackEngine; backups: ReturnType<typeof registerBackupRoutes>; updates: ReturnType<typeof registerUpdateRoutes>; assistant: ReturnType<typeof registerAssistantRoutes>; awsSide: { start: () => void; stop: () => void; tick: () => Promise<void> } }
 }
 
 const COOKIE = 'hc_session';
@@ -86,7 +86,7 @@ export function buildApp({ config, db, store, docker, aws, awsClock }: Deps): Fa
   const idleMs = config.sessionIdleMin * 60_000;
   const failures = new Map<string, { n: number; until: number }>();
   const SESSION_MAX_MS = 12 * 3600_000; // signed in at most 12 h, however active (like the AWS console)
-  const lastTotpStep = new Map<number, number>(); // a code works once, not again within its 90 s window
+  const lastTotpStep = new Map<string, number>(); // a code works once, not again within its 90 s window
   // Unknown usernames still cost one scrypt, so the answer time doesn't tell which usernames exist (M4).
   const DUMMY_HASH = hashPassword(newToken());
 
@@ -297,7 +297,9 @@ export function buildApp({ config, db, store, docker, aws, awsClock }: Deps): Fa
     const key = `totp:${user.id}`;
     if (limited(key)) return reply.code(429).send({ error: 'Too many attempts. Wait 15 minutes.' });
     const step = user.totp_secret ? totpStep(user.totp_secret, code) : null;
-    if (step === null || step <= (lastTotpStep.get(user.id) ?? -1)) {
+    // Keyed by id and name: SQLite reuses a deleted user's id, and a new account must not inherit its last step.
+    const stepKey = `${user.id}:${user.username}`;
+    if (step === null || step <= (lastTotpStep.get(stepKey) ?? -1)) {
       fail(key);
       audit(req, user.username, 'SignIn', null, 'FAILED', 'wrong code');
       return reply.code(401).send({ error: 'That code is not right. Check the time on your phone.' });
@@ -306,7 +308,7 @@ export function buildApp({ config, db, store, docker, aws, awsClock }: Deps): Fa
       db.prepare('UPDATE users SET totp_enrolled = 1 WHERE id = ?').run(user.id);
       audit(req, user.username, 'EnrollTotp', null, 'OK');
     }
-    lastTotpStep.set(user.id, step);
+    lastTotpStep.set(stepKey, step);
     db.prepare('UPDATE sessions SET totp_ok = 1 WHERE id_hash = ?').run(req.session!.id_hash);
     failures.delete(key);
     failures.delete(`login:${req.ip}`);
@@ -591,6 +593,7 @@ export function buildApp({ config, db, store, docker, aws, awsClock }: Deps): Fa
   let backups: ReturnType<typeof registerBackupRoutes> | null = null; // Phase 8.1, created further down // Phase 6, created below (it needs the reconciler too)
   // Phase 10 DNS records (ADR-0012): what they can point at, and the records themselves.
   const dnsRecords = new DnsRecords(db);
+  computeStore.reservedNames = () => dnsRecords.rows().map((r) => r.name);
   const dnsWorld = (): DnsWorld => {
     const vpcOf = (subnetId: string) => netStore.subnetOrNull(subnetId)?.vpc_id ?? null;
     return {
@@ -669,7 +672,6 @@ export function buildApp({ config, db, store, docker, aws, awsClock }: Deps): Fa
   // Phase 10 Auto Scaling (ADR-0012): target tracking on the CPU samples the collector already has.
   const scaler = new AutoScaler({ db, store: computeStore, samples: () => stats.samples, audit, kick: () => computeReconciler.kick() });
   registerScalingRoutes(app, scaler, { db, audit, store: computeStore });
-  app.decorate('autoscaler', scaler);
   app.decorate('monitoring', { start: () => { stats.start(); monitoring.start(); scaler.start(); }, stop: () => { stats.stop(); monitoring.stop(); scaler.stop(); } });
 
   // ------------------------------------------------------------ Phase 7: hybrid AWS

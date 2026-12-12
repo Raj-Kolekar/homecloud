@@ -329,3 +329,11 @@ v1 phases were: 1 cloudflared/Traefik/Keycloak/Postgres/Valkey/MinIO/NATS · 2 S
   disabled/unknown keys refused; new versions keep their key (ADR-0007 update)
 - [x] Docs: interview guide chapter 16 (Phase 10) + story 6 (the GPU incident); study path stage 8b; numbers refreshed
   (101 unit/API tests, 9 Playwright files / 96 tests per size, 12 ADRs)
+- [x] PR #1 final review (2026-12-12): fixed `/aws` ignoring the API key's owner (disabled / Read-only / deleted owners'
+  keys kept working; deleted users' keys now removed), Auto Scaling no longer resets a failed service's crash guard,
+  GPU watchdog capped at 3 restarts a day, an admin's open invites die with their admin rights, instance/service names
+  can't take a DNS record's name, alias reconnects never leave a container off its network, TOTP replay guard keyed by
+  id + name (SQLite reuses ids), alarm-email fields no longer refill while typing, CNAME form refuses A records.
+  Removed: 7 unused shared exports, 8 unused Console imports, the unused autoscaler decoration, the retired Phase 0
+  smoke page (`stacks/smoke.yml`, `config/landing/`)
+
