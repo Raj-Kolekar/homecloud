@@ -32,6 +32,8 @@ export type AssistantEvent =
   | { type: 'sources'; sources: AssistantSource[] }
   | { type: 'tool'; name: string; args: Record<string, unknown> }
   | { type: 'token'; text: string }
+  /** The chat model wasn't in memory and is being loaded (~45 s after 10 idle minutes); the answer follows. */
+  | { type: 'loading' }
   /** general: answered from the model's own knowledge (greetings, basic facts), not from HomeCloud's docs. */
   | { type: 'done'; ms: number; tokens: number; refused: boolean; general?: boolean }
   | { type: 'error'; message: string };

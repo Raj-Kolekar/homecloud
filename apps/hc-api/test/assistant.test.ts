@@ -81,6 +81,17 @@ test('assistant: setup pulls the models and reads the docs; answers cite sources
     assert.ok(a.events.some((e) => e.type === 'token'));
     const done = a.events.at(-1)!;
     assert.ok(done.type === 'done' && !done.refused);
+    // The model was cold: the user is told it's loading, it's loaded once, and the answer still comes.
+    assert.ok(a.events.findIndex((e) => e.type === 'loading') < a.events.findIndex((e) => e.type === 'token'), 'loading comes before the answer');
+    assert.equal(ollama.calls.load, 1);
+    assert.ok(!(await ask('Why does HomeCloud run inside WSL2?')).events.some((e) => e.type === 'loading'), 'warm: no loading notice');
+    // Opening the chat warms the model: a no-op when it's loaded, a background load when it isn't.
+    const warm = async () => (await app.inject({ method: 'POST', url: '/v1/assistant/warm', headers: h })).json();
+    assert.deepEqual(await warm(), { loaded: true });
+    ollama.loaded.clear(); // Ollama unloaded it after 10 idle minutes
+    assert.deepEqual(await warm(), { loaded: false });
+    for (let i = 0; i < 50 && !ollama.loaded.size; i++) await new Promise((r) => setTimeout(r, 20));
+    assert.equal(ollama.calls.load, 2, 'loaded in the background');
 
     // Not in the docs (greetings, basic facts): the short general mode. No sources, no tools, no HomeCloud context.
     const chats = ollama.calls.chat;

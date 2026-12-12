@@ -296,3 +296,9 @@ v1 phases were: 1 cloudflared/Traefik/Keycloak/Postgres/Valkey/MinIO/NATS · 2 S
 - [x] Healthchecks for hc-docker-proxy, hc-netd, hc-vector (every service now has one); proxy read-only; nginx images
   pinned to 1.29.8; nginx re-resolves hc-api (no 502 after redeploys); THIRD_PARTY_NOTICES.md
 - [x] Docs: README, CLAUDE.md, ADR-0010 and this list brought up to date; interview guide in `explainers/`
+- [x] Assistant cold start (found live 2026-12-12: "Stopped" on the first question after a quiet spell): warm-up when the
+  chat opens, a "loading the model" notice, a separate load budget (ADR-0010 update). hc-netd healthcheck is a shell
+  check (Node took >5 s to start while the VM was swapping). `npm test` runs 4 files at a time (low RAM made module loads flaky)
+- [x] Playwright: `assistant.spec.ts` (setup, sources, loading notice, general mode, help chat page context + warm-up +
+  maximize, closing mid-answer), `photos.spec.ts` (gallery thumbnails, viewer arrows/swipe, versions restore, Recently
+  deleted), pages.spec adds assistant + costs. Ports can be moved with E2E_API_PORT / E2E_WEB_PORT

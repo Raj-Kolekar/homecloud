@@ -11,7 +11,7 @@
   },
   "scripts": {
     "typecheck": "tsc -p apps/hc-agent && tsc -p apps/hc-api && tsc -p apps/hc-netd && tsc -p apps/hc-cli && tsc -p apps/hc-updater && tsc -p packages/shared && npm run typecheck -w @homecloud/console",
-    "test": "node --test \"apps/*/test/*.test.ts\"",
+    "test": "node --test --test-concurrency=4 \"apps/*/test/*.test.ts\"",
     "build": "npm run build -w @homecloud/console",
     "dev:api": "node --watch apps/hc-api/src/main.ts",
     "dev:console": "npm run dev -w @homecloud/console",

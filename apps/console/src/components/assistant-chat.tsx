@@ -6,11 +6,19 @@ import { Globe, Loader2, Send, Square, Wrench } from 'lucide-react';
 import { ASSISTANT_LIMITS, type AssistantEvent, type AssistantPageContext, type AssistantSource } from '@homecloud/shared';
 import { Button } from './ui.tsx';
 
-export interface Turn { role: 'user' | 'assistant'; content: string; sources?: AssistantSource[]; tools?: string[]; ms?: number; refused?: boolean; general?: boolean; error?: string; streaming?: boolean }
+export interface Turn { role: 'user' | 'assistant'; content: string; sources?: AssistantSource[]; tools?: string[]; ms?: number; refused?: boolean; general?: boolean; error?: string; streaming?: boolean; loading?: boolean }
 const KEY = 'hc-assistant-chat';
 const TOOL_WORDS: Record<string, string> = { platform_status: 'checked platform health', list_resources: 'listed your resources', host_summary: 'read the laptop’s stats' };
 const CHANGED = 'hc-assistant-chat-changed';
 const read = (): Turn[] => { try { return JSON.parse(sessionStorage.getItem(KEY) ?? '[]') as Turn[]; } catch { return []; } };
+
+let lastWarm = 0;
+/** Opening the chat starts loading the model on the GPU (~45 s when cold), so the first answer doesn't wait for it. */
+export function warmAssistant() {
+  if (Date.now() - lastWarm < 60_000) return;
+  lastWarm = Date.now();
+  void fetch('/api/v1/assistant/warm', { method: 'POST', headers: { 'x-hc-csrf': '1' } }).catch(() => {});
+}
 
 export function useAssistantChat(page?: AssistantPageContext) {
   const [turns, setTurns] = useState<Turn[]>(read);
@@ -62,8 +70,9 @@ export function useAssistantChat(page?: AssistantPageContext) {
           if (!line.startsWith('data: ')) continue;
           const e = JSON.parse(line.slice(6)) as AssistantEvent;
           if (e.type === 'sources') patch((t) => ({ ...t, sources: e.sources }));
-          else if (e.type === 'token') patch((t) => ({ ...t, content: t.content + e.text }));
-          else if (e.type === 'tool') patch((t) => ({ ...t, tools: [...(t.tools ?? []), TOOL_WORDS[e.name] ?? e.name] }));
+          else if (e.type === 'loading') patch((t) => ({ ...t, loading: true }));
+          else if (e.type === 'token') patch((t) => ({ ...t, loading: false, content: t.content + e.text }));
+          else if (e.type === 'tool') patch((t) => ({ ...t, loading: false, tools: [...(t.tools ?? []), TOOL_WORDS[e.name] ?? e.name] }));
           else if (e.type === 'done') patch((t) => ({ ...t, ms: e.ms, refused: e.refused, general: e.general, streaming: false }));
           else if (e.type === 'error') patch((t) => ({ ...t, error: e.message, streaming: false }));
         }
@@ -94,7 +103,7 @@ export function ChatBubble({ t, compact }: { t: Turn; compact?: boolean }) {
     <div className={`${compact ? 'max-w-full' : 'max-w-[92%]'} grid gap-2`}>
       {(t.tools?.length ?? 0) > 0 && <div className="flex flex-wrap gap-1.5">{t.tools!.map((x, i) => <span key={i} className="inline-flex items-center gap-1 text-[11.5px] text-muted bg-surface2 border border-line rounded-full px-2 py-0.5"><Wrench size={11} />{x}</span>)}</div>}
       <div className={`rounded-2xl rounded-bl-md border px-3.5 py-2.5 text-[13.5px] leading-relaxed whitespace-pre-wrap break-words ${t.refused ? 'bg-surface2 border-line text-muted' : 'bg-surface border-line'}`}>
-        {t.content ? (t.general ? t.content : withCitations(t.content)) : t.streaming ? <span className="inline-flex items-center gap-2 text-muted"><Loader2 size={14} className="animate-spin" />{t.sources ? 'Thinking on the GPU…' : 'Searching the docs…'}</span> : null}
+        {t.content ? (t.general ? t.content : withCitations(t.content)) : t.streaming ? <span className="inline-flex items-center gap-2 text-muted"><Loader2 size={14} className="animate-spin" />{t.loading ? 'Loading the model onto the GPU (about 45 s after a quiet spell)…' : t.sources ? 'Thinking on the GPU…' : 'Searching the docs…'}</span> : null}
         {t.error && <div className="text-red text-[12.5px] mt-1">{t.error}</div>}
       </div>
       {(sources?.length ?? 0) > 0 && !t.streaming && (

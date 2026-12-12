@@ -7,7 +7,7 @@ import type { AssistantStatus } from '@homecloud/shared';
 import { api } from '../api.ts';
 import { findItem } from '../nav.ts';
 import { usePoll } from '../poll.ts';
-import { ChatBubble, ChatInput, useAssistantChat } from './assistant-chat.tsx';
+import { ChatBubble, ChatInput, useAssistantChat, warmAssistant } from './assistant-chat.tsx';
 import { Button } from './ui.tsx';
 
 /** Questions that make sense on any page. */
@@ -26,6 +26,7 @@ export function HelpChat({ view, go, mobile }: { view: string; go: (k: string) =
   useEffect(() => { end.current?.scrollIntoView({ block: 'end' }); }, [chat.turns, open]);
   useEffect(() => {
     if (!open) return;
+    warmAssistant();
     const k = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
     window.addEventListener('keydown', k);
     return () => window.removeEventListener('keydown', k);

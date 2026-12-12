@@ -54,3 +54,13 @@ when unsure, decline harmful requests and long essays), **no tools, no HomeCloud
 labels these answers "General knowledge · not from HomeCloud's docs" and shows no sources, so they're never mistaken for
 sourced answers. HomeCloud questions are unchanged (docs, citations, tools). The gate now decides *which* mode answers,
 not *whether* anything does.
+
+## Update 2026-12-12: cold model loads
+- Measured: loading qwen2.5:3b from cold takes **~42 s** on the laptop (1.8 GiB of weights from the WSL disk into a
+  1.8 GiB container while the VM is short of RAM); warm, a load returns in 0.6 s. The model unloads after 10 idle minutes.
+- The first question after a quiet spell used to hit the 90 s limit (load + search + answer) and showed "Stopped".
+- Now: opening the chat (help chat or Assistant page) sends `POST /v1/assistant/warm`, which starts loading the model in
+  the background (one load at a time). If a question arrives while the model is cold, the answer stream first sends a
+  `loading` event ("Loading the model onto the GPU…") and waits up to 3 minutes for the load; the 90 s limit only
+  counts the answer itself.
+- Not chosen: keeping the model loaded all the time (it would hold ~1.4 GB of the 4.5 GB VM even when nobody asks).

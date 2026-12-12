@@ -133,9 +133,10 @@ services:
     mem_limit: 64m
     cpus: 0.25
     healthcheck:                      # healthy = it fetched and applied the ruleset in the last minute
-      test: ["CMD", "node", "-e", "process.exit(Date.now() - Number(require('fs').readFileSync('/tmp/hc-netd.ok', 'utf8')) < 60000 ? 0 : 1)"]
+      # A shell check, not `node -e`: starting Node took over 5 s while the VM was swapping (2026-12-12).
+      test: ["CMD-SHELL", "test -n \"$$(find /tmp/hc-netd.ok -mmin -1 2>/dev/null)\""]
       interval: 30s
-      timeout: 5s
+      timeout: 10s
       retries: 3
       start_period: 30s
     depends_on: [hc-api]

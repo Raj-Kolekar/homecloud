@@ -48,6 +48,8 @@ one laptop). This message is small talk or a general question, not something Hom
 - If asked for an essay, story, poem, long list or code, don't write it: reply in one or two sentences that you keep
   general answers short, and offer a two-sentence summary instead.`;
 const GENERAL_TOKENS = 250;
+/** Time to answer once the model is in memory (loading has its own budget). */
+const ANSWER_MS = 90_000;
 
 const TOOLS: ToolSpec[] = [
   { type: 'function', function: { name: 'platform_status', description: "Health of HomeCloud's own services (hc-api, hc-lb, Garage, metrics, logs, KMS, ...).", parameters: { type: 'object', properties: {} } } },
@@ -104,6 +106,27 @@ export function registerAssistantRoutes(app: FastifyInstance, d: AssistantDeps):
   };
 
   app.get('/v1/assistant/status', () => status());
+
+  // A cold model takes ~45 s to load (measured 2026-12-12), and it unloads after 10 idle minutes. Opening the chat starts
+  // loading it, so it's usually ready by the time the question is typed. One load at a time; a loaded model is a no-op.
+  let warming: Promise<void> | null = null;
+  const isLoaded = async (): Promise<boolean> => {
+    const { ai, ollama: o } = need();
+    return has((await o.ps().catch(() => [])).map((m) => m.name), ai.chatModel);
+  };
+  const warm = (): Promise<void> => {
+    const { ai, ollama: o } = need();
+    warming ??= (async () => { if (!(await isLoaded())) await o.load(ai.chatModel); })()
+      .catch((e) => { d.log.warn({ err: (e as Error).message }, 'assistant: loading the model failed'); })
+      .finally(() => { warming = null; });
+    return warming;
+  };
+  app.post('/v1/assistant/warm', async () => {
+    if ((await status()).state !== 'ready') return { loaded: false };
+    const loaded = await isLoaded();
+    if (!loaded) void warm();
+    return { loaded };
+  });
 
   /** Downloads whatever model is missing, then indexes the docs. Runs in the background; progress shows in status. */
   app.post('/v1/assistant/setup', async (req) => {
@@ -164,14 +187,22 @@ export function registerAssistantRoutes(app: FastifyInstance, d: AssistantDeps):
     res.writeHead(200, { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-cache', 'x-accel-buffering': 'no' });
     const send = (e: AssistantEvent) => { if (!res.writableEnded) res.write(`data: ${JSON.stringify(e)}\n\n`); };
     const abort = new AbortController();
-    const timer = setTimeout(() => abort.abort(), 90_000);
-    // The browser went away (Stop, closed tab): stop generating. A request's own 'close' fires once its body is read,
-    // so it's the response that tells us the client disconnected.
+    // The browser went away (Stop, closed tab): stop. A request's own 'close' fires once its body is read, so it's the
+    // response that tells us the client disconnected.
     res.on('close', () => { if (!res.writableEnded) abort.abort(); });
+    const gone = new Promise<void>((r) => abort.signal.addEventListener('abort', () => r(), { once: true }));
+    let timer: NodeJS.Timeout | undefined, timedOut = false;
     let tokens = 0, general = false;
     try {
       // "What does this do?" on the Buckets page means buckets: the page name joins the search, not the question.
       const hits: Hit[] = await k.search(body.page ? `${body.page.label}: ${question.content}` : question.content, 5);
+      // A cold model gets its own budget (up to 3 min) and the user is told; the 90 s limit is for answering only.
+      if (!abort.signal.aborted && (warming || !(await isLoaded()))) { // a warm-up already loading counts as cold
+        send({ type: 'loading' });
+        await Promise.race([warm(), gone]);
+      }
+      if (abort.signal.aborted) throw new Error('stopped');
+      timer = setTimeout(() => { timedOut = true; abort.abort(); }, ANSWER_MS);
       const best = hits[0]?.score ?? 0;
       if (best < (ai.gate ?? GATE) && !LIVE.test(question.content)) {
         // Not in the docs: a short general answer (greetings, basic facts). No tools, no HomeCloud context.
@@ -208,7 +239,8 @@ export function registerAssistantRoutes(app: FastifyInstance, d: AssistantDeps):
       send({ type: 'done', ms: Date.now() - now, tokens, refused: false, general });
       d.audit(req, user, 'AskAssistant', 'hc-ai', 'OK', `${general ? 'general · ' : ''}${question.content.slice(0, 160)}`);
     } catch (e) {
-      const msg = abort.signal.aborted ? 'Stopped (took longer than 90 s, or the page was closed).' : `The Assistant failed: ${(e as Error).message.slice(0, 200)}`;
+      const msg = timedOut ? `Stopped: the answer took longer than ${ANSWER_MS / 1000} s. Try a shorter question.`
+        : abort.signal.aborted ? 'Stopped.' : `The Assistant failed: ${(e as Error).message.slice(0, 200)}`;
       send({ type: 'error', message: msg });
       d.audit(req, user, 'AskAssistant', 'hc-ai', 'FAILED', msg.slice(0, 200));
     } finally {

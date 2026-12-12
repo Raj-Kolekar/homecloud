@@ -15,15 +15,19 @@ function embed(text: string): number[] {
   return v;
 }
 
-export async function fakeOllama(o: { models?: string[] } = {}) {
+/** loadMs: how long loading a cold model takes (the real one: ~45 s). POST /__unload drops loaded models (tests only). */
+export async function fakeOllama(o: { models?: string[]; loadMs?: number } = {}) {
+  let epoch = 0; // bumped by /__unload, so a load still in flight doesn't mark the model loaded afterwards
   const models = new Set(o.models ?? []);
-  const calls = { chat: 0, embed: 0, lastChat: null as null | { messages: { role: string; content: string }[]; tools?: unknown[] } };
+  const loaded = new Set<string>();
+  const calls = { chat: 0, embed: 0, load: 0, lastChat: null as null | { messages: { role: string; content: string }[]; tools?: unknown[] } };
   const body = async (req: import('node:http').IncomingMessage) => { let s = ''; for await (const c of req) s += c; return s ? JSON.parse(s) : {}; };
   const server = createServer(async (req, res) => {
     const url = req.url ?? '';
     const json = (x: unknown) => { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify(x)); };
     if (url === '/api/tags') return json({ models: [...models].map((name) => ({ name: name.includes(':') ? name : `${name}:latest`, size: 1_000_000 })) });
-    if (url === '/api/ps') return json({ models: [] });
+    if (url === '/__unload') { loaded.clear(); epoch++; res.writeHead(204); return res.end(); }
+    if (url === '/api/ps') return json({ models: [...loaded].map((name) => ({ name, size: 1, size_vram: 1 })) });
     const b = await body(req);
     if (url === '/api/pull') {
       res.writeHead(200, { 'content-type': 'application/x-ndjson' });
@@ -31,10 +35,18 @@ export async function fakeOllama(o: { models?: string[] } = {}) {
       models.add(b.model);
       return res.end();
     }
+    if (url === '/api/generate') {
+      calls.load++;
+      const e = epoch;
+      if (!loaded.has(b.model) && o.loadMs) await new Promise((r) => setTimeout(r, o.loadMs));
+      if (e === epoch) loaded.add(b.model);
+      return json({ model: b.model, done: true });
+    }
     if (url === '/api/embed') { calls.embed++; return json({ embeddings: (b.input as string[]).map(embed) }); }
     if (url === '/api/chat') {
       calls.chat++;
       calls.lastChat = b;
+      loaded.add(b.model);
       const msgs = b.messages as { role: string; content: string }[];
       const q = [...msgs].reverse().find((m) => m.role === 'user')?.content ?? '';
       const toolResult = msgs.find((m) => m.role === 'tool');
@@ -51,5 +63,5 @@ export async function fakeOllama(o: { models?: string[] } = {}) {
     res.writeHead(404); res.end();
   });
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
-  return { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, models, calls, close: () => new Promise<void>((r) => server.close(() => r())) };
+  return { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, models, calls, loaded, close: () => new Promise<void>((r) => server.close(() => r())) };
 }

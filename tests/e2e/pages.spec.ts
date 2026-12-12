@@ -3,7 +3,9 @@ import { test, expect, open, overflow } from './helpers.ts';
 
 const PAGES = ['overview', 'hardware', 'vpcs', 'subnets', 'sgs', 'instances', 'services', 'images', 'dns', 'settings', 'audit',
   // Phase 5-8 pages (added 2026-12-10)
-  'volumes', 'logs', 'metrics', 'metrics/custom', 'metrics/explore', 'alarms', 'stacks', 'aws', 'backups', 'updates'];
+  'volumes', 'logs', 'metrics', 'metrics/custom', 'metrics/explore', 'alarms', 'stacks', 'aws', 'backups', 'updates',
+  // Phase 9 + costs (added 2026-12-12)
+  'assistant', 'costs'];
 
 for (const view of PAGES) {
   test(`${view}: renders cleanly`, async ({ page, api }) => {

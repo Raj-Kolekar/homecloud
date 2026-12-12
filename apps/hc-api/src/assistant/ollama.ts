@@ -40,6 +40,20 @@ export class Ollama {
     }
   }
 
+  /**
+   * Loads a model into memory without answering anything. Cold, this takes ~45 s on the laptop (1.8 GiB of weights
+   * from the WSL disk); warm, it returns at once. Up to 3 minutes, or until `signal` fires.
+   */
+  async load(model: string, signal?: AbortSignal): Promise<void> {
+    const limit = AbortSignal.timeout(180_000);
+    const r = await fetch(`${this.url}/api/generate`, {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ model, keep_alive: '10m' }),
+      signal: signal ? AbortSignal.any([signal, limit]) : limit,
+    });
+    if (!r.ok) throw new Error(`hc-ai load ${model}: HTTP ${r.status} ${(await r.text()).slice(0, 200)}`);
+    await r.text();
+  }
+
   async embed(model: string, input: string[]): Promise<number[][]> {
     return (await this.json<{ embeddings: number[][] }>('/api/embed', { model, input, keep_alive: '10m' }, 120_000)).embeddings;
   }

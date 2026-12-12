@@ -7,7 +7,7 @@ import { ASSISTANT_STARTERS, formatSize, type AssistantStatus } from '@homecloud
 import { api } from '../api.ts';
 import { Button, Card, IconTile, PageHeader, Skeleton, StatusPill } from '../components/ui.tsx';
 import { useApp } from '../components/overlays.tsx';
-import { ChatBubble, ChatInput, useAssistantChat } from '../components/assistant-chat.tsx';
+import { ChatBubble, ChatInput, useAssistantChat, warmAssistant } from '../components/assistant-chat.tsx';
 import { usePoll } from '../poll.ts';
 
 export function AssistantPage() {
@@ -20,6 +20,7 @@ export function AssistantPage() {
   const reload = usePoll(async (alive) => { const s = await api<AssistantStatus>('/v1/assistant/status').catch(() => null); if (alive() && s) setSt(s); }, settingUp ? 2000 : 30_000, [settingUp]);
   useEffect(() => { end.current?.scrollIntoView({ block: 'end', behavior: 'smooth' }); }, [turns]);
   useEffect(() => { if (!busy) reload(); }, [busy, reload]);
+  useEffect(() => { if (st?.state === 'ready') warmAssistant(); }, [st?.state]);
   const ask = (q: string) => void chat.ask(q);
 
   async function setup() {
@@ -74,7 +75,7 @@ export function AssistantPage() {
                   <IconTile size={44}><Sparkles size={20} /></IconTile>
                   <div className="text-[15px] font-semibold">Ask about HomeCloud</div>
                   <div className="flex flex-wrap justify-center gap-2 max-w-[720px]">
-                    {ASSISTANT_STARTERS.map((s) => <Button key={s} small onClick={() => ask(s)}>{s}</Button>)}
+                    {ASSISTANT_STARTERS.map((s) => <Button key={s} small className="!whitespace-normal !h-auto min-h-7 py-1 text-left max-w-full" onClick={() => ask(s)}>{s}</Button>)}
                   </div>
                 </div>
               )}
