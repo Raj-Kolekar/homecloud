@@ -144,14 +144,22 @@ export function registerAssistantRoutes(app: FastifyInstance, d: AssistantDeps):
 
   // A cold model takes ~45 s to load (measured 2026-12-12), and it unloads after 10 idle minutes. Opening the chat starts
   // loading it, so it's usually ready by the time the question is typed. One load at a time; a loaded model is a no-op.
+  // Both models count: the search model (small) and the chat model. Warming only the chat model left the search model
+  // to load cold inside the question, a second load on a laptop already near its Windows memory limit (2026-12-13).
   let warming: Promise<void> | null = null;
+  const loadedModels = async (): Promise<string[]> => (await need().ollama.ps().catch(() => [])).map((m) => m.name);
   const isLoaded = async (): Promise<boolean> => {
-    const { ai, ollama: o } = need();
-    return has((await o.ps().catch(() => [])).map((m) => m.name), ai.chatModel);
+    const { ai } = need();
+    const names = await loadedModels();
+    return has(names, ai.chatModel) && has(names, ai.embedModel);
   };
   const warm = (): Promise<void> => {
     const { ai, ollama: o } = need();
-    warming ??= (async () => { if (!(await isLoaded())) await o.load(ai.chatModel); })()
+    warming ??= (async () => {
+      const names = await loadedModels();
+      if (!has(names, ai.embedModel)) await o.embed(ai.embedModel, ['warm-up']);
+      if (!has(names, ai.chatModel)) await o.load(ai.chatModel);
+    })()
       .catch((e) => { d.log.warn({ err: (e as Error).message }, 'assistant: loading the model failed'); })
       .finally(() => { warming = null; });
     return warming;
@@ -230,13 +238,15 @@ export function registerAssistantRoutes(app: FastifyInstance, d: AssistantDeps):
     let timer: NodeJS.Timeout | undefined, timedOut = false;
     let tokens = 0, general = false;
     try {
-      // "What does this do?" on the Buckets page means buckets: the page name joins the search, not the question.
-      const hits: Hit[] = await k.search(body.page ? `${body.page.label}: ${question.content}` : question.content, 5);
-      // A cold model gets its own budget (up to 3 min) and the user is told; the 90 s limit is for answering only.
+      // Cold models get their own budget (up to 3 min) and the user is told; the 90 s limit is for answering only.
+      // Checked before the search, which needs the search model loaded too.
       if (!abort.signal.aborted && (warming || !(await isLoaded()))) { // a warm-up already loading counts as cold
         send({ type: 'loading' });
         await Promise.race([warm(), gone]);
       }
+      if (abort.signal.aborted) throw new Error('stopped');
+      // "What does this do?" on the Buckets page means buckets: the page name joins the search, not the question.
+      const hits: Hit[] = await k.search(body.page ? `${body.page.label}: ${question.content}` : question.content, 5);
       if (abort.signal.aborted) throw new Error('stopped');
       timer = setTimeout(() => { timedOut = true; abort.abort(); }, ANSWER_MS);
       const best = Math.max(0, ...hits.map((h) => h.score)); // the cut-off stays on meaning (measured, ADR-0010)

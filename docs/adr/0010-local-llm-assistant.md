@@ -95,3 +95,16 @@ not *whether* anything does.
 - Loads ask for `use_mmap: true` (measured with the GPU: 384 MB vs 623 MB of real memory, and faster). An earlier note
   here credited mapped loads with fixing the stalls; that was measured while the GPU was already lost, so it was wrong.
 - Models stay loaded 30 minutes after the last question (was 10).
+
+## Update 2026-12-13: Windows commit limit; warm both models
+- Found live: the same symptom ("hc-agent stopped reporting", an answer that stopped) with the GPU working. hc-agent
+  was running; its 5 s pushes timed out. Measured during a cold question: Windows had ~80–600 MB free and committed
+  memory reached **25,871 of 25,972 MB**. With GPU sharing in WSL, the model's GPU memory (~2.4 GB) is charged to
+  Windows on top of the 4.5 GB VM (`vmmemWSL` 6.8 → 7.3 GB), and browsers/IDE took the rest. Near the commit limit,
+  Windows programs stall while the page file grows. hc-api inside WSL stayed fast (<1 s).
+- Also found: opening the chat warmed only the chat model. The search model (nomic-embed-text) then loaded cold inside
+  the question, outside the loading budget and without a loading notice: two cold loads in a row.
+- Now: "loaded" means both models; the warm-up loads the search model first, then the chat model; the loading check
+  runs before the search. Warm questions: ~4 s. The Console banner says "Hardware numbers are late" and names memory
+  pressure as the usual cause instead of pointing at the agent task.
+- The real headroom is outside HomeCloud: other Windows apps (two browsers, IDE) must leave ~3 GB for the VM + GPU.

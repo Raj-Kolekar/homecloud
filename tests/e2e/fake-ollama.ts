@@ -42,7 +42,7 @@ export async function fakeOllama(o: { models?: string[]; loadMs?: number } = {})
       if (e === epoch) loaded.add(b.model);
       return json({ model: b.model, done: true });
     }
-    if (url === '/api/embed') { calls.embed++; return json({ embeddings: (b.input as string[]).map(embed) }); }
+    if (url === '/api/embed') { calls.embed++; loaded.add(b.model); return json({ embeddings: (b.input as string[]).map(embed) }); } // real Ollama keeps it loaded too
     if (url === '/api/chat') {
       calls.chat++;
       calls.lastChat = b;

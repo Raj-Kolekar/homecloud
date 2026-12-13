@@ -144,7 +144,9 @@ function Banners({ go, readOnly }: { go: (k: string) => void; readOnly: boolean 
         </Banner>
       )}
       {!apiDown && view && view.ageSec !== null && view.ageSec > 15 && (
-        <Banner kind="warning" lead="hc-agent stopped reporting.">Hardware numbers are {view.ageSec} s old. Check the HomeCloud-Agent task on Windows.</Banner>
+        <Banner kind="warning" lead="Hardware numbers are late.">
+          Last update {view.ageSec} s ago. Usually Windows is short of memory for a moment (e.g. while the Assistant loads its model) and catches up by itself; if it lasts minutes, check the HomeCloud-Agent task on Windows.
+        </Banner>
       )}
       {ram && ram.ratio >= 0.92 && (
         <Banner kind="warning" lead={`RAM almost full (${gb(ram.used)} / ${gb(ram.total)} GB).`} action={<Button small onClick={() => go('hardware')}>Open Hardware</Button>}>

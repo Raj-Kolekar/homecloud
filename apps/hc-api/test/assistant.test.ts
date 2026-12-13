@@ -91,8 +91,14 @@ test('assistant: setup pulls the models and reads the docs; answers cite sources
     assert.deepEqual(await warm(), { loaded: true });
     ollama.loaded.clear(); // Ollama unloaded it after 10 idle minutes
     assert.deepEqual(await warm(), { loaded: false });
-    for (let i = 0; i < 50 && !ollama.loaded.size; i++) await new Promise((r) => setTimeout(r, 20));
+    for (let i = 0; i < 50 && ollama.loaded.size < 2; i++) await new Promise((r) => setTimeout(r, 20));
     assert.equal(ollama.calls.load, 2, 'loaded in the background');
+    assert.ok(ollama.loaded.has('nomic-embed-text'), 'the search model is warmed too, not left to load cold inside the question');
+    // Only the search model unloaded: still counts as cold (it used to load silently inside the question).
+    ollama.loaded.delete('nomic-embed-text');
+    const half = await ask('Why does HomeCloud run inside WSL2?');
+    assert.ok(half.events.some((e) => e.type === 'loading'), 'a cold search model shows the loading notice');
+    assert.equal(ollama.calls.load, 2, 'the chat model was still loaded: not loaded again');
 
     // Not in the docs (greetings, basic facts): the short general mode. No sources, no tools, no HomeCloud context.
     const chats = ollama.calls.chat;
