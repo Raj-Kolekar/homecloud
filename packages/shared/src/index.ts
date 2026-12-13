@@ -2,7 +2,22 @@
 // Validation lives here (zod) so every side agrees on the shape of the data.
 import { z } from 'zod';
 
-export const AGENT_VERSION = '0.1.0';
+export const AGENT_VERSION = '0.2.0';
+
+/**
+ * How often hc-agent pushes, decided by hc-api in each push's reply: fast while someone has the Console open,
+ * slow otherwise (2026-12-13: 2 s around the clock was wasted work on a laptop short of RAM). Its PowerShell and
+ * nvidia-smi checks slow down with it. A snapshot counts as late after `staleSec` (one idle push + margin).
+ */
+export const AGENT_CADENCE = {
+  watchingMs: 2000,
+  idleMs: 10_000,
+  slowChecksMs: { watching: 10_000, idle: 30_000 },
+  gpuChecksMs: { watching: 15_000, idle: 60_000 },
+  staleSec: 20,
+} as const;
+/** hc-api's reply to a snapshot push. */
+export interface AgentPushReply { ok: true; nextMs: number }
 
 // ---------------------------------------------------------------- host snapshot (hc-agent -> hc-api)
 export const PowerProfile = z.enum(['efficiency', 'balanced', 'performance', 'unknown']);

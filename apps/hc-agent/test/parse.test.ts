@@ -1,7 +1,17 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { CpuInfo } from 'node:os';
-import { cpuPercents, overlayToProfile, parseBattery, parseNvidiaSmi, rate } from '../src/parse.ts';
+import { cpuPercents, nextInterval, overlayToProfile, parseBattery, parseNvidiaSmi, rate } from '../src/parse.ts';
+
+test('nextInterval: follows hc-api, within 1–30 s; an older hc-api without nextMs keeps 2 s', () => {
+  assert.equal(nextInterval({ ok: true, nextMs: 10_000 }), 10_000);
+  assert.equal(nextInterval({ ok: true, nextMs: 2000 }), 2000);
+  assert.equal(nextInterval({ ok: true }), 2000);
+  assert.equal(nextInterval(null), 2000);
+  assert.equal(nextInterval({ nextMs: 5 }), 1000);
+  assert.equal(nextInterval({ nextMs: 3_600_000 }), 30_000);
+  assert.equal(nextInterval({ nextMs: 'soon' }), 2000);
+});
 
 const cpu = (user: number, idle: number): CpuInfo => ({ model: 'x', speed: 3000, times: { user, nice: 0, sys: 0, idle, irq: 0 } });
 

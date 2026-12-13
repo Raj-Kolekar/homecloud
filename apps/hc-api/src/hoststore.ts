@@ -1,7 +1,7 @@
 // In-memory state for the host: the latest hc-agent snapshot, a short history for charts, and the queue of
 // commands waiting for hc-agent to pick up. Charts beyond 24 h come with VictoriaMetrics in Phase 5.
 import { randomUUID } from 'node:crypto';
-import type { AgentCommand, CommandResult, HistoryPoint, HostSnapshot } from '@homecloud/shared';
+import { AGENT_CADENCE, type AgentCommand, type CommandResult, type HistoryPoint, type HostSnapshot } from '@homecloud/shared';
 
 type NewCommand = AgentCommand extends infer C ? (C extends { id: string } ? Omit<C, 'id'> : never) : never;
 
@@ -46,8 +46,17 @@ export class HostStore {
 
   agentConnected(now = Date.now()): boolean {
     const age = this.ageSec(now);
-    return age !== null && age <= 10;
+    return age !== null && age <= AGENT_CADENCE.staleSec;
   }
+
+  // ------------------------------------------------------------ push cadence
+  private viewedAt = 0;
+  /** Someone read the host view (Console page, help chat tool...): keep the fast cadence for a minute. */
+  viewed(now = Date.now()): void { this.viewedAt = now; }
+  /** A Console tab has the live stream open, or someone read the host view in the last minute. */
+  watching(now = Date.now()): boolean { return this.listeners.size > 0 || now - this.viewedAt < 60_000; }
+  /** The interval hc-agent should use until its next push. */
+  nextPushMs(now = Date.now()): number { return this.watching(now) ? AGENT_CADENCE.watchingMs : AGENT_CADENCE.idleMs; }
 
   /** Points since `ms` ago, averaged into at most `max` points (24 h = 8,640 raw points, ~430 KB, is too much to poll). */
   historySince(ms: number, now = Date.now(), max = 360): HistoryPoint[] {

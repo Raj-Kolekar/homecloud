@@ -426,6 +426,33 @@
   </ul>
   <div class="say">The model is small, so I didn't trust it: I made it cite sources, put the off-topic decision in code, gave it
   only read-only tools, and built an evaluation set so every claim about quality is a measured number.</div>
+  <h3>Deep AI questions: exact answers (from the code)</h3>
+  <table>
+    <tr><th>Question</th><th>Answer</th></tr>
+    <tr><td>How did you chunk the docs?</td><td>By Markdown headings (<code>#</code>–<code>###</code>), each chunk ≤ 1,500 characters, split on paragraphs;
+      <code>#</code> lines inside code blocks are not headings. Each chunk keeps its heading path (“ADR-0005 › Decision”) for the citation. ~207 chunks.</td></tr>
+    <tr><td>Which embeddings, and where are they stored?</td><td><code>nomic-embed-text</code> on the GPU; documents embedded as <code>search_document: …</code>, questions
+      as <code>search_query: …</code> (that model’s convention). Float32 vectors as BLOBs in SQLite; brute-force cosine (normalized dot product),
+      fine for ~200 chunks. Only changed chunks are re-embedded (hash per chunk).</td></tr>
+    <tr><td>Why hybrid search?</td><td>Meaning search blurred exact terms: “keeps crashing” missed the rule “crash-loop limits (instances 5…)”. BM25
+      (k1 = 1.2, b = 0.75, small stemmer: crashing/crashes → crash) finds exact words; embeddings find meaning.</td></tr>
+    <tr><td>How do you combine the two rankings?</td><td><b>Reciprocal Rank Fusion</b>, k = 60: score = 1/(60 + rank by meaning) + 1/(60 + rank by keywords).
+      Ranks, not raw scores, because cosine and BM25 scales aren’t comparable. Top 5 go to the model.</td></tr>
+    <tr><td>What is the “relevance gate”?</td><td>If the best <i>meaning</i> score is below <b>0.61</b>, the question isn’t about HomeCloud: it gets a short
+      general answer, with no docs and no tools, labelled “General knowledge”. 0.61 was measured, not guessed: weakest on-topic 0.69, strongest off-topic 0.54.
+      Questions about live state (“is everything healthy?”) skip the gate and go to tools.</td></tr>
+    <tr><td>How was “17/17 retrieval” measured?</td><td><code>apps/hc-api/src/assistant/eval-questions.json</code>: each question lists the doc(s) that genuinely
+      answer it; a hit = one of them is in the top 5. Run with <code>node src/cli.ts assistant-eval</code> (on a copy of the database). History: 12/16 on the first run, 16/16 once
+      every doc that truly covers a topic counted; after Phase 10 an API-key question regressed (new docs crowded it out) and was fixed by writing the rule
+      clearly into ADR-0007: 17/17.</td></tr>
+    <tr><td>How do you stop the agent calling write APIs?</td><td>It can’t: only <b>3 read-only tools</b> exist (<code>platform_status</code>, <code>list_resources</code> for
+      instances/services/VPCs/subnets/buckets/volumes/alarms, <code>host_summary</code>). They call hc-api with <b>GET only</b>, in-process, <b>as the asking user</b>
+      (so a Read-only user’s limits apply), return picked fields (no secrets), at most 3 tool rounds of up to 3 calls each. The answer is shown as plain text, never HTML.</td></tr>
+    <tr><td>What other guardrails?</td><td>One question at a time; 20 questions / 10 min per user; questions ≤ 1,000 chars; answers ≤ 600 tokens; 90 s to answer
+      (loading a cold model has its own 3-minute budget); temperature 0.2; the prompt says “use only the numbered context, say you don’t know otherwise”.</td></tr>
+    <tr><td>Why RAG and not fine-tuning? Why local?</td><td>The facts change with every commit; RAG updates by re-indexing and cites sources, fine-tuning
+      bakes facts in and can’t cite. Local: free, private (no data leaves the laptop), works offline; the cost is a 3B model, so it gets a narrow job.</td></tr>
+  </table>
 </section>
 
 <!-- 14 -->

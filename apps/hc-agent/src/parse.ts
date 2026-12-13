@@ -1,6 +1,12 @@
 // Pure helpers: no I/O, so they're unit-tested in test/parse.test.ts.
 import type { CpuInfo } from 'node:os';
-import type { PowerProfile } from '@homecloud/shared';
+import { AGENT_CADENCE, type AgentPushReply, type PowerProfile } from '@homecloud/shared';
+
+/** hc-api says how soon to push again (fast while the Console is open). An older hc-api doesn't: keep the fast pace. */
+export function nextInterval(reply: unknown): number {
+  const n = (reply as Partial<AgentPushReply> | null)?.nextMs;
+  return typeof n === 'number' && Number.isFinite(n) ? Math.min(30_000, Math.max(1000, n)) : AGENT_CADENCE.watchingMs;
+}
 
 /** Windows 11 "power mode" overlays (Settings > System > Power). Balanced is the empty GUID. */
 export const OVERLAYS: Record<Exclude<PowerProfile, 'unknown'>, string> = {

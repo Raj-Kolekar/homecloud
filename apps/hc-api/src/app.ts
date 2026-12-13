@@ -7,7 +7,7 @@ import { z, ZodError } from 'zod';
 import {
   CommandResult, GiB, HostSnapshot, Limits, PLATFORM_SERVICES, PowerProfile,
   type AuditEntry, type CleanupPreview, type HostView, type PlatformHealthItem, type SessionInfo,
-  checkPassword, type AccountView, ENDPOINT_HOSTS,
+  checkPassword, type AccountView, ENDPOINT_HOSTS, AGENT_CADENCE, type AgentPushReply,
 } from '@homecloud/shared';
 import { cached } from './cache.ts';
 import type { Config } from './config.ts';
@@ -87,6 +87,11 @@ export function buildApp({ config, db, store, docker, aws, awsClock }: Deps): Fa
   const failures = new Map<string, { n: number; until: number }>();
   const SESSION_MAX_MS = 12 * 3600_000; // signed in at most 12 h, however active (like the AWS console)
   const lastTotpStep = new Map<string, number>(); // a code works once, not again within its 90 s window
+  // Wrong 2FA codes mean someone has the password. Each lockout doubles the next one (15 min, 30, 1 h … 24 h) and
+  // pushes an alert, so guessing the 6 digits drops to ~5 tries a day instead of ~480 (2026-12-14). Cleared by a
+  // right code, or by restarting hc-api (the owner's way out if they locked themselves out).
+  const totpStrikes = new Map<string, number>();
+  const TOTP_LOCK_MAX_MS = 24 * 3600_000;
   // Unknown usernames still cost one scrypt, so the answer time doesn't tell which usernames exist (M4).
   const DUMMY_HASH = hashPassword(newToken());
 
@@ -139,7 +144,8 @@ export function buildApp({ config, db, store, docker, aws, awsClock }: Deps): Fa
     const f = failures.get(key);
     return !!f && f.n >= 5 && f.until > Date.now();
   }
-  function fail(key: string): void {
+  /** Counts a failure and returns how many in a row; at 5 the key is locked for lockMs. */
+  function fail(key: string, lockMs = 15 * 60_000): number {
     const f = failures.get(key);
     const now = Date.now();
     // Keep the table small whatever an attacker sends: drop expired entries, and the oldest if still too many.
@@ -147,7 +153,18 @@ export function buildApp({ config, db, store, docker, aws, awsClock }: Deps): Fa
       for (const [k, v] of failures) if (v.until <= now) failures.delete(k);
       for (const k of failures.keys()) { if (failures.size <= 4000) break; failures.delete(k); }
     }
-    failures.set(key, f && f.until > now ? { n: f.n + 1, until: now + 15 * 60_000 } : { n: 1, until: now + 15 * 60_000 });
+    const n = f && f.until > now ? f.n + 1 : 1;
+    failures.set(key, { n, until: now + lockMs });
+    return n;
+  }
+
+  /** A push to the owner's phone (Settings → ntfy topic). Best effort: a failed push is logged, never thrown.
+   *  `ntfy` is created further down; this only runs on requests, after buildApp has finished. */
+  function alertOwner(title: string, message: string): void {
+    const topic = getSetting<string | null>(db, 'ntfyTopic', null);
+    if (!ntfy || !topic) return;
+    ntfy.push(topic, { title, message, priority: 'high', tags: ['warning'] })
+      .catch((err: unknown) => app.log.warn({ err: String(err) }, 'ntfy alert failed'));
   }
 
   function limits(): Limits {
@@ -295,13 +312,25 @@ export function buildApp({ config, db, store, docker, aws, awsClock }: Deps): Fa
     const { code } = z.object({ code: z.string().min(6).max(8) }).parse(req.body);
     const user = req.user!;
     const key = `totp:${user.id}`;
-    if (limited(key)) return reply.code(429).send({ error: 'Too many attempts. Wait 15 minutes.' });
+    if (limited(key)) {
+      const mins = Math.max(1, Math.ceil((failures.get(key)!.until - Date.now()) / 60_000));
+      return reply.code(429).send({ error: `Too many wrong codes. Try again in ${mins} min.` });
+    }
     const step = user.totp_secret ? totpStep(user.totp_secret, code) : null;
     // Keyed by id and name: SQLite reuses a deleted user's id, and a new account must not inherit its last step.
     const stepKey = `${user.id}:${user.username}`;
     if (step === null || step <= (lastTotpStep.get(stepKey) ?? -1)) {
-      fail(key);
+      const strikes = totpStrikes.get(stepKey) ?? 0;
+      const lockMs = Math.min(15 * 60_000 * 2 ** strikes, TOTP_LOCK_MAX_MS);
       audit(req, user.username, 'SignIn', null, 'FAILED', 'wrong code');
+      if (fail(key, lockMs) === 5) {
+        totpStrikes.set(stepKey, strikes + 1);
+        const mins = Math.round(lockMs / 60_000);
+        audit(req, user.username, 'TotpLockout', null, 'FAILED', `5 wrong codes, locked ${mins} min`);
+        alertOwner('HomeCloud: wrong 2FA codes',
+          `5 wrong authenticator codes for "${user.username}" after a correct password. 2FA is locked for ${mins} min. ` +
+          'If this was not you, someone knows the password: change it.');
+      }
       return reply.code(401).send({ error: 'That code is not right. Check the time on your phone.' });
     }
     if (!user.totp_enrolled) {
@@ -309,6 +338,7 @@ export function buildApp({ config, db, store, docker, aws, awsClock }: Deps): Fa
       audit(req, user.username, 'EnrollTotp', null, 'OK');
     }
     lastTotpStep.set(stepKey, step);
+    totpStrikes.delete(stepKey);
     db.prepare('UPDATE sessions SET totp_ok = 1 WHERE id_hash = ?').run(req.session!.id_hash);
     failures.delete(key);
     failures.delete(`login:${req.ip}`);
@@ -391,6 +421,7 @@ export function buildApp({ config, db, store, docker, aws, awsClock }: Deps): Fa
   }, 10_000, { stale: true });
 
   async function hostView(): Promise<HostView> {
+    store.viewed();
     const mem = readMeminfo();
     const { dockerVersion, containers } = await dockerFacts();
     return {
@@ -463,7 +494,7 @@ export function buildApp({ config, db, store, docker, aws, awsClock }: Deps): Fa
     const age = store.ageSec();
     items.push({
       name: 'hc-agent',
-      state: age === null ? 'down' : age <= 10 ? 'ok' : 'degraded',
+      state: age === null ? 'down' : age <= AGENT_CADENCE.staleSec ? 'ok' : 'degraded',
       latencyMs: null,
       detail: age === null ? 'never reported' : `last report ${age} s ago`,
     });
@@ -561,7 +592,7 @@ export function buildApp({ config, db, store, docker, aws, awsClock }: Deps): Fa
   // ------------------------------------------------------------ hc-agent
   app.post('/v1/agent/snapshot', quiet, async (req) => {
     store.ingest(HostSnapshot.parse(req.body));
-    return { ok: true };
+    return { ok: true, nextMs: store.nextPushMs() } satisfies AgentPushReply;
   });
 
   app.get('/v1/agent/commands', quiet, async (req, reply) => {

@@ -1,14 +1,15 @@
 // hc-agent: runs on Windows (ADR-0005). WSL2 only sees its own VM, so this small program reads the real
-// hardware and PUSHES it to hc-api every 2 s. It never listens on a port: commands (power mode, reboot)
+// hardware and PUSHES it to hc-api: every 2 s while the Console is open, every 10 s otherwise (hc-api decides in its
+// reply, AGENT_CADENCE). It never listens on a port: commands (power mode, reboot)
 // are fetched from hc-api by long-polling, so nothing new is exposed on the laptop.
 import { appendFileSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
-import { AgentCommand, type CommandResult } from '@homecloud/shared';
+import { AGENT_CADENCE, AgentCommand, type CommandResult } from '@homecloud/shared';
 import { Collector } from './collect.ts';
 import { PowerShellSession } from './powershell.ts';
-import { OVERLAYS } from './parse.ts';
+import { nextInterval, OVERLAYS } from './parse.ts';
 
 // The Task Scheduler (S4U) may start us without a user profile loaded, so paths can come as arguments:
 //   node src/main.ts --token-file <...>\HomeCloud\agent.token --log-file C:\ProgramData\HomeCloud\logs\hc-agent.log
@@ -21,7 +22,6 @@ const run = promisify(execFile);
 const API = (arg('api') ?? process.env.HC_API_URL ?? 'http://127.0.0.1:3001').replace(/\/$/, '');
 const TOKEN_FILE = arg('token-file') ?? process.env.HC_AGENT_TOKEN_FILE ?? join(process.env.LOCALAPPDATA ?? '.', 'HomeCloud', 'agent.token');
 const LOG_FILE = arg('log-file');
-const INTERVAL_MS = 2000;
 
 if (LOG_FILE) {
   try { if (statSync(LOG_FILE).size > 5 * 1024 * 1024) writeFileSync(LOG_FILE, ''); } catch { /* first run: no file yet */ }
@@ -87,18 +87,24 @@ const collector = new Collector(ps);
 
 async function pushLoop(): Promise<void> {
   let failing = false;
+  let interval: number = AGENT_CADENCE.watchingMs;
   for (;;) {
     const started = Date.now();
     try {
       const res = await fetch(`${API}/v1/agent/snapshot`, { method: 'POST', headers, body: JSON.stringify(collector.snapshot()), signal: AbortSignal.timeout(5000) });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const next = nextInterval(await res.json().catch(() => null));
+      if (next !== interval) log('info', next > AGENT_CADENCE.watchingMs ? 'nobody watching: slower pushes' : 'Console open: fast pushes', { everyMs: next });
+      interval = next;
+      collector.setWatching(interval <= AGENT_CADENCE.watchingMs);
       if (failing) log('info', 'hc-api reachable again');
       failing = false;
     } catch (e) {
       if (!failing) log('warn', 'cannot push snapshot (is the console stack up?)', { error: String(e) });
       failing = true;
+      interval = AGENT_CADENCE.watchingMs; // retry soon, so the Console catches up as soon as hc-api is back
     }
-    await sleep(Math.max(200, INTERVAL_MS - (Date.now() - started)));
+    await sleep(Math.max(200, interval - (Date.now() - started)));
   }
 }
 

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { SessionInfo } from '@homecloud/shared';
+import { AGENT_CADENCE, type SessionInfo } from '@homecloud/shared';
 import { api, SESSION_EXPIRED } from './api.ts';
 import { LiveProvider, useLive, useRam } from './data.tsx';
 import { OverlayProvider } from './components/overlays.tsx';
@@ -143,7 +143,7 @@ function Banners({ go, readOnly }: { go: (k: string) => void; readOnly: boolean 
           {mins ? `Showing data from ${mins} min ago. ` : ''}Your apps keep running; only management is paused.
         </Banner>
       )}
-      {!apiDown && view && view.ageSec !== null && view.ageSec > 15 && (
+      {!apiDown && view && view.ageSec !== null && view.ageSec > AGENT_CADENCE.staleSec && (
         <Banner kind="warning" lead="Hardware numbers are late.">
           Last update {view.ageSec} s ago. Usually Windows is short of memory for a moment (e.g. while the Assistant loads its model) and catches up by itself; if it lasts minutes, check the HomeCloud-Agent task on Windows.
         </Banner>

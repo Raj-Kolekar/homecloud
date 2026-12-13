@@ -68,7 +68,7 @@ flowchart LR
   GH[GitHub Actions<br/>images on ghcr.io]
   B --> NG --> API
   CLI --> NG
-  AG -- snapshot every 2 s --> API
+  AG -- snapshot every 2 s while watched, 10 s idle --> API
   API --> NETD
   API --> LB --> W
   API --> ST

@@ -1,8 +1,9 @@
 process.env.LOG_LEVEL = 'silent';
-import { test } from 'node:test';
+import { mock, test } from 'node:test';
+import { createServer } from 'node:http';
 import assert from 'node:assert/strict';
 import { buildApp } from '../src/app.ts';
-import { openDb } from '../src/db.ts';
+import { openDb, setSetting } from '../src/db.ts';
 import { HostStore } from '../src/hoststore.ts';
 import { hashPassword, totp } from '../src/auth/crypto.ts';
 import type { Config } from '../src/config.ts';
@@ -50,6 +51,21 @@ test('API needs a session; agent endpoints need the token', async () => {
   const ok = await app.inject({ method: 'POST', url: '/v1/agent/snapshot', headers: { authorization: `Bearer ${TOKEN}` }, payload: snapshot() });
   assert.equal(ok.statusCode, 200);
   assert.equal((await app.inject({ url: '/healthz' })).statusCode, 200);
+});
+
+test('push cadence: slow while nobody watches, fast once someone reads the host view', async () => {
+  const { app, store } = await setup();
+  const push = async () => (await app.inject({ method: 'POST', url: '/v1/agent/snapshot', headers: { authorization: `Bearer ${TOKEN}` }, payload: snapshot() })).json();
+  assert.deepEqual(await push(), { ok: true, nextMs: 10_000 }, 'nobody watching: every 10 s');
+  store.viewed();
+  assert.deepEqual(await push(), { ok: true, nextMs: 2000 }, 'Console open: every 2 s');
+  assert.equal(store.nextPushMs(Date.now() + 61_000), 10_000, 'back to slow a minute after the last view');
+  const off = store.subscribe(() => {});
+  assert.equal(store.nextPushMs(Date.now() + 61_000), 2000, 'an open live stream keeps it fast');
+  off();
+  // A slow push is still "on time": the agent counts as connected up to 20 s.
+  assert.equal(store.agentConnected(Date.now() + 15_000), true);
+  assert.equal(store.agentConnected(Date.now() + 25_000), false);
 });
 
 test('mutating requests without the CSRF header are refused', async () => {
@@ -191,4 +207,61 @@ test('security review 2026-12-12: encoded paths, TOTP reuse, spoofed client addr
   assert.equal((await app.inject({ url: '/v1/host', headers: { cookie } })).statusCode, 200);
   db.prepare('UPDATE sessions SET created_at = ?').run(Date.now() - 13 * 3600_000);
   assert.equal((await app.inject({ url: '/v1/host', headers: { cookie } })).statusCode, 401);
+});
+
+test('wrong 2FA codes: each lockout doubles and alerts the owner (2026-12-14)', async () => {
+  // A stand-in ntfy that records what it was sent.
+  const pushes: { title: string; body: string }[] = [];
+  const ntfySrv = createServer((req, res) => {
+    let body = '';
+    req.on('data', (c) => { body += c; });
+    req.on('end', () => { pushes.push({ title: String(req.headers.title), body }); res.end('{}'); });
+  });
+  await new Promise<void>((r) => ntfySrv.listen(0, '127.0.0.1', r));
+  const port = (ntfySrv.address() as { port: number }).port;
+  const db = openDb(':memory:');
+  // Test-only account; never used outside this in-memory database.
+  db.prepare('INSERT INTO users (username, pass_hash, created_at) VALUES (?, ?, ?)').run('tester', hashPassword('test-password-123'), Date.now());
+  setSetting(db, 'ntfyTopic', 'test-topic');
+  const app = buildApp({ config: { ...config, ntfyUrl: `http://127.0.0.1:${port}` }, db, store: new HostStore(), docker: fakeDocker });
+  await app.ready();
+  mock.timers.enable({ apis: ['Date'], now: Date.now() });
+  try {
+    const login = await app.inject({ method: 'POST', url: '/v1/auth/login', headers: csrf, payload: { username: 'tester', password: 'test-password-123' } });
+    const cookie = cookieOf(login);
+    const { secret } = (await app.inject({ url: '/v1/auth/totp/setup', headers: { cookie } })).json();
+    // A code that is wrong for the whole accepted window (previous, current and next 30 s step).
+    const wrong = () => {
+      const near = [-30_000, 0, 30_000].map((d) => totp(secret, Date.now() + d));
+      return ['000000', '111111', '222222'].find((c) => !near.includes(c))!;
+    };
+    const send = (code: string) => app.inject({ method: 'POST', url: '/v1/auth/totp', headers: { cookie, ...csrf }, payload: { code } });
+    const lockouts = () => (db.prepare("SELECT detail FROM audit_log WHERE action = 'TotpLockout' ORDER BY id").all() as { detail: string }[]).map((r) => r.detail);
+
+    for (let i = 0; i < 5; i++) assert.equal((await send(wrong())).statusCode, 401);
+    const first = await send(totp(secret)); // even the right code waits out the lock
+    assert.equal(first.statusCode, 429);
+    assert.match(first.json().error, /15 min/);
+    assert.deepEqual(lockouts(), ['5 wrong codes, locked 15 min']);
+
+    mock.timers.tick(15 * 60_000 + 1000);
+    for (let i = 0; i < 5; i++) assert.equal((await send(wrong())).statusCode, 401);
+    assert.deepEqual(lockouts(), ['5 wrong codes, locked 15 min', '5 wrong codes, locked 30 min']);
+    mock.timers.tick(16 * 60_000);
+    assert.equal((await send(totp(secret))).statusCode, 429, 'the second lock lasts 30 min, not 15');
+
+    mock.timers.tick(15 * 60_000);
+    assert.equal((await send(totp(secret))).statusCode, 200);
+    // A right code clears the strikes: the next lockout is 15 min again.
+    for (let i = 0; i < 5; i++) await send(wrong());
+    assert.equal(lockouts().at(-1), '5 wrong codes, locked 15 min');
+
+    for (let i = 0; i < 50 && pushes.length < 3; i++) await new Promise((r) => setTimeout(r, 10));
+    assert.equal(pushes.length, 3);
+    assert.match(pushes[0]!.body, /5 wrong authenticator codes for "tester"/);
+  } finally {
+    mock.timers.reset();
+    await app.close();
+    ntfySrv.close();
+  }
 });

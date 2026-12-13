@@ -1,10 +1,10 @@
 // Gathers the Windows host snapshot. Fast values (CPU, RAM) come from Node itself; slower ones are refreshed
-// on their own timers and cached, so building a snapshot every 2 s stays cheap.
+// on their own timers and cached, so building a snapshot (every 2 s while watched, 10 s otherwise) stays cheap.
 import os from 'node:os';
 import { execFile } from 'node:child_process';
 import { statfs, stat } from 'node:fs/promises';
 import { promisify } from 'node:util';
-import { AGENT_VERSION, type HostSnapshot } from '@homecloud/shared';
+import { AGENT_CADENCE, AGENT_VERSION, type HostSnapshot } from '@homecloud/shared';
 import { cpuPercents, overlayToProfile, parseBattery, parseNvidiaSmi, rate, type GpuReading } from './parse.ts';
 import type { PowerShellSession } from './powershell.ts';
 
@@ -43,17 +43,46 @@ export class Collector {
     this.ps = ps;
   }
 
+  // The PowerShell and nvidia-smi checks follow the push pace: every 10 s / 15 s while the Console is open, every
+  // 30 s / 60 s otherwise (nvidia-smi also wakes the GPU). Opening the Console refreshes them at once.
+  private watching = true;
+  private slowTimer: NodeJS.Timeout | undefined;
+  private gpuTimer: NodeJS.Timeout | undefined;
+
   async start(): Promise<void> {
     await Promise.allSettled([this.refreshOnce(), this.refreshSlow(), this.refreshGpu(), this.refreshDisk()]);
-    this.timers.push(
-      setInterval(() => void this.refreshSlow().catch((e) => log(`slow: ${e}`)), 10_000),
-      setInterval(() => void this.refreshGpu().catch((e) => log(`gpu: ${e}`)), 15_000), // nvidia-smi wakes the GPU; 15 s is plenty
-      setInterval(() => void this.refreshDisk().catch((e) => log(`disk: ${e}`)), 60_000),
-    );
+    this.scheduleSlow();
+    this.scheduleGpu();
+    this.timers.push(setInterval(() => void this.refreshDisk().catch((e) => log(`disk: ${e}`)), 60_000));
   }
 
   stop(): void {
     this.timers.forEach(clearInterval);
+    clearTimeout(this.slowTimer);
+    clearTimeout(this.gpuTimer);
+  }
+
+  setWatching(watching: boolean): void {
+    if (watching === this.watching) return;
+    this.watching = watching;
+    if (watching) { // the person who just opened the Console should see fresh battery/network/GPU numbers now
+      clearTimeout(this.slowTimer);
+      clearTimeout(this.gpuTimer);
+      void this.refreshSlow().catch((e) => log(`slow: ${e}`)).finally(() => this.scheduleSlow());
+      void this.refreshGpu().finally(() => this.scheduleGpu());
+    }
+  }
+
+  private scheduleSlow(): void {
+    const ms = AGENT_CADENCE.slowChecksMs[this.watching ? 'watching' : 'idle'];
+    clearTimeout(this.slowTimer);
+    this.slowTimer = setTimeout(() => void this.refreshSlow().catch((e) => log(`slow: ${e}`)).finally(() => this.scheduleSlow()), ms);
+  }
+
+  private scheduleGpu(): void {
+    const ms = AGENT_CADENCE.gpuChecksMs[this.watching ? 'watching' : 'idle'];
+    clearTimeout(this.gpuTimer);
+    this.gpuTimer = setTimeout(() => void this.refreshGpu().finally(() => this.scheduleGpu()), ms);
   }
 
   snapshot(): HostSnapshot {

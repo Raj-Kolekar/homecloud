@@ -75,7 +75,7 @@ tokens and components, so batches 2–5 weren't needed.
 ### 1.B hc-agent (Windows) 🤖
 - [x] Collects CPU per thread, Windows RAM + WSL VM, C: + WSL vhdx size, SSD health, battery, network rate, GPU (`nvidia-smi.exe`), uptime, OS, power mode
 - [x] One long-lived PowerShell session (no process per sample); Windows 11 power mode via `powrprof.dll` (no admin)
-- [x] **Push model**: POSTs a snapshot every 2 s, long-polls hc-api for commands (power mode, reboot/shutdown with 60 s cancellable delay). Never listens on a port
+- [x] **Push model**: POSTs a snapshot every 2 s while a Console tab is watching, every 10 s otherwise (hc-api sets the pace in its reply; PowerShell/nvidia-smi checks slow down too, 2026-12-13), long-polls hc-api for commands (power mode, reboot/shutdown with 60 s cancellable delay). Never listens on a port
 - [x] Task `HomeCloud-Agent` (S4U, at boot) added to `setup-host.ps1`; JSON log in `C:\ProgramData\HomeCloud\logs\hc-agent.log`
 - [x] Unit tests for the parsers (9)
 - [ ] `/metrics` endpoint: moved to Phase 5 (VictoriaMetrics will scrape hc-api instead)
