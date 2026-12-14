@@ -257,7 +257,7 @@ function AlertEmail() {
         <div className="grid gap-3">
           <ol className="m-0 pl-5 text-[12.5px] text-muted grid gap-1">
             <li>AWS console → Amazon SES (region ap-south-1) → Identities → <b>Create identity</b> → Email address. Do it for the From address and for your own address, and click the link SES emails you.</li>
-            <li>Redeploy <b>hc-guardrails</b> (AWS stacks page) once, so the homecloud key may send email.</li>
+            <li>Update <b>hc-guardrails</b> once in the AWS console (CloudFormation → Update → upload <code>aws/cfn/hc-guardrails.yaml</code>, SesIdentity = your address), so the homecloud key may send email. HomeCloud can't change that stack itself.</li>
             <li>While SES is in its sandbox it only sends to verified addresses, which is exactly what alarms and health reports need. Step by step: docs/runbooks/health-sweep.md.</li>
           </ol>
           <div className="grid sm:grid-cols-2 gap-3">
