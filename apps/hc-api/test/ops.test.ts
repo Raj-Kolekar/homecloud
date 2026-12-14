@@ -5,6 +5,7 @@ import { openDb, getSetting, setSetting } from '../src/db.ts';
 import type { ContainerInspect, ContainerSummary } from '../src/docker.ts';
 import { ESCALATE, FixLog } from '../src/ops/fixlog.ts';
 import { renderReport } from '../src/ops/report.ts';
+import { prose } from '../src/email.ts';
 import { createOps, currentSlot, FALLBACK_MIN, KEYS, type ReportState } from '../src/ops/service.ts';
 import { runSweep, type SweepDeps } from '../src/ops/sweep.ts';
 
@@ -116,7 +117,7 @@ test('scheduler: one sweep per slot, Claude report emailed, fallback email when 
   const w = world();
   const db = openDb(':memory:');
   let t = new Date('2026-12-13T18:31:00Z'); // 00:01 IST
-  const mails: { subject: string; text: string }[] = [];
+  const mails: { subject: string; text: string; html?: string }[] = [];
   const pushes: string[] = [];
   let failMail = false;
   setSetting(db, 'alertEmail', { enabled: true, from: 'me@example.com', to: 'me@example.com' });
@@ -141,7 +142,8 @@ test('scheduler: one sweep per slot, Claude report emailed, fallback email when 
   t = new Date(t.getTime() + 10 * 60_000);
   await ops.tick();
   assert.equal(mails.length, 1);
-  assert.match(mails[0]!.subject, /^\[HomeCloud\] Health 14 Dec/);
+  assert.match(mails[0]!.subject, /^\[HomeCloud\] \S+ Health 14 Dec/);
+  assert.match(mails[0]!.html ?? '', /raised the retention check timeout/, 'HTML part carries the Claude text too');
   assert.match(mails[0]!.text, /raised the retention check timeout/);
   assert.match(mails[0]!.text, /== Components ==/);
   await ops.tick();
@@ -185,4 +187,18 @@ test('report: escalations first, fix log table, plain text', () => {
   assert.match(text, /ops-clear --signature/);
   assert.match(text, /Error-like log lines, last 12 h: hc-api 4/);
   assert.match(text, /Fix log, last 7 days \(3\)/);
+  const html = renderReport({ sweep, log7d: log.recent(0), claudeText: 'NEEDS YOU\n- <script>alert(1)</script> `ops-clear`', timeZone: 'Asia/Kolkata' }).html;
+  assert.match(html, /Needs you: a failure keeps coming back/);
+  assert.match(html, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/, 'text from logs/Claude is escaped');
+  assert.doesNotMatch(html, /<script>/);
+  assert.match(html, /down:hc-logs/);
+});
+
+test('email prose: headings, bullets, nesting, numbered points, code', () => {
+  const h = prose('SWEEP\n- one\n  - nested\n  continued\n1. Point\nOBSERVATIONS (transient)\nplain `x` text');
+  assert.match(h, />SWEEP</);
+  assert.match(h, /<li[^>]*>one<\/li><ul[^>]*><li[^>]*>nested continued<\/li><\/ul>/);
+  assert.match(h, /font-weight:600[^>]*>1\. Point/);
+  assert.match(h, />OBSERVATIONS <span[^>]*>\(transient\)/);
+  assert.match(h, /<code[^>]*>x<\/code>/);
 });

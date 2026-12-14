@@ -5,6 +5,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { ALARM_PRESETS, type AlarmState, type AlarmView, type LogResult, type MonitoringStatus } from '@homecloud/shared';
 import { getSetting, setSetting, type Db } from '../db.ts';
+import { button, card, code, esc, layout, table, type OutboundEmail } from '../email.ts';
 import { HttpError } from '../net/store.ts';
 import { cached } from '../cache.ts';
 import { AlarmEvaluator, AlarmStore, type AlarmRow } from './alarms.ts';
@@ -22,7 +23,7 @@ export interface MonitoringDeps {
   publish?: (topicId: string, subject: string, message: string) => Promise<void>;
   topicExists?: (topicId: string) => boolean;
   /** Phase 10: alarm email through SES (AWS account guard applies); absent when AWS isn't enabled on this host. */
-  sendEmail?: (m: { from: string; to: string; subject: string; text: string }) => Promise<void>;
+  sendEmail?: (m: OutboundEmail) => Promise<void>;
 }
 interface AlertEmail { enabled: boolean; from: string; to: string }
 const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,190}\.[a-z]{2,24}$/i;
@@ -64,7 +65,22 @@ export function registerMonitoringRoutes(app: FastifyInstance, d: MonitoringDeps
       ...(base ? ['', `Open it:    ${base.replace(/\/$/, '')}/#/${t.page ?? 'alarms'}`] : []),
       '', '— HomeCloud (sent through Amazon SES)',
     ].join('\n');
-    try { await d.sendEmail({ from: cfg.from, to: cfg.to, subject, text }); audit(null, 'alarms', 'SendAlarmEmail', a.id, 'OK', `${to} → ${cfg.to}`); }
+    const link = base ? `${base.replace(/\/$/, '')}/#/${t.page ?? 'alarms'}` : null;
+    const html = layout({
+      preheader: to === 'ALARM' ? `${a.name} went off` : `${a.name} is back to normal`,
+      title: subject, subtitle: `Alarm · ${new Date(now).toISOString().slice(0, 16).replace('T', ' ')} UTC`,
+      banner: to === 'ALARM'
+        ? { tone: 'bad', headline: `🚨  ${a.name}`, detail: 'This alarm went off.' }
+        : { tone: 'ok', headline: `✅  ${a.name}`, detail: 'Back to normal.' },
+      cards: [card('Details', table([], [
+        ['<b>Target</b>', esc(t.name ?? a.target ?? 'HomeCloud')],
+        ['<b>Value</b>', `${esc(value ?? '—')}`],
+        ['<b>Rule</b>', code(`${a.comparison} ${a.threshold} for ${a.for_minutes} min`)],
+        ['<b>When</b>', esc(new Date(now).toISOString())],
+      ], ['110px']) + (link ? `<p style="margin:14px 0 0 0">${button(link, 'Open in the Console')}</p>` : ''))],
+      footer: 'Sent by HomeCloud through Amazon SES · at most 20 alarm emails an hour',
+    });
+    try { await d.sendEmail({ from: cfg.from, to: cfg.to, subject, text, html }); audit(null, 'alarms', 'SendAlarmEmail', a.id, 'OK', `${to} → ${cfg.to}`); }
     catch (e) { audit(null, 'alarms', 'SendAlarmEmail', a.id, 'FAILED', (e as Error).message.slice(0, 200)); }
   };
 
@@ -106,7 +122,12 @@ export function registerMonitoringRoutes(app: FastifyInstance, d: MonitoringDeps
     const cfg = alertEmail();
     if (!d.sendEmail) throw new HttpError(503, 'Email needs the AWS connection (Hybrid AWS) on this host.');
     if (!EMAIL.test(cfg.from) || !EMAIL.test(cfg.to)) throw new HttpError(400, 'Save a From and a To address first.');
-    try { await d.sendEmail({ from: cfg.from, to: cfg.to, subject: '[HomeCloud] Test email', text: 'If you can read this, HomeCloud alarms can email you.\n\n— HomeCloud (sent through Amazon SES)' }); }
+    const html = layout({
+      preheader: 'HomeCloud can email you.', title: '[HomeCloud] Test email', subtitle: 'Test email',
+      banner: { tone: 'ok', headline: '✅  Email works', detail: 'If you can read this, HomeCloud alarms and the 12-hourly health reports can reach you.' },
+      cards: [], footer: 'Sent by HomeCloud through Amazon SES',
+    });
+    try { await d.sendEmail({ from: cfg.from, to: cfg.to, subject: '[HomeCloud] Test email', text: 'If you can read this, HomeCloud alarms and health reports can email you.\n\n— HomeCloud (sent through Amazon SES)', html }); }
     catch (e) { throw new HttpError(502, (e as Error).message.slice(0, 300)); }
     audit(req, who(req), 'TestAlertEmail', null, 'OK', cfg.to);
     return { ok: true };

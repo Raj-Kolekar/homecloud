@@ -73,6 +73,6 @@ read the logs, fix what is safe to fix, validate once, keep the fix log up to da
 5. Report: plain text, at most ~60 lines. Start with one summary line. Then per finding: what happened, 1-2 evidence
    lines, the cause, what you did, the validation, and the count ("2x in 7 days"). Then "NEEDS YOU" items with a
    concrete next step for the owner, commits made + the push command (or "No commits"), and anything you skipped and
-   why. Send it with `ops-report` (stdin). After ~90 s check `ops-status --json`: `report.claudeEmailedAt` set means it
+   why. Format: ALL-CAPS section headings (SUMMARY, FINDINGS, NEEDS YOU, COMMITS, SKIPPED), `- ` bullets, `code` in backticks; the email turns these into headings, lists and code. Send it with `ops-report` (stdin). After ~90 s check `ops-status --json`: `report.claudeEmailedAt` set means it
    was mailed; if `lastError` is set or email is off, say so in your final message.
 6. End with a 3-line summary: result, fixes/commits, what needs the owner.

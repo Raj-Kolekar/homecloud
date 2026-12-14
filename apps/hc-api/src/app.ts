@@ -42,6 +42,7 @@ import { SdkAws, type AwsApi } from './aws/client.ts';
 import { registerAwsRoutes } from './aws/routes.ts';
 import { registerBackupRoutes } from './backup/routes.ts';
 import { createOps } from './ops/service.ts';
+import type { OutboundEmail } from './email.ts';
 import { registerUpdateRoutes } from './updates/routes.ts';
 import { registerAssistantRoutes } from './assistant/routes.ts';
 import { volumeName } from './storage/store.ts';
@@ -662,7 +663,7 @@ export function buildApp({ config, db, store, docker, aws, awsClock }: Deps): Fa
   // ------------------------------------------------------------ Phase 6: app services
   const ntfy = config.ntfyUrl ? new Ntfy(config.ntfyUrl) : null;
   // Phase 10 alarm email and the ops health report: SES through the AWS account guard (absent without AWS).
-  const sendEmail = config.aws.enabled ? async (m: { from: string; to: string; subject: string; text: string }) => {
+  const sendEmail = config.aws.enabled ? async (m: OutboundEmail) => {
     const api = await awsSide.guardedApi();
     if (typeof api === 'string') throw new Error(api);
     await api.sendEmail(m);

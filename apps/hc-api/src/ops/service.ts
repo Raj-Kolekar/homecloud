@@ -7,6 +7,7 @@
 // when the run said it started), so a closed Claude app never means no email. At most EMAIL_TRIES sends per report;
 // no endless retries. Escalations also push to the phone (ntfy) at once.
 import { getSetting, setSetting, type Db } from '../db.ts';
+import type { OutboundEmail } from '../email.ts';
 import { ESCALATE, FixLog } from './fixlog.ts';
 import { renderReport } from './report.ts';
 import { runSweep, type SweepDeps, type SweepResult } from './sweep.ts';
@@ -39,7 +40,7 @@ export interface OpsDeps {
   timeZone: string;
   now?: () => Date;
   /** Absent when AWS (SES) isn't set up on this host. */
-  sendEmail?: (m: { from: string; to: string; subject: string; text: string }) => Promise<void>;
+  sendEmail?: (m: OutboundEmail) => Promise<void>;
   push: (title: string, message: string) => Promise<void>;
 }
 
@@ -98,14 +99,14 @@ export function createOps(d: OpsDeps) {
       ? (st.claimedAt ? `The Claude run started at ${new Date(st.claimedAt).toISOString()} but has not reported yet; this is the sweep's own report.`
         : `No Claude follow-up arrived within ${FALLBACK_MIN} minutes (Claude app closed or the laptop asleep?). This is the sweep's own report; a follow-up is mailed separately if it arrives later.`)
       : undefined;
-    const { subject, text } = renderReport({
+    const { subject, text, html } = renderReport({
       sweep: getSetting<SweepResult | null>(d.db, KEYS.last, null), log7d: fixLog.recent(t - ESCALATE.days * 86_400_000),
       claudeText: kind === 'claude' ? st.claudeText : null, ...(fallbackNote ? { fallbackNote } : {}), timeZone: d.timeZone,
       consoleUrl: getSetting<string | null>(d.db, 'consoleUrl', null),
     });
     const fresh = report() ?? st;
     try {
-      await d.sendEmail!({ ...target, subject, text });
+      await d.sendEmail!({ ...target, subject, text, html });
       setSetting(d.db, KEYS.report, { ...fresh, ...(kind === 'claude' ? { claudeEmailedAt: t } : { sweepEmailedAt: t }), tries: 0, lastTryAt: t, lastError: null });
       d.audit('ops', 'SendHealthReport', st.slot, 'OK', `${kind} → ${target.to}`);
     } catch (e) {
