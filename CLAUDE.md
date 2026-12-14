@@ -39,7 +39,9 @@ Each phase must end **demoable** (MVP first, grow later).
   `src/assistant/` = Phase 9 Assistant (ADR-0010: Ollama client, docs index in SQLite, chat with gate/tools, eval set;
   `hc-ai` runs with the compose profile `ai`; Console: pages/Assistant.tsx, components/HelpChat.tsx + assistant-chat.tsx) ·
   `src/auth/access.ts` = Phase 10 users/roles/invites (ADR-0011; Read-only rule in `viewerRefusal`) · `src/compute/dns.ts`
-  + `autoscaling.ts` and `src/backup/logarchive.ts` = Phase 10 (ADR-0012) · `aws/cfn/` = CloudFormation templates (cfn-lint in CI) · `apps/hc-cli` (`hc`, SigV4 with an API key; signer in `@homecloud/shared/sigv4`, Node only) ·
+  + `autoscaling.ts` and `src/backup/logarchive.ts` = Phase 10 (ADR-0012) · `src/ops/` = 12-hourly health sweep (safe
+  restarts only), fix log in settings (3rd repeat in 7 days = escalated, never auto-fixed), report email; `ops-*` CLI;
+  Claude scheduled run + `scripts/ops/deploy-local.sh` (runbook `docs/runbooks/health-sweep.md`) · `aws/cfn/` = CloudFormation templates (cfn-lint in CI) · `apps/hc-cli` (`hc`, SigV4 with an API key; signer in `@homecloud/shared/sigv4`, Node only) ·
   `apps/hc-netd` (host-network container, NET_ADMIN: applies hc-api's ruleset to iptables) · `hc-lb` (Traefik, config file from hc-api) ·
   `apps/console` (React + Tailwind v4, nginx) · `stacks/console.yml`
 - Subnet bridges use `gateway_mode_ipv4=nat-unprotected` (Docker 28 raw-table drops would block same-VPC traffic);

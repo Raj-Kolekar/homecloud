@@ -252,13 +252,13 @@ function AlertEmail() {
     catch (e) { toast((e as Error).message, 'error'); } finally { setBusy(false); }
   };
   return (
-    <Section icon={<Mail size={15} />} title="Alarm email" sub="Alarms also email you through Amazon SES (AWS: SES, about $0.10 per 1 000 emails). At most 20 an hour.">
+    <Section icon={<Mail size={15} />} title="Alarm email + health reports" sub="Alarms and the 12-hourly health report (00:00 and 12:00) email you through Amazon SES (about $0.10 per 1 000 emails). Alarms: at most 20 an hour.">
       {!cfg ? <Skeleton className="h-24" /> : !cfg.available ? <div className="text-[12.5px] text-muted">Needs the AWS connection (Hybrid AWS → AWS stacks) on this host.</div> : (
         <div className="grid gap-3">
           <ol className="m-0 pl-5 text-[12.5px] text-muted grid gap-1">
             <li>AWS console → Amazon SES (region ap-south-1) → Identities → <b>Create identity</b> → Email address. Do it for the From address and for your own address, and click the link SES emails you.</li>
             <li>Redeploy <b>hc-guardrails</b> (AWS stacks page) once, so the homecloud key may send email.</li>
-            <li>While SES is in its sandbox it only sends to verified addresses, which is exactly what alarms need.</li>
+            <li>While SES is in its sandbox it only sends to verified addresses, which is exactly what alarms and health reports need. Step by step: docs/runbooks/health-sweep.md.</li>
           </ol>
           <div className="grid sm:grid-cols-2 gap-3">
             <Field label="From (verified in SES)" error={bad(from)}><input className={fieldCls(bad(from))} value={from} placeholder="alerts@example.com" onChange={(e) => setFrom(e.target.value.trim())} /></Field>

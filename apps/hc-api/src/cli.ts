@@ -5,6 +5,8 @@
 //   ... backup-list | backup-restore --run <id>   (Phase 8.1: restores into /data/restore/<id>/, never over live data)
 //   ... assistant-eval [--answers]   (Phase 9: retrieval + off-topic gate on the evaluation set; --answers also asks the model)
 //   ... logs-decrypt --in <day>.jsonl.gz.enc [--out file]   (Phase 10: an archived log day, after restoring it in S3)
+//   ... ops-status | ops-sweep [--wait] | ops-check | ops-record | ops-update | ops-claim | ops-report | ops-clear
+//       (12-hourly health sweep + fix log; see src/ops/cli.ts and docs/runbooks/health-sweep.md)
 // The password is typed interactively (never on the command line, so it stays out of shell history).
 import { createInterface } from 'node:readline';
 import { openDb } from './db.ts';
@@ -30,7 +32,13 @@ const db = openDb(process.env.DATA_DIR ?? './data');
 const cmd = process.argv[2];
 const username = arg('username') ?? 'admin';
 
-if (cmd === 'create-admin') {
+if (cmd?.startsWith('ops-')) {
+  const { opsCli, OPS_COMMANDS } = await import('./ops/cli.ts');
+  if (!OPS_COMMANDS.includes(cmd)) { console.error(`Unknown: ${cmd}. One of ${OPS_COMMANDS.join(', ')}`); process.exit(1); }
+  const code = await opsCli(db, cmd, arg, (n) => process.argv.includes(`--${n}`), process.env.HC_TZ || 'Asia/Kolkata');
+  db.close();
+  process.exit(code);
+} else if (cmd === 'create-admin') {
   if (!/^[a-z][a-z0-9._-]{2,31}$/.test(username)) throw new Error('username: 3-32 chars, lowercase letters, digits, . _ -');
   if (db.prepare('SELECT 1 FROM users WHERE username = ?').get(username)) {
     console.error(`User ${username} already exists. Use reset-password.`);
@@ -167,7 +175,7 @@ Then delete ${r} when you're happy.`);
   console.log(`Weakest on-topic match ${lowOn.toFixed(3)}, strongest off-topic ${highOff.toFixed(3)} → ${lowOn > highOff ? `a cut-off of ${((lowOn + highOff) / 2).toFixed(2)} separates them (set AI_GATE)` : 'they overlap: keep the gate below the weakest on-topic one and rely on the system prompt for the rest'}`);
   if (answers) console.log(`Answers with all expected facts: ${factsOk}/${asked}`);
 } else {
-  console.log('Usage: node src/cli.ts <create-admin|reset-password|reset-totp|delete-user|list-users|backup-list|backup-restore|assistant-eval> [--username admin] [--run <id>] [--answers]');
+  console.log('Usage: node src/cli.ts <create-admin|reset-password|reset-totp|delete-user|list-users|backup-list|backup-restore|assistant-eval|ops-status|ops-sweep|…> [--username admin] [--run <id>] [--answers]');
   process.exit(cmd ? 1 : 0);
 }
 db.close();

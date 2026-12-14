@@ -1,6 +1,12 @@
 // Minimal Docker Engine API client. hc-api never touches /var/run/docker.sock directly: it talks to
 // docker-socket-proxy, which only allows the endpoint groups listed in stacks/console.yml (ADR-0004).
 export interface ContainerSummary { id: string; name: string; image: string; state: string; status: string; service: string | null }
+export interface ContainerInspect {
+  id: string; status: string; restartCount: number; exitCode: number; oomKilled: boolean;
+  startedAt: number | null; finishedAt: number | null; error: string | null;
+  /** healthy | unhealthy | starting, or null without a healthcheck; healthOutput = the last failing check's output. */
+  health: string | null; healthOutput: string | null;
+}
 export interface DiskUsage { images: number; containers: number; buildCache: number; volumes: number }
 export const GATEWAY_MODE = 'nat-unprotected';
 
@@ -316,6 +322,25 @@ export class Docker {
       status: c.Status,
       service: c.Labels['hc.platform'] ?? null,
     }));
+  }
+
+  /** Ops health sweep: crash evidence for one container (restart count, OOM, last health check). null = no such container. */
+  async inspect(name: string): Promise<ContainerInspect | null> {
+    try {
+      const i = await this.req<{
+        Id: string; RestartCount: number;
+        State: { Status: string; ExitCode: number; OOMKilled: boolean; StartedAt: string; FinishedAt: string; Error?: string; Health?: { Status: string; FailingStreak?: number; Log?: { ExitCode: number; Output: string }[] } };
+      }>('GET', `/containers/${encodeURIComponent(name)}/json`);
+      const last = i.State.Health?.Log?.at(-1);
+      return {
+        id: i.Id.slice(0, 12), status: i.State.Status, restartCount: i.RestartCount, exitCode: i.State.ExitCode, oomKilled: i.State.OOMKilled,
+        startedAt: Date.parse(i.State.StartedAt) || null, finishedAt: Date.parse(i.State.FinishedAt) || null, error: i.State.Error || null,
+        health: i.State.Health?.Status ?? null, healthOutput: last && last.ExitCode !== 0 ? last.Output.trim().slice(0, 300) : null,
+      };
+    } catch (e) {
+      if (e instanceof DockerError && e.status === 404) return null;
+      throw e;
+    }
   }
 
   async restart(name: string): Promise<void> {

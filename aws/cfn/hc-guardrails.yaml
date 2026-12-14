@@ -15,6 +15,17 @@ Parameters:
     AllowedPattern: '^[^@\s]+@[^@\s]+\.[^@\s]+$'
     ConstraintDescription: An e-mail address for budget alerts.
     Description: Where budget alerts go (your own address).
+  SesIdentity:
+    Type: String
+    Default: ""
+    AllowedPattern: '^$|^[^@\s]+@[^@\s]+\.[^@\s]+$'
+    ConstraintDescription: Empty, or the one verified SES e-mail identity HomeCloud may send from (and to).
+    Description: >-
+      Optional. The verified SES identity (your personal address) for alarm and health-report email. When set, the
+      homecloud user may send only from/to that identity; empty = any identity verified in this account and region.
+
+Conditions:
+  HasSesIdentity: !Not [!Equals [!Ref SesIdentity, ""]]
 
 Resources:
   # ---------------------------------------------------------------- budget: 50 / 80 / 100 % of actual, 100 % forecast
@@ -241,10 +252,14 @@ Resources:
             Condition:
               StringLike: { "s3:prefix": ["homecloud/*"] }
           - Sid: AlarmEmail
-            # Phase 10 (ADR-0012): alarm emails through SES, from identities verified in this account and region only.
+            # Phase 10 (ADR-0012) alarm emails + the 12-hourly health report, through SES. With SesIdentity set, only that
+            # one verified identity (use the same address as sender and recipient).
             Effect: Allow
             Action: ses:SendEmail
-            Resource: !Sub arn:${AWS::Partition}:ses:${AWS::Region}:${AWS::AccountId}:identity/*
+            Resource: !If
+              - HasSesIdentity
+              - !Sub arn:${AWS::Partition}:ses:${AWS::Region}:${AWS::AccountId}:identity/${SesIdentity}
+              - !Sub arn:${AWS::Partition}:ses:${AWS::Region}:${AWS::AccountId}:identity/*
           - Sid: CostsRead
             Effect: Allow
             Action:

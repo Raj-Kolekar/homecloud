@@ -41,6 +41,7 @@ import { Readable } from 'node:stream';
 import { SdkAws, type AwsApi } from './aws/client.ts';
 import { registerAwsRoutes } from './aws/routes.ts';
 import { registerBackupRoutes } from './backup/routes.ts';
+import { createOps } from './ops/service.ts';
 import { registerUpdateRoutes } from './updates/routes.ts';
 import { registerAssistantRoutes } from './assistant/routes.ts';
 import { volumeName } from './storage/store.ts';
@@ -55,7 +56,7 @@ interface SessionRow { id_hash: string; user_id: number; totp_ok: number; create
 
 declare module 'fastify' {
   interface FastifyRequest { user?: UserRow; session?: SessionRow; sigv4?: boolean; rawBody?: string; apiKey?: string }
-  interface FastifyInstance { netReconciler: NetReconciler; computeReconciler: ComputeReconciler; storage: { start: () => void; stop: () => void }; monitoring: { start: () => void; stop: () => void }; appsvc: AppSvc; stacks: StackEngine; backups: ReturnType<typeof registerBackupRoutes>; updates: ReturnType<typeof registerUpdateRoutes>; assistant: ReturnType<typeof registerAssistantRoutes>; awsSide: { start: () => void; stop: () => void; tick: () => Promise<void> } }
+  interface FastifyInstance { netReconciler: NetReconciler; computeReconciler: ComputeReconciler; storage: { start: () => void; stop: () => void }; monitoring: { start: () => void; stop: () => void }; appsvc: AppSvc; stacks: StackEngine; backups: ReturnType<typeof registerBackupRoutes>; updates: ReturnType<typeof registerUpdateRoutes>; assistant: ReturnType<typeof registerAssistantRoutes>; awsSide: { start: () => void; stop: () => void; tick: () => Promise<void> }; ops: ReturnType<typeof createOps> }
 }
 
 const COOKIE = 'hc_session';
@@ -660,6 +661,12 @@ export function buildApp({ config, db, store, docker, aws, awsClock }: Deps): Fa
 
   // ------------------------------------------------------------ Phase 6: app services
   const ntfy = config.ntfyUrl ? new Ntfy(config.ntfyUrl) : null;
+  // Phase 10 alarm email and the ops health report: SES through the AWS account guard (absent without AWS).
+  const sendEmail = config.aws.enabled ? async (m: { from: string; to: string; subject: string; text: string }) => {
+    const api = await awsSide.guardedApi();
+    if (typeof api === 'string') throw new Error(api);
+    await api.sendEmail(m);
+  } : null;
   appsvc = registerAppSvcRoutes(app, {
     db, audit, log: app.log, docker, kms: config.kmsUrl ? new Kms(config.kmsUrl) : null, sqs: config.sqsUrl ? new Sqs(config.sqsUrl) : null,
     ntfy, vpceToken: config.vpceToken, net: netStore, compute: computeStore, computeReconciler,
@@ -674,11 +681,7 @@ export function buildApp({ config, db, store, docker, aws, awsClock }: Deps): Fa
     vm: config.vmUrl ? new Vm(config.vmUrl) : null, vl: config.vlUrl ? new Vl(config.vlUrl) : null, ntfy,
     publish: (id, subject, message) => svc6.publish(id, subject, message),
     topicExists: (id) => { try { svc6.topics.get(id); return true; } catch { return false; } },
-    ...(config.aws.enabled ? { sendEmail: async (m: { from: string; to: string; subject: string; text: string }) => {
-      const api = await awsSide.guardedApi();
-      if (typeof api === 'string') throw new Error(api);
-      await api.sendEmail(m);
-    } } : {}),
+    ...(sendEmail ? { sendEmail } : {}),
     metricsText: async () => {
       const mem = readMeminfo();
       const buckets = await storage.buckets().catch(() => []);
@@ -750,6 +753,48 @@ export function buildApp({ config, db, store, docker, aws, awsClock }: Deps): Fa
     },
   });
   app.decorate('updates', updates);
+
+  // ------------------------------------------------------------ ops: 12-hourly health sweep, fix log, report email
+  const ops = createOps({
+    db, log: app.log, timeZone: config.aws.timeZone, now: awsClock,
+    audit: (actor, action, resource, result, detail) => audit(null, actor, action, resource, result, detail),
+    ...(sendEmail ? { sendEmail } : {}),
+    push: async (title, message) => {
+      const topic = getSetting<string | null>(db, 'ntfyTopic', null);
+      if (ntfy && topic) await ntfy.push(topic, { title, message, priority: 'high', tags: ['stethoscope'] });
+    },
+    sweep: {
+      containers: () => docker.containers('hc.platform'),
+      inspect: (name) => docker.inspect(name),
+      restart: (name) => docker.restart(name),
+      health: () => health.refresh(),
+      workloads: () => ({
+        failedInstances: computeStore.instanceRows().filter((i) => i.desired === 'running' && i.state === 'failed').map((i) => i.name),
+        failedServices: computeStore.serviceRows().filter((x) => !x.deleting && x.state === 'failed').map((x) => x.name),
+      }),
+      ...(config.vlUrl ? { errorLines: async (since: number) => {
+        // One LogsQL stats query: lines that mention an error per container since `since` (stderr alone is noise:
+        // Garage and local-kms log everything there).
+        const query = 'i(error) or i(panic) or i(fatal) or i(exception) or i(unhealthy) or level:error | stats by (container_name) count() hits';
+        const q = new URLSearchParams({ query, start: new Date(since).toISOString() });
+        const r = await fetch(`${config.vlUrl!.replace(/\/$/, '')}/select/logsql/query?${q}`, { signal: AbortSignal.timeout(15_000) });
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        const out: Record<string, number> = {};
+        for (const line of (await r.text()).split('\n')) {
+          if (!line.trim()) continue;
+          const j = JSON.parse(line) as { container_name?: string; hits?: string };
+          if (j.container_name) out[j.container_name] = Number(j.hits ?? 0);
+        }
+        return out;
+      } } : {}),
+      expected: [...PLATFORM_SERVICES, ...(config.updater ? ['hc-updater'] : []), ...(config.ai ? ['hc-ai'] : [])],
+      noRestart: {
+        'hc-api': 'hc-api does not restart itself; the Claude run reads its logs',
+        'hc-ai': 'hc-ai restarts belong to the GPU watchdog (ADR-0010, max 3 a day)',
+      },
+    },
+  });
+  app.decorate('ops', ops);
   app.decorate('awsSide', { start: awsSide.start, stop: awsSide.stop, tick: awsSide.tick });
 
   // ------------------------------------------------------------ Phase 6 Part B: stacks

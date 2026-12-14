@@ -337,3 +337,11 @@ v1 phases were: 1 cloudflared/Traefik/Keycloak/Postgres/Valkey/MinIO/NATS · 2 S
   Removed: 7 unused shared exports, 8 unused Console imports, the unused autoscaler decoration, the retired Phase 0
   smoke page (`stacks/smoke.yml`, `config/landing/`)
 
+## Ops: 12-hourly health check (2026-12-14, owner request) · [runbook](runbooks/health-sweep.md)
+- [x] hc-api sweep at 00:00 / 12:00 IST: platform containers (state, healthcheck, crashes since last sweep, OOM),
+  platform checks, error-like log lines; safe restarts only (not hc-api / hc-ai / crash loops, ≤ 3 per container a day), validated
+- [x] Fix log (settings JSON, no migration) with signature counts; 3rd time in 7 days = escalated (ntfy + "NEEDS YOU"), `ops-clear`
+- [x] Report email through SES (same switch/addresses as alarm email); fallback when the Claude run doesn't report
+- [x] `ops-*` CLI, `scripts/ops/deploy-local.sh` (fast-forward only, refuses new migrations, rolls back), hc-guardrails `SesIdentity`
+- [x] Claude scheduled task `homecloud-health-check` (00:10 / 12:10), prompt in `runbooks/health-sweep-task-prompt.md`
+- [ ] 👤 SES: verify your address, update hc-guardrails with `SesIdentity`, turn on email in Settings, send a test (runbook)
