@@ -13,11 +13,11 @@ read the logs, fix what is safe to fix, validate once, keep the fix log up to da
 
 - Repo (Windows): `C:\Users\rajko\Desktop\Personal Project\homecloud`, branch `dev`. Read its `CLAUDE.md` first: its rules apply.
 - Live stack: WSL distro `Ubuntu-24.04`, checkout `~/homecloud` (its `origin` is the Windows repo), compose file
-  `~/homecloud/stacks/console.yml`. Run WSL commands from Bash as `wsl.exe -d Ubuntu-24.04 -- bash -lc '<command>'`.
+  `~/homecloud/stacks/console.yml`. Run WSL commands from Bash as `wsl.exe -d Ubuntu-24.04 --exec bash -lc '<command>'` (`--exec`: no second shell, so `$vars` reach WSL intact).
 - Ops CLI (inside hc-api): `docker exec -i hc-api node src/cli.ts <command>`. Commands: `ops-status [--json]`,
   `ops-sweep --wait`, `ops-check --signature S`, `ops-record` (JSON on stdin), `ops-update --id ID` (JSON on stdin),
   `ops-claim`, `ops-report` (text on stdin). Write JSON/text to a file in your scratchpad and redirect it into the
-  command (`wsl.exe -d Ubuntu-24.04 -- docker exec -i hc-api node src/cli.ts ops-report < "<file>"`).
+  command (`wsl.exe -d Ubuntu-24.04 --exec docker exec -i hc-api node src/cli.ts ops-report < "<file>"`).
 - hc-agent: Windows scheduled task `HomeCloud-Agent` (Node, runs `apps\hc-agent\src\main.ts` from the Windows repo),
   log `C:\ProgramData\HomeCloud\logs\hc-agent.log` (JSON lines).
 
@@ -64,7 +64,7 @@ read the logs, fix what is safe to fix, validate once, keep the fix log up to da
      and report instead.
    - Commit only your files: `git add <files>`, message `fix(ops): <what> (<signature>)` + a body with the evidence,
      ending with the Co-Authored-By line your environment specifies.
-   - Deploy: `wsl.exe -d Ubuntu-24.04 -- bash -lc 'bash ~/homecloud/scripts/ops/deploy-local.sh'`. Exit 4 = the
+   - Deploy: `wsl.exe -d Ubuntu-24.04 --exec bash -lc 'bash ~/homecloud/scripts/ops/deploy-local.sh'`. Exit 4 = the
      version has database migrations: not deployed, report it (the owner installs it, ADR-0009). Exit 5 = came up
      unhealthy and rolled back: `git revert --no-edit <your commit>` in the Windows repo and report. Exit 2 = the
      deploy copy is not clean: report. If you changed `apps/hc-agent`, restart the `HomeCloud-Agent` task.
