@@ -12,7 +12,7 @@ import { z } from 'zod';
 import { cidr, containsIp, ENDPOINT_HOSTS, parseEnvValue, checkQueueName, type ParamType, type QueueView, type SecretView } from '@homecloud/shared';
 import { getSetting, type Db } from '../db.ts';
 import type { Docker } from '../docker.ts';
-import { HttpError, type NetStore } from '../net/store.ts';
+import { HttpError, networkOf, type NetStore } from '../net/store.ts';
 import type { ComputeStore } from '../compute/store.ts';
 import { accessOf } from '../auth/access.ts';
 import type { ComputeReconciler } from '../compute/reconciler.ts';
@@ -170,7 +170,7 @@ export function registerAppSvcRoutes(app: FastifyInstance, d: AppSvcDeps): AppSv
   // ------------------------------------------------------------ VPC endpoints
   const endpointNetworks = (): Set<string> => {
     const on = new Set(net.vpcRows().filter((v) => v.endpoints).map((v) => v.id));
-    return new Set(net.subnetRows().filter((s) => on.has(s.vpc_id) && s.docker_network_id && (s.state === 'available' || s.state === 'drifted')).map((s) => `hc-subnet-${s.id}`));
+    return new Set(net.subnetRows().filter((s) => on.has(s.vpc_id) && s.docker_network_id && (s.state === 'available' || s.state === 'drifted')).map((s) => networkOf(s.id)));
   };
   /** The caller's address → its VPC (VPC ranges never overlap). */
   const vpcOf = (ip: string): { id: string; name: string; endpoints: boolean } | null => {

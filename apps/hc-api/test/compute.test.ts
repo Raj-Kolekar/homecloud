@@ -10,18 +10,18 @@ import { HostStore } from '../src/hoststore.ts';
 import { hashPassword, totp } from '../src/auth/crypto.ts';
 import { GUARD } from '../src/compute/reconciler.ts';
 import { renderLb } from '../src/compute/lb.ts';
-import { checkImageRef, checkQuota, SIZES } from '@homecloud/shared';
+import { checkImageRef, checkQuota, ENDPOINT_HOSTS, SIZES } from '@homecloud/shared';
 import type { Config } from '../src/config.ts';
 import { asDocker, fakeDocker } from './fake-docker.ts';
 
 GUARD.drainMs = 0; // tests step the reconciler by hand
 
-async function stack(opts: { ramGiB?: number; lb?: boolean } = {}) {
+async function stack(opts: { ramGiB?: number; lb?: boolean; vpceToken?: string } = {}) {
   const lbDir = opts.lb ? mkdtempSync(join(tmpdir(), 'hc-lb-test-')) : null;
   const config: Config = {
     port: 0, host: '127.0.0.1', dataDir: ':memory:', agentToken: 'c'.repeat(40), dockerUrl: 'http://x', consoleHealthUrl: null,
     sessionIdleMin: 30, cookieSecure: false, defaultWorkloadRamGiB: opts.ramGiB ?? 2.5, reservedCidrs: ['192.168.1.0/24'],
-    lbDir, lbApiUrl: null, lbContainer: opts.lb ? 'hc-lb' : null, garage: null, s3PublicEndpoint: 'http://127.0.0.1:3900', vmUrl: null, vlUrl: null, ntfyUrl: null, kmsUrl: null, sqsUrl: null, vpceToken: null, updater: null, aws: { enabled: false, region: 'ap-south-1', accountId: null, templateDir: 'aws/cfn', stopAt: '23:00', timeZone: 'Asia/Kolkata' },
+    lbDir, lbApiUrl: null, lbContainer: opts.lb ? 'hc-lb' : null, garage: null, s3PublicEndpoint: 'http://127.0.0.1:3900', vmUrl: null, vlUrl: null, ntfyUrl: null, kmsUrl: null, sqsUrl: null, vpceToken: opts.vpceToken ?? null, updater: null, aws: { enabled: false, region: 'ap-south-1', accountId: null, templateDir: 'aws/cfn', stopAt: '23:00', timeZone: 'Asia/Kolkata' },
   };
   const db = openDb(':memory:');
   db.prepare('INSERT INTO users (username, pass_hash, created_at) VALUES (?, ?, ?)').run('tester', hashPassword('test-password-123'), Date.now());
@@ -207,6 +207,20 @@ test('subnet with workloads cannot be deleted; delete service removes its copies
   assert.equal((await app.inject({ method: 'DELETE', url: `/v1/subnets/${priv.id}`, headers: h })).statusCode, 200);
   await app.netReconciler.reconcile();
   assert.equal(((await get('/v1/subnets')) as { id: string }[]).some((s) => s.id === priv.id), false);
+});
+
+test('VPC endpoints: hc-lb joins the real subnet networks with the endpoint names, and leaves when turned off', async () => {
+  const { app, docker, h, pub, priv, tick } = await stack({ lb: true, vpceToken: 't'.repeat(40) });
+  const set = (enabled: boolean) => app.inject({ method: 'PUT', url: `/v1/vpcs/${pub.vpcId}/endpoints`, headers: h, payload: { enabled } });
+  assert.equal((await set(true)).statusCode, 200);
+  await tick();
+  const real = new Set([...docker.nets.values()].map((n) => n.name));
+  const joined = [...docker.lbNets].filter((n) => n !== 'hc-platform').sort();
+  assert.deepEqual(joined, [`hc-${pub.id}`, `hc-${priv.id}`].sort());
+  assert.ok(joined.every((n) => real.has(n)), 'only networks that exist in Docker');
+  assert.deepEqual(docker.lbAliases.get(`hc-${pub.id}`), [...ENDPOINT_HOSTS]);
+  await set(false); await tick();
+  assert.deepEqual([...docker.lbNets], ['hc-platform']);
 });
 
 test('renderLb: API router only for the platform pool; empty services are left out', () => {
