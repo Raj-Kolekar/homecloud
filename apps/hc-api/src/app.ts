@@ -73,7 +73,7 @@ export function buildApp({ config, db, store, docker, aws, awsClock }: Deps): Fa
   const quiet = { logLevel: 'warn' as const };
   // Name slow requests in the log (the default "request completed" line has no route). Long-polls/streams and the
   // reachability check are slow by design.
-  const SLOW_OK = ['/v1/host/stream', '/v1/agent/commands', '/v1/reachability', '/v1/assistant/chat']; // + streamed answers
+  const SLOW_OK = ['/v1/host/stream', '/v1/agent/commands', '/v1/netd/ruleset', '/v1/reachability', '/v1/assistant/chat']; // + streamed answers
   app.addHook('onResponse', async (req, reply) => {
     const ms = reply.elapsedTime;
     const route = req.routeOptions.url ?? req.url.split('?')[0];
@@ -504,7 +504,7 @@ export function buildApp({ config, db, store, docker, aws, awsClock }: Deps): Fa
     const ndAge = nd ? Math.round((Date.now() - nd.at) / 1000) : null;
     items.push({
       name: 'hc-netd',
-      state: !nd ? 'down' : !nd.ok ? 'degraded' : ndAge !== null && ndAge > 20 ? 'degraded' : 'ok',
+      state: !nd ? 'down' : !nd.ok ? 'degraded' : ndAge !== null && ndAge > 45 ? 'degraded' : 'ok',
       latencyMs: null,
       detail: !nd ? 'never reported (firewall rules not applied)' : `${nd.message} · ${ndAge} s ago`,
     });

@@ -159,7 +159,7 @@ in such a network couldn't be reached from the API subnet. So we don't rely on D
 | **Data model** | hc-api migration 2 | `vpcs`, `subnets`, `security_groups`, `sg_rules` with AWS-style IDs (`vpc-…`, `subnet-…`, `sg-…`) and tags |
 | **API** | `/v1/vpcs`, `/v1/subnets`, `/v1/security-groups` | CRUD + validation errors in plain words (e.g. "overlaps home-vpc 10.10.0.0/16") + audit |
 | **Network reconciler** | hc-api, every 5 s | Make Docker networks match the subnets; mark *Drifted* and repair if a network is changed or deleted outside HomeCloud |
-| **hc-netd** | new container, `network_mode: host`, only `NET_ADMIN` + `NET_RAW` | **Pulls** the desired rule set from hc-api (token, like hc-agent) and applies it atomically with `iptables-restore` into `HC-VPC` / `HC-SG-*` chains. hc-api itself never gets `NET_ADMIN` |
+| **hc-netd** | new container, `network_mode: host`, only `NET_ADMIN` + `NET_RAW` | **Pulls** the desired rule set from hc-api (token, like hc-agent; a long poll answered when the rules change, since 2026-12-16) and applies it atomically with `iptables-restore` into `HC-VPC` / `HC-SG-*` chains. hc-api itself never gets `NET_ADMIN` |
 | **Reachability check** | hc-api + Console | Runs a tiny throwaway probe container in a subnet and tests "internet?", "other subnet?", "port X on Y?". Our version of the AWS *Reachability Analyzer*, and the Phase 2 demo |
 | **Console** | VPCs, Subnets, Security groups pages | VPC list + detail with a **CIDR map**, create forms with live CIDR validation (`CidrInput`), subnet type explainer, SG rule editor, reachability panel |
 

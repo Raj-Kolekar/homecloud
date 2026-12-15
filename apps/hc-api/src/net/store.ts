@@ -39,10 +39,20 @@ export class NetStore {
   private db: Db;
   private reserved: string[];
 
+  private listeners = new Set<() => void>();
+
   constructor(db: Db, homeLan: string[] = ['192.168.1.0/24']) {
     this.db = db;
     this.reserved = homeLan;
   }
+
+  /** Calls `fn` after any write that can change the firewall rules. Returns the function that stops it. */
+  onChange(fn: () => void): () => void {
+    this.listeners.add(fn);
+    return () => { this.listeners.delete(fn); };
+  }
+  /** Every method below that writes ends with this: hc-netd is waiting for it (net/routes.ts). */
+  private changed(): void { for (const fn of [...this.listeners]) fn(); }
 
   // ------------------------------------------------------------ VPCs
   vpcRows(): VpcRow[] {
@@ -68,6 +78,7 @@ export class NetStore {
     if (!check.ok || !check.cidr) throw new HttpError(400, check.problems.join(' '));
     const row: VpcRow = { id: newId('vpc'), name, cidr: check.cidr.text, tags: JSON.stringify(tags), created_at: Date.now(), endpoints: 0 };
     this.db.prepare('INSERT INTO vpcs (id, name, cidr, tags, created_at) VALUES (?, ?, ?, ?, ?)').run(row.id, row.name, row.cidr, row.tags, row.created_at);
+    this.changed();
     return row;
   }
 
@@ -78,6 +89,7 @@ export class NetStore {
       throw new HttpError(409, `Delete its ${v.subnets} subnet(s) and ${v.securityGroups} security group(s) first.`);
     }
     this.db.prepare('DELETE FROM vpcs WHERE id = ?').run(id);
+    this.changed();
     return row;
   }
 
@@ -123,6 +135,7 @@ export class NetStore {
     };
     this.db.prepare('INSERT INTO subnets (id, vpc_id, name, cidr, type, state, tags, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
       .run(row.id, row.vpc_id, row.name, row.cidr, row.type, row.state, row.tags, row.created_at);
+    this.changed();
     return row;
   }
 
@@ -132,12 +145,14 @@ export class NetStore {
     } else {
       this.db.prepare('UPDATE subnets SET state = ?, state_detail = ? WHERE id = ?').run(state, detail, id);
     }
+    this.changed();
   }
 
   removeSubnetRow(id: string): void {
     // Terminated instances are only kept as history (1 h); they must not pin a subnet that is being deleted.
     this.db.prepare("DELETE FROM instances WHERE subnet_id = ? AND desired = 'terminated'").run(id);
     this.db.prepare('DELETE FROM subnets WHERE id = ?').run(id);
+    this.changed();
   }
 
   // ------------------------------------------------------------ security groups
@@ -169,6 +184,7 @@ export class NetStore {
     }
     const row: SgRow = { id: newId('sg'), vpc_id: vpcId, name, description: description.slice(0, 200), created_at: Date.now() };
     this.db.prepare('INSERT INTO security_groups (id, vpc_id, name, description, created_at) VALUES (?, ?, ?, ?, ?)').run(row.id, row.vpc_id, row.name, row.description, row.created_at);
+    this.changed();
     return row;
   }
 
@@ -177,6 +193,7 @@ export class NetStore {
     const usedAsSource = this.db.prepare('SELECT 1 FROM sg_rules WHERE source = ? AND sg_id != ?').get(id, id);
     if (usedAsSource) throw new HttpError(409, 'Another security group uses this one as a source. Remove that rule first.');
     this.db.prepare('DELETE FROM security_groups WHERE id = ?').run(id);
+    this.changed();
     return row;
   }
 
@@ -206,12 +223,14 @@ export class NetStore {
     const row: RuleRow = { id: newId('sgr'), sg_id: sgId, protocol: rule.protocol, port_from: portFrom, port_to: portTo, source, description: (rule.description ?? '').slice(0, 200) };
     this.db.prepare('INSERT INTO sg_rules (id, sg_id, protocol, port_from, port_to, source, description) VALUES (?, ?, ?, ?, ?, ?, ?)')
       .run(row.id, row.sg_id, row.protocol, row.port_from, row.port_to, row.source, row.description);
+    this.changed();
     return row;
   }
 
   removeRule(sgId: string, ruleId: string): void {
     const r = this.db.prepare('DELETE FROM sg_rules WHERE id = ? AND sg_id = ?').run(ruleId, sgId);
     if (!r.changes) throw new HttpError(404, `No rule ${ruleId} in ${sgId}.`);
+    this.changed();
   }
 
   attach(sgId: string, subnetId: string): void {
@@ -219,10 +238,12 @@ export class NetStore {
     const subnet = this.subnetRow(subnetId);
     if (sg.vpc_id !== subnet.vpc_id) throw new HttpError(400, 'The security group and the subnet must be in the same VPC.');
     this.db.prepare('INSERT OR IGNORE INTO sg_attachments (sg_id, subnet_id) VALUES (?, ?)').run(sgId, subnetId);
+    this.changed();
   }
 
   detach(sgId: string, subnetId: string): void {
     this.db.prepare('DELETE FROM sg_attachments WHERE sg_id = ? AND subnet_id = ?').run(sgId, subnetId);
+    this.changed();
   }
 
   ruleRows(): RuleRow[] {

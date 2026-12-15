@@ -135,7 +135,7 @@ Plan: [v2/02-phase-plans.md › Phase 2](v2/02-phase-plans.md). Concepts: [expla
 
 ### 2.D Reconciler + hc-netd 🤖
 - [x] Network reconciler: Docker bridge per subnet (`hc-<8hex>`, labels), drift detection + repair, safe delete, orphan cleanup
-- [x] Rules renderer (`net/rules.ts`) + `apps/hc-netd` (pulls ruleset, `iptables-restore --noflush` into `HC-VPC`/`HC-SG-*`/`HC-NAT`, keeps jumps on top)
+- [x] Rules renderer (`net/rules.ts`) + `apps/hc-netd` (pulls ruleset, `iptables-restore --noflush` into `HC-VPC`/`HC-SG-*`/`HC-NAT`, keeps jumps on top); event-driven since 2026-12-16 (long poll on the ruleset hash: ~0.2 s instead of up to 5 s)
 - [x] Reachability check (busybox probe + listener containers, real TCP connect)
 
 ### 2.E Console 🤖

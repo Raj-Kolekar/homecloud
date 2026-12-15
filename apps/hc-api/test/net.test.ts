@@ -164,3 +164,50 @@ test('renderRuleset: data egress block, same-VPC routing, security group chain, 
   // Stable output -> stable hash (hc-netd only re-applies on change).
   assert.equal(renderRuleset({ vpcs: s.vpcRows(), subnets: s.subnetRows(), rules: s.ruleRows(), attachments: s.attachments() }).hash, rs.hash);
 });
+
+test('hc-netd hears about a change at once: the request waits, then answers with the new rules', async () => {
+  const { app, h } = await signedIn();
+  const agent = { authorization: `Bearer ${TOKEN}` };
+  const ask = async (q = '') => { const t = Date.now(); const r = await app.inject({ url: `/v1/netd/ruleset${q}`, headers: agent }); return { code: r.statusCode, hash: r.statusCode === 200 ? r.json().hash as string : null, ms: Date.now() - t }; };
+  const post = async (url: string, payload: object) => (await app.inject({ method: 'POST', url, headers: h, payload })).json();
+  const fw = async () => (await app.inject({ url: '/v1/network/firewall', headers: h })).json();
+
+  const first = await ask();
+  assert.equal(first.code, 200, 'no `have`: answered at once (also what an older hc-netd sends)');
+  assert.equal((await ask('?have=abc123&wait=5')).hash, first.hash, 'runs something else: answered at once');
+  const quiet = await ask(`?have=${first.hash}&wait=1`);
+  assert.ok(quiet.code === 204 && quiet.ms >= 950, 'nothing changed: 204 after the wait');
+  assert.equal((await fw()).inSync, true, 'asking with the current hash counts as a sign of life');
+
+  const vpc = await post('/v1/vpcs', { name: 'v1', cidr: '10.10.0.0/16' });
+  const subnet = await post('/v1/subnets', { vpcId: vpc.id, name: 'data', cidr: '10.10.2.0/24', type: 'data' });
+  for (let i = 0; i < 50 && (await app.inject({ url: `/v1/vpcs/${vpc.id}`, headers: h })).json().subnets[0].state !== 'available'; i++) await new Promise((r) => setTimeout(r, 20));
+  const sg = await post('/v1/security-groups', { vpcId: vpc.id, name: 'db-sg' });
+  let have = (await ask()).hash!;
+  const changes: [string, () => Promise<unknown>][] = [
+    ['attach', () => post(`/v1/security-groups/${sg.id}/attach`, { subnetId: subnet.id })],
+    ['add rule', () => post(`/v1/security-groups/${sg.id}/rules`, { protocol: 'tcp', portFrom: 5432, source: '10.10.0.0/24' })],
+    ['remove rule', async () => { const g = (await app.inject({ url: '/v1/security-groups', headers: h })).json()[0]; return app.inject({ method: 'DELETE', url: `/v1/security-groups/${sg.id}/rules/${g.rules[0].id}`, headers: h }); }],
+    ['detach', () => post(`/v1/security-groups/${sg.id}/detach`, { subnetId: subnet.id })],
+    ['delete subnet', () => app.inject({ method: 'DELETE', url: `/v1/subnets/${subnet.id}`, headers: h })],
+  ];
+  for (const [what, change] of changes) {
+    const waiting = ask(`?have=${have}&wait=10`);
+    await new Promise((r) => setTimeout(r, 60));
+    const t = Date.now();
+    await change();
+    const r = await waiting;
+    assert.ok(r.code === 200 && r.hash !== have, `${what}: new rules sent`);
+    assert.ok(Date.now() - t < 1500, `${what}: within a moment, not after the wait`);
+    have = r.hash!;
+  }
+
+  // A change that doesn't touch the firewall (an unattached group) keeps it waiting; a restart doesn't wait for it.
+  const idle = ask(`?have=${have}&wait=20`);
+  await post('/v1/security-groups', { vpcId: vpc.id, name: 'other-sg' });
+  const t = Date.now();
+  await new Promise((r) => setTimeout(r, 150));
+  await app.close();
+  assert.equal((await idle).code, 204);
+  assert.ok(Date.now() - t < 3000, 'shutdown is not held up by the open request');
+});

@@ -108,9 +108,9 @@ export class Docker {
   async ensureImage(image: string): Promise<void> {
     try {
       await this.req('GET', `/images/${encodeURIComponent(image)}/json`);
-    } catch {
-      const [repo, tag] = image.split(':');
-      await this.req('POST', `/images/create?fromImage=${encodeURIComponent(repo!)}&tag=${encodeURIComponent(tag ?? 'latest')}`, 120_000);
+    } catch (e) {
+      if (!(e instanceof DockerError) || e.status !== 404) throw e; // Docker itself is in trouble: a download won't help
+      await this.pullImage(image, 120_000);
     }
   }
 
@@ -121,10 +121,14 @@ export class Docker {
       Labels: spec.labels,
       HostConfig: { NetworkMode: spec.network, Memory: spec.memory ?? 32 * 1024 * 1024, CapDrop: ['ALL'], ReadonlyRootfs: true, SecurityOpt: ['no-new-privileges'] },
     });
-    await this.req('POST', `/containers/${c.Id}/start`, 20_000);
-    const info = await this.req<{ NetworkSettings: { Networks: Record<string, { IPAddress: string }> } }>('GET', `/containers/${c.Id}/json`);
-    const ip = Object.values(info.NetworkSettings.Networks)[0]?.IPAddress ?? null;
-    return { id: c.Id, ip };
+    try {
+      await this.req('POST', `/containers/${c.Id}/start`, 20_000);
+      const info = await this.req<{ NetworkSettings: { Networks: Record<string, { IPAddress: string }> } }>('GET', `/containers/${c.Id}/json`);
+      return { id: c.Id, ip: Object.values(info.NetworkSettings.Networks)[0]?.IPAddress || null };
+    } catch (e) {
+      await this.removeContainer(c.Id); // the caller never got the id, so nobody else would remove it
+      throw e;
+    }
   }
 
   async waitAndLogs(id: string, timeoutMs: number): Promise<{ exitCode: number; logs: string }> {
@@ -160,11 +164,23 @@ export class Docker {
     return new Set(list.flatMap((i) => i.RepoTags ?? []));
   }
 
-  async pullImage(ref: string): Promise<void> {
+  /**
+   * Downloads an image. Docker answers 200 at once and then streams one JSON object per line (progress), so the body is
+   * not one JSON document, and a download that fails halfway is only visible as an `error` line in it.
+   */
+  async pullImage(ref: string, timeoutMs = 300_000): Promise<void> {
     const i = ref.lastIndexOf(':');
     const repo = i > 0 ? ref.slice(0, i) : ref;
     const tag = i > 0 ? ref.slice(i + 1) : 'latest';
-    await this.req('POST', `/images/create?fromImage=${encodeURIComponent(repo)}&tag=${encodeURIComponent(tag)}`, 300_000);
+    const res = await fetch(`${this.base}/images/create?fromImage=${encodeURIComponent(repo)}&tag=${encodeURIComponent(tag)}`, { method: 'POST', signal: AbortSignal.timeout(timeoutMs) });
+    const text = await res.text();
+    if (!res.ok) throw new DockerError(res.status, `docker pull ${ref}: HTTP ${res.status} ${text.slice(0, 300)}`);
+    for (const line of text.split('\n')) {
+      if (!line.includes('"error"')) continue;
+      let p: { error?: string };
+      try { p = JSON.parse(line) as { error?: string }; } catch { continue; }
+      if (p.error) throw new DockerError(502, `docker pull ${ref}: ${p.error.slice(0, 300)}`);
+    }
   }
 
   /** Create + start one workload container. Limits and hardening are applied here, in one place. */

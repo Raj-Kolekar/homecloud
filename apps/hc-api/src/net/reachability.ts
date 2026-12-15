@@ -3,14 +3,36 @@
 // tries a real TCP connection, so the answer reflects the firewall rules hc-netd actually applied.
 import { randomBytes } from 'node:crypto';
 import { cidr, contains, type ReachabilityResult } from '@homecloud/shared';
-import type { Docker } from '../docker.ts';
+import { DockerError, type Docker } from '../docker.ts';
 import { networkOf, type NetStore } from './store.ts';
 
 const IMAGE = 'busybox:1.37';
 const INTERNET = { host: '1.1.1.1', port: 80 };
 
+export interface ReachOpts {
+  /** Waits until hc-netd has applied the current rules: 'ok' at once, 'waited', or 'late' when it didn't in time. */
+  firewallReady?: () => Promise<'ok' | 'waited' | 'late'>;
+  /** The real error, for the log; the user gets plain words. */
+  onError?: (e: unknown) => void;
+}
+
+/** Why the check itself couldn't run, in plain words (the raw error goes to the log). */
+export function plainReason(e: unknown): string {
+  if (e instanceof DockerError && e.message.startsWith('docker pull')) return `Couldn't download the small test image (${IMAGE}). Check the laptop's internet connection, then run the check again.`;
+  if ((e as Error)?.name === 'TimeoutError') return 'Docker took too long to answer, usually because the laptop is short of memory for a moment. Run the check again.';
+  return "The test containers couldn't be started. Run the check again; if it keeps happening, look in Logs for hc-api.";
+}
+
+/**
+ * Dials up to 5 times while the answer is an instant "refused" (the listener may still be starting). A firewall DROP gives
+ * no answer at all: nc then waits its full 3 s, and one such wait is enough to call it blocked.
+ */
+const dial = (host: string, port: number) =>
+  `n=0; while [ $n -lt 5 ]; do s=$(date +%s); if nc -w 3 ${host} ${port} </dev/null >/dev/null 2>&1; then echo REACHABLE; exit 0; fi; `
+  + `[ $(( $(date +%s) - s )) -ge 2 ] && break; n=$((n+1)); sleep 0.5; done; echo BLOCKED`;
+
 export async function checkReachability(
-  docker: Docker, store: NetStore, fromSubnetId: string, to: 'internet' | string, port: number | null,
+  docker: Docker, store: NetStore, fromSubnetId: string, to: 'internet' | string, port: number | null, opts: ReachOpts = {},
 ): Promise<ReachabilityResult> {
   const started = Date.now();
   const from = store.subnetRow(fromSubnetId);
@@ -27,6 +49,9 @@ export async function checkReachability(
     if (from.state !== 'available') return { ...result(false, `Subnet ${from.name} isn't ready (${from.state}).`), ok: false };
     await docker.ensureImage(IMAGE);
     steps.push(`probe image ${IMAGE} ready`);
+    // A rule added a second ago may not be in the firewall yet; checking before it is would say "blocked" wrongly.
+    const fw = await opts.firewallReady?.() ?? 'ok';
+    if (fw !== 'ok') steps.push(fw === 'waited' ? 'waited for the firewall to apply your latest change' : 'firewall has not confirmed your latest change yet');
 
     let host = INTERNET.host;
     let p = INTERNET.port;
@@ -42,14 +67,13 @@ export async function checkReachability(
       if (!listener.ip) throw new Error('listener got no IP address');
       host = listener.ip;
       steps.push(`listener on ${target.name} at ${host}:${p}`);
-      await new Promise((r) => setTimeout(r, 400));
     } else {
       steps.push(`target ${host}:${p} (Cloudflare, on the internet)`);
     }
 
     const probe = await docker.runProbe({
       name: `hc-probe-${tag}-dial`, image: IMAGE, network: networkOf(from.id), labels,
-      cmd: ['sh', '-c', `if nc -w 3 ${host} ${p} </dev/null >/dev/null 2>&1; then echo REACHABLE; else echo BLOCKED; fi`],
+      cmd: ['sh', '-c', dial(host, p)],
     });
     cleanup.push(probe.id);
     steps.push(`probe in ${from.name}${probe.ip ? ` at ${probe.ip}` : ''} dials ${host}:${p}`);
@@ -70,12 +94,13 @@ export async function checkReachability(
           return portOk && srcs.some((src) => contains(cidr(src), cidr(from.cidr)));
         });
         if (!allowed) return result(false, `Blocked by the security group(s) on ${target.name}: no rule allows ${from.cidr} on port ${p}.`);
-        return result(false, `A security group rule allows ${from.cidr} on port ${p}, but nothing answered within 3 seconds. Is the firewall in sync?`);
+        return result(false, `A security group rule allows ${from.cidr} on port ${p}, but nothing answered within 3 seconds.${fw === 'late' ? " The firewall hasn't confirmed your latest change yet; try again in a moment." : ''}`);
       }
     }
     return result(false, 'No connection within 3 seconds (blocked, or nothing answered).');
   } catch (e) {
-    return { ...result(false, `The check itself failed: ${String(e).slice(0, 200)}`), ok: false };
+    opts.onError?.(e);
+    return { ...result(false, plainReason(e)), ok: false };
   } finally {
     for (const id of cleanup) await docker.removeContainer(id);
   }

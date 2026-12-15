@@ -71,7 +71,7 @@ cards with soft shadows on a light grey page. Tokens live in `apps/console/src/t
 | Planned | Built | Why |
 |---|---|---|
 | Subnet = plain Docker bridge network | Bridge with **`com.docker.network.bridge.gateway_mode_ipv4=nat-unprotected`** | Docker 28 adds a raw-table `DROP` for every container ("only from its own bridge") that runs **before** any filter rule, so subnets of one VPC could never talk. `nat-unprotected` drops that guard; hc-netd's `HC-VPC` chain adds it back as "new connections into a subnet only from its own VPC" (proved: other VPC → subnet blocked both ways). The reconciler treats a network without this mode as drift |
-| Firewall written by hc-api | **hc-netd** (host network, `NET_ADMIN`) pulls the rendered ruleset and runs `iptables-restore --noflush` into its own chains | hc-api keeps no extra privileges; the ruleset is a pure function with a hash, so "in sync" is easy to show |
+| Firewall written by hc-api | **hc-netd** (host network, `NET_ADMIN`) pulls the rendered ruleset and runs `iptables-restore --noflush` into its own chains | hc-api keeps no extra privileges; the ruleset is a pure function with a hash, so "in sync" is easy to show. *Update 2026-12-16:* event-driven: hc-netd sends the hash it runs and hc-api holds the request until the rules differ (long poll, 25 s), instead of asking every 5 s. A local check every 10 s keeps the jumps on top (Docker restarts give no event) |
 | Reachability "analyzer" | **Real probe**: busybox listener + dialer containers, real TCP connect | The answer is what the firewall actually does, not a simulation |
 | hc-netd image built normally | `build.network: host` for hc-netd | `apk` inside BuildKit's default network hung under WSL mirrored mode |
 

@@ -161,6 +161,17 @@ export function registerNetRoutes(app: FastifyInstance, { store, reconciler, doc
     return { desiredHash: rs.hash, applied: netd, inSync: !!netd && netd.ok && netd.hash === rs.hash, filter: rs.filter, nat: rs.nat };
   });
 
+  /** hc-netd applies a change in well under a second; give it up to 8 s to confirm. No hc-netd: don't wait. */
+  async function firewallReady(): Promise<'ok' | 'waited' | 'late'> {
+    const synced = () => !!netd && netd.ok && netd.hash === netRuleset(store).hash;
+    if (!netd || Date.now() - netd.at > 60_000 || synced()) return 'ok';
+    for (const end = Date.now() + 8000; Date.now() < end;) {
+      await new Promise((r) => setTimeout(r, 250));
+      if (synced()) return 'waited';
+    }
+    return 'late';
+  }
+
   let reachQueue: Promise<unknown> = Promise.resolve();
   let reachWaiting = 0;
   app.post('/v1/reachability', async (req) => {
@@ -168,16 +179,41 @@ export function registerNetRoutes(app: FastifyInstance, { store, reconciler, doc
     // One check at a time (each starts real containers); a few may wait in line, more are refused politely.
     if (reachWaiting >= 3) throw new HttpError(429, 'Three reachability checks are already waiting. Try again in a few seconds.');
     reachWaiting++;
-    const run = reachQueue.then(() => checkReachability(docker, store, b.fromSubnetId, b.to, b.port ?? null));
+    const run = reachQueue.then(() => checkReachability(docker, store, b.fromSubnetId, b.to, b.port ?? null, {
+      firewallReady, onError: (err) => req.log.warn({ err, from: b.fromSubnetId, to: b.to }, 'reachability check failed'),
+    }));
     reachQueue = run.then(() => undefined, () => undefined);
     let r: Awaited<typeof run>;
     try { r = await run; } finally { reachWaiting--; }
-    audit(req, who(req), 'CheckReachability', b.fromSubnetId, r.ok ? 'OK' : 'FAILED', `${r.from} → ${r.to}${r.port ? ':' + r.port : ''}: ${r.reachable ? 'reachable' : 'blocked'}`);
+    audit(req, who(req), 'CheckReachability', b.fromSubnetId, r.ok ? 'OK' : 'FAILED', `${r.from} → ${r.to}${r.port ? ':' + r.port : ''}: ${r.reachable ? 'reachable' : r.ok ? 'blocked' : `could not check (${r.reason})`}`);
     return r;
   });
 
   // ------------------------------------------------------------ hc-netd (bearer token, see app.ts)
-  app.get('/v1/netd/ruleset', { logLevel: 'warn' }, async () => netRuleset(store));
+  // Event-driven: hc-netd says which rules it runs (`have`) and the answer waits until they differ, or `wait` seconds
+  // (then 204). Without `have` it answers at once: first start, after a failed apply, or an older hc-netd.
+  const open = new Set<() => void>();
+  app.addHook('preClose', async () => { for (const end of [...open]) end(); }); // a restart doesn't wait for them
+  const ruleChange = (have: string, ms: number, gone: (fn: () => void) => void) => new Promise<void>((resolve) => {
+    let soon: NodeJS.Timeout | null = null;
+    const end = () => { open.delete(end); off(); clearTimeout(timer); if (soon) clearTimeout(soon); resolve(); };
+    // A stack makes many changes in a row: answer once they pause for a moment (or 50 ms after the first).
+    const off = store.onChange(() => { soon ??= setTimeout(() => { soon = null; if (netRuleset(store).hash !== have) end(); }, 50); });
+    const timer = setTimeout(end, ms);
+    open.add(end);
+    gone(end);
+  });
+  app.get('/v1/netd/ruleset', { logLevel: 'warn' }, async (req, reply) => {
+    const { have, wait } = z.object({ have: z.string().regex(/^[0-9a-f]{1,64}$/).optional(), wait: z.coerce.number().int().min(0).max(30).default(0) }).parse(req.query);
+    if (have) {
+      // Asking is also its sign of life (it only sends `have` when its last apply worked).
+      netd = { hash: have, ok: true, message: netd?.ok && netd.hash === have ? netd.message : 'in sync', at: Date.now() };
+      const alive = () => { if (netd?.ok && netd.hash === have) netd.at = Date.now(); }; // not if it reported a problem meanwhile
+      if (wait > 0 && netRuleset(store).hash === have) { await ruleChange(have, wait * 1000, (fn) => reply.raw.on('close', fn)); if (!reply.raw.destroyed) alive(); }
+    }
+    const rs = netRuleset(store);
+    return rs.hash === have ? reply.code(204).send() : rs;
+  });
 
   app.post('/v1/netd/status', { logLevel: 'warn' }, async (req) => {
     const b = z.object({ hash: z.string().nullable(), ok: z.boolean(), message: z.string().max(500) }).parse(req.body);
