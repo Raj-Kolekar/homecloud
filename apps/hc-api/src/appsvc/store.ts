@@ -1,4 +1,4 @@
-// Phase 6 Part A data: Parameter Store, Secrets Manager, SNS topics, AppConfig, API keys. Secure values go through KMS
+// App service data: Parameter Store, Secrets Manager, SNS topics, AppConfig, API keys. Secure values go through KMS
 // (kms.ts) before they reach the database.
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import {

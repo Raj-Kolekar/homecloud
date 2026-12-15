@@ -1,4 +1,4 @@
-// The few AWS calls HomeCloud makes, behind one small interface (Phase 7, ADR-0006). The real implementation uses the
+// The few AWS calls HomeCloud makes, behind one small interface (ADR-0006). The real implementation uses the
 // AWS SDK v3; tests and the e2e stack use an in-memory fake (test/fake-aws.ts). Credentials come from the standard
 // AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY variables (secrets/aws.env), for the scoped "homecloud" IAM user.
 import type { OutboundEmail } from '../email.ts';
@@ -38,13 +38,13 @@ export interface AwsApi {
   budget(name: string): Promise<{ limit: number; actual: number; forecast: number | null } | null>;
   costs(start: string, end: string): Promise<{ currency: string; byService: { service: string; amount: number }[]; daily: { day: string; amount: number }[] }>;
   forecast(start: string, end: string): Promise<number | null>;
-  // Phase 8.1 backups (only under the homecloud/ prefix of hc-backup-*)
-  /** storageClass: Phase 10 log archive goes straight to Glacier Deep Archive (~$0.001/GB-month, 180-day minimum). */
+  // Backups (only under the homecloud/ prefix of hc-backup-*)
+  /** storageClass: the log archive goes straight to Glacier Deep Archive (~$0.001/GB-month, 180-day minimum). */
   s3Put(bucket: string, key: string, body: Readable | Buffer, opts?: { storageClass?: 'DEEP_ARCHIVE' }): Promise<void>;
   s3Get(bucket: string, key: string): Promise<Readable | null>;
   s3List(bucket: string, prefix: string): Promise<{ key: string; size: number }[]>;
   s3Delete(bucket: string, keys: string[]): Promise<void>;
-  /** Phase 10 alarm email (SES v2 SendEmail). In the SES sandbox both addresses must be verified identities. */
+  /** Alarm email (SES v2 SendEmail). In the SES sandbox both addresses must be verified identities. */
   sendEmail(p: OutboundEmail): Promise<void>;
 }
 

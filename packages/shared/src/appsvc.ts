@@ -1,4 +1,4 @@
-// Phase 6 Part A contracts: KMS, Parameter Store, Secrets Manager, SQS, SNS, AppConfig, API keys, env references.
+// Contracts: KMS, Parameter Store, Secrets Manager, SQS, SNS, AppConfig, API keys, env references.
 // Shared so the Console explains problems in the server's own words.
 
 // ------------------------------------------------------------------ names

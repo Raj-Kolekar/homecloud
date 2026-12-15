@@ -1,4 +1,4 @@
-# Phase 6 demo B: one template builds a small app, and one command removes all of it.
+# Demo: one template builds a small app, and one command removes all of it.
 #   hc stack deploy web-demo -f templates/web-demo.yaml
 #   hc stack delete web-demo
 # HomeCloud works out the order from the !Ref / !GetAtt / !Sub references (VPC → subnet → secret → service ...).

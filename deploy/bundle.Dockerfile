@@ -1,4 +1,4 @@
-# Phase 8.2 (ADR-0009): the deploy bundle. Not a runnable image: hc-updater copies /bundle out of it into
+# ADR-0009: the deploy bundle. Not a runnable image: hc-updater copies /bundle out of it into
 # ~/homecloud-deploy/<sha>/ and runs `docker compose` there. Built and published by CI only (CHANGES.txt comes from CI).
 FROM busybox:1.37
 ARG HC_REVISION=dev

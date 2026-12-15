@@ -257,7 +257,7 @@
     <tr><td>Power mode via <code>powrprof.dll</code></td><td>Same switch as Settings → Power mode, and no admin rights needed</td></tr>
     <tr><td>Reboot / shutdown wait 60 s</td><td>Time to cancel (“Cancel pending” in the Console, or <code>shutdown /a</code>)</td></tr>
     <tr><td>Started by the <code>HomeCloud-Agent</code> task</td><td>Runs at power-on before anyone signs in, and restarts itself if it stops</td></tr>
-    <tr><td>Shared token</td><td>Created once by <code>phase1-secrets.sh</code>; without it hc-api ignores the agent</td></tr>
+    <tr><td>Shared token</td><td>Created once by <code>setup-secrets.sh</code>; without it hc-api ignores the agent</td></tr>
   </table>
 </section>
 
@@ -511,7 +511,7 @@
     <tr><td><code>apps/hc-api/</code> · <code>src/cli.ts</code></td><td>The brain, and its admin commands (create-admin, reset-totp…)</td></tr>
     <tr><td><code>apps/console/</code> · <code>src/theme.css</code></td><td>The web pages, and the colour palette</td></tr>
     <tr><td><code>packages/shared/</code></td><td>The shared data contract</td></tr>
-    <tr><td><code>stacks/console.yml</code> · <code>scripts/phase1-secrets.sh</code></td><td>How the containers run, and the one-time token</td></tr>
+    <tr><td><code>stacks/console.yml</code> · <code>scripts/setup-secrets.sh</code></td><td>How the containers run, and the one-time token</td></tr>
     <tr><td><code>.github/workflows/ci.yml</code></td><td>Automatic checks on every push</td></tr>
   </table>
 </section>

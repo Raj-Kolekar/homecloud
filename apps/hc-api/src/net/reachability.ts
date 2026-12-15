@@ -1,4 +1,4 @@
-// Reachability check: our small version of the AWS Reachability Analyzer, and the Phase 2 demo.
+// Reachability check: our small version of the AWS Reachability Analyzer.
 // It doesn't simulate anything: it starts tiny throwaway busybox containers in the real Docker networks and
 // tries a real TCP connection, so the answer reflects the firewall rules hc-netd actually applied.
 import { randomBytes } from 'node:crypto';

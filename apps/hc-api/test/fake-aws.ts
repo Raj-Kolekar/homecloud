@@ -99,7 +99,7 @@ export async function fakeSqs() {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
-// Phase 7: an in-memory "AWS account" behind the AwsApi interface (src/aws/client.ts). Stacks take ~1 s to create or
+// An in-memory "AWS account" behind the AwsApi interface (src/aws/client.ts). Stacks take ~1 s to create or
 // delete, the burst instance starts/stops instantly, Cost Explorer calls are counted (they cost money for real).
 import type { AwsApi, StackInfo } from '../src/aws/client.ts';
 import { Readable } from 'node:stream';
@@ -133,8 +133,8 @@ export function fakeAwsCloud(opts: { account?: string; opMs?: number } = {}) {
       }
     }
   };
-  const classes = new Map<string, string>(); // Phase 10: storage class per object
-  const emails: { from: string; to: string; subject: string; text: string }[] = []; // Phase 10: SES
+  const classes = new Map<string, string>(); // Storage class per object
+  const emails: { from: string; to: string; subject: string; text: string }[] = []; // SES
   const api: AwsApi = {
     whoami: async () => ({ account, arn: `arn:aws:iam::${account}:user/homecloud` }),
     stacks: async () => { settle(); return [...stacks.values()].map(({ body: _b, until: _u, next: _n, ...s }) => ({ ...s })); },

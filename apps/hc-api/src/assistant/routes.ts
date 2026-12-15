@@ -1,4 +1,4 @@
-// /v1/assistant/* (Phase 9, ADR-0010): a local model on the GPU answers HomeCloud questions from HomeCloud's own docs
+// /v1/assistant/* (ADR-0010): a local model on the GPU answers HomeCloud questions from HomeCloud's own docs
 // (RAG) and a few read-only tools. Console door only (session + 2FA). One question at a time; answers stream as SSE.
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
@@ -196,14 +196,6 @@ export function registerAssistantRoutes(app: FastifyInstance, d: AssistantDeps):
       status.refresh().catch(() => {});
     })();
     return { started: true, downloading: missing };
-  });
-
-  app.post('/v1/assistant/reindex', async (req) => {
-    const { knowledge: k } = need();
-    const r = await k.sync().catch((e) => { throw new HttpError(502, `Indexing failed: ${(e as Error).message.slice(0, 200)}`); });
-    d.audit(req, req.user!.username, 'ReindexAssistant', 'hc-ai', 'OK', `${r.added} added, ${r.removed} removed`);
-    await status.refresh();
-    return { ...r, ...k.size };
   });
 
   app.post('/v1/assistant/chat', async (req, reply) => {

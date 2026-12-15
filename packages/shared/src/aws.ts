@@ -1,4 +1,4 @@
-// Phase 7 (ADR-0006): the real AWS side. Views shared by hc-api and the Console.
+// ADR-0006: the real AWS side. Views shared by hc-api and the Console.
 
 
 export type AwsConnState = 'off' | 'ok' | 'wrong-account' | 'error';

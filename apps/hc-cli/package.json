@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "hc: the HomeCloud command line (Phase 6). Signs every request with an API key (AWS Signature V4).",
+  "description": "hc: the HomeCloud command line. Signs every request with an API key (AWS Signature V4).",
   "bin": { "hc": "src/main.ts" },
   "scripts": { "start": "node src/main.ts" },
   "dependencies": { "@homecloud/shared": "*" }

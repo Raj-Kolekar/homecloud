@@ -1,4 +1,4 @@
-// Phase 3 flows: launch/stop/start/terminate an instance, create + scale + deploy + roll back a service,
+// Flows: launch/stop/start/terminate an instance, create + scale + deploy + roll back a service,
 // and a launch over the workload limit explained before you press the button.
 import { test, expect, open, overflow, uid } from './helpers.ts';
 import type { Page } from '@playwright/test';

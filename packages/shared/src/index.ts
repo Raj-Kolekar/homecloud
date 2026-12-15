@@ -112,7 +112,7 @@ export const PLATFORM_SERVICES = ['hc-api', 'hc-console', 'hc-docker-proxy', 'hc
 
 export const GiB = 1024 ** 3;
 
-// ---------------------------------------------------------------- Phase 2: IPAM (CIDR maths and VPC/subnet rules)
+// ---------------------------------------------------------------- IPAM (CIDR maths and VPC/subnet rules)
 export * from './ipam.ts';
 export * from './names.ts';
 export * from './compute.ts';
@@ -127,7 +127,7 @@ export * from './updates.ts';
 export * from './assistant.ts';
 export * from './access.ts';
 
-// ---------------------------------------------------------------- Phase 2: network resources (API views)
+// ---------------------------------------------------------------- Network resources (API views)
 export const SubnetType = z.enum(['public', 'private', 'data']);
 export type SubnetType = z.infer<typeof SubnetType>;
 export type SubnetState = 'pending' | 'available' | 'drifted' | 'deleting' | 'failed';
@@ -135,7 +135,7 @@ export type SubnetState = 'pending' | 'available' | 'drifted' | 'deleting' | 'fa
 export interface VpcView {
   id: string; name: string; cidr: string; tags: Record<string, string>; createdAt: number;
   subnets: number; securityGroups: number;
-  /** Phase 6: VPC endpoints on (ssm./secretsmanager./sqs./sns./appconfig.home.internal answer inside it). */
+  /** VPC endpoints on (ssm./secretsmanager./sqs./sns./appconfig.home.internal answer inside it). */
   endpoints: boolean;
 }
 export interface SubnetView {

@@ -252,7 +252,7 @@ Resources:
             Condition:
               StringLike: { "s3:prefix": ["homecloud/*"] }
           - Sid: AlarmEmail
-            # Phase 10 (ADR-0012) alarm emails + the 12-hourly health report, through SES. With SesIdentity set, only that
+            # Alarm emails (ADR-0012) + the 12-hourly health report, through SES. With SesIdentity set, only that
             # one verified identity (use the same address as sender and recipient).
             Effect: Allow
             Action: ses:SendEmail

@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
 # Creates the local secrets HomeCloud needs and keeps the ones that already exist. Run inside WSL:
-#   ./scripts/phase1-secrets.sh            (safe to re-run: existing values are kept, missing ones are added)
-#   ./scripts/phase1-secrets.sh --rotate   (new hc-agent token; the other values stay)
+#   ./scripts/setup-secrets.sh            (safe to re-run: existing values are kept, missing ones are added)
+#   ./scripts/setup-secrets.sh --rotate   (new hc-agent token; the other values stay)
 # Writes:
 #   secrets/hc.env (gitignored, chmod 600):
-#     HC_AGENT_TOKEN       hc-agent (Windows) / hc-netd / VictoriaMetrics → hc-api          (Phase 1)
-#     GARAGE_RPC_SECRET    Garage node secret                                                 (Phase 4)
-#     GARAGE_ADMIN_TOKEN   hc-api → Garage admin API                                          (Phase 4)
-#     HC_S3_KEY_ID / HC_S3_SECRET   hc-api's own S3 key, imported into Garage on first start  (Phase 4)
-#     HC_VPCE_TOKEN        hc-lb → hc-api header for VPC-endpoint requests                  (Phase 6)
-#     HC_UPDATER_TOKEN     hc-api → hc-updater                                               (Phase 8.2)
+#     HC_AGENT_TOKEN       hc-agent (Windows) / hc-netd / VictoriaMetrics → hc-api
+#     GARAGE_RPC_SECRET    Garage node secret
+#     GARAGE_ADMIN_TOKEN   hc-api → Garage admin API
+#     HC_S3_KEY_ID / HC_S3_SECRET   hc-api's own S3 key, imported into Garage on first start
+#     HC_VPCE_TOKEN        hc-lb → hc-api header for VPC-endpoint requests
+#     HC_UPDATER_TOKEN     hc-api → hc-updater
 #   %LOCALAPPDATA%\HomeCloud\agent.token on Windows (same value as HC_AGENT_TOKEN)
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -52,10 +52,10 @@ added=()
 [ -n "$(get HC_VPCE_TOKEN)" ]      || { set_kv HC_VPCE_TOKEN "$(hex 32)"; added+=(HC_VPCE_TOKEN); }
 [ -n "$(get HC_UPDATER_TOKEN)" ]   || { set_kv HC_UPDATER_TOKEN "$(hex 32)"; added+=(HC_UPDATER_TOKEN); }
 
-# Phase 8.2: host facts the updater needs (your user id, the docker group), and the folder it deploys into.
+# Host facts the updater needs (your user id, the docker group), and the folder it deploys into.
 mkdir -p "$HOME/homecloud-deploy"
 cat > stacks/.env <<HOSTENV
-# Written by scripts/phase1-secrets.sh (gitignored). hc-updater runs as you, with the docker group.
+# Written by scripts/setup-secrets.sh (gitignored). hc-updater runs as you, with the docker group.
 HC_UID=$(id -u)
 HC_DOCKER_GID=$(getent group docker | cut -d: -f3)
 HOSTENV

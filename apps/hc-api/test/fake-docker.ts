@@ -55,7 +55,7 @@ export function fakeDocker(opts: { images?: string[]; age?: number } = {}) {
     startContainer: async (id: string) => { const c = containers.get(id); if (!c) throw new Error('404'); c.state = 'running'; c.exitCode = null; },
     stopContainer: async (id: string) => { const c = containers.get(id); if (c) { c.state = 'exited'; c.exitCode = 0; } },
     removeContainer: async (id: string) => { containers.delete(id); d.helpers.delete(id); },
-    // ---- Phase 8.1 backups: a tiny tar per path, helper containers for volumes
+    // ---- Backups: a tiny tar per path, helper containers for volumes
     helpers: new Map<string, string>(),
     archives: [] as string[],
     helper: async (name: string, volume: string) => { const id = `helper-${name}`; d.helpers.set(id, volume); return id; },
@@ -69,17 +69,16 @@ export function fakeDocker(opts: { images?: string[]; age?: number } = {}) {
       return new ReadableStream<Uint8Array>({ start(c) { c.enqueue(header); c.enqueue(body); c.enqueue(Buffer.alloc(1024)); c.close(); } });
     },
     logs: async (id: string) => `log line from ${containers.get(id)?.name ?? id}\n`,
-    containerNetworks: async (name: string) => (name === 'hc-lb' ? [...lbNets] : null),
     lbAliases: new Map<string, string[]>(),
     networkAliases: async (name: string) => (name === 'hc-lb' ? Object.fromEntries([...lbNets].map((n) => [n, d.lbAliases.get(n) ?? []])) : null),
     connectNetwork: async (n: string, c?: string, aliases?: string[]) => {
-      if (c && c !== 'hc-lb') { d.reconnects.push({ container: c, network: n, aliases: aliases ?? [] }); return; } // Phase 10 DNS aliases
+      if (c && c !== 'hc-lb') { d.reconnects.push({ container: c, network: n, aliases: aliases ?? [] }); return; } // DNS aliases
       lbNets.add(n); d.lbAliases.set(n, aliases ?? []);
     },
     disconnectNetwork: async (n: string, c?: string) => { if (c && c !== 'hc-lb') return; lbNets.delete(n); d.lbAliases.delete(n); },
     reconnects: [] as { container: string; network: string; aliases: string[] }[],
     running: async () => [...containers.values()].filter((c) => c.state === 'running').map((c) => ({ id: c.id, name: c.name, labels: c.labels })),
-    // ---- volumes (Phase 4)
+    // ---- volumes
     volumes: new Map<string, { labels: Record<string, string>; bytes: number }>(),
     createVolume: async (name: string, labels: Record<string, string>) => { d.volumes.set(name, { labels, bytes: 0 }); },
     removeVolume: async (name: string) => {

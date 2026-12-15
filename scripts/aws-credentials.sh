@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Phase 7 (ADR-0006): store the "homecloud" IAM user's access key for hc-api. Run inside WSL from ~/homecloud:
+# ADR-0006: store the "homecloud" IAM user's access key for hc-api. Run inside WSL from ~/homecloud:
 #   ./scripts/aws-credentials.sh
 # Asks for the 12-digit account id of YOUR PERSONAL account, the key id and the secret (typed hidden; nothing is
 # printed). Writes secrets/aws.env (gitignored, mode 600). hc-api refuses any key whose account differs from the id.

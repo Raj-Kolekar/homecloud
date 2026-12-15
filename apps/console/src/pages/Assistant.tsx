@@ -1,4 +1,4 @@
-// Phase 9 (ADR-0010): the HomeCloud Assistant. Asks a local model on the laptop's GPU about HomeCloud; it answers from
+// ADR-0010: the HomeCloud Assistant. Asks a local model on the laptop's GPU about HomeCloud; it answers from
 // HomeCloud's own docs (numbered sources under every answer) and can read live status through read-only tools.
 // Answers are shown as plain text (never HTML), so nothing a model writes can run in the page.
 import { useEffect, useRef, useState } from 'react';

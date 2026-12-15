@@ -409,7 +409,7 @@ docker run --rm --gpus all ubuntu:24.04 nvidia-smi                    # should p
   calls a missing queue <code>QueueDoesNotExist</code>. Both now give the plain message.</p>
   <h3>Your steps (in WSL, from a fresh pull of dev)</h3>
   <ol class="steps">
-    <li><code>./scripts/phase1-secrets.sh</code> adds <code>HC_VPCE_TOKEN</code> and keeps everything else.</li>
+    <li><code>./scripts/setup-secrets.sh</code> adds <code>HC_VPCE_TOKEN</code> and keeps everything else.</li>
     <li><code>docker compose -f stacks/console.yml up -d --build --wait</code>. On start, hc-api updates its database
     (migrations 6–7: new tables, and 4 new columns with defaults; nothing is deleted).</li>
     <li>GPU, once: the two commands on the previous page.</li>

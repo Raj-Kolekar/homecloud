@@ -1,7 +1,7 @@
 // /v1/stacks: validate, preview (change set), deploy, delete, events. Used by the Console and the hc CLI.
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
-import { checkStackName, RESOURCE_TYPES } from '@homecloud/shared';
+import { checkStackName } from '@homecloud/shared';
 import { HttpError } from '../net/store.ts';
 import { checkTemplate } from './template.ts';
 import type { StackEngine } from './engine.ts';
@@ -16,7 +16,6 @@ export function registerStackRoutes(app: FastifyInstance, engine: StackEngine): 
     return c;
   };
 
-  app.get('/v1/stacks/types', async () => RESOURCE_TYPES);
   app.get('/v1/stacks', async () => engine.list());
   app.get('/v1/stacks/:id', async (req) => {
     const { id } = z.object({ id: z.string().max(60) }).parse(req.params);

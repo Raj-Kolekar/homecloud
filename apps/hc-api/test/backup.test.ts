@@ -1,4 +1,4 @@
-// Phase 8.1: backups. Encryption, a full run + incremental run, prune, drill (incl. a tampered file), restore, and the
+// Backups. Encryption, a full run + incremental run, prune, drill (incl. a tampered file), restore, and the
 // nightly schedule through the routes. Fake S3 / Docker / Garage; temp folders only.
 process.env.LOG_LEVEL = 'silent';
 import { test } from 'node:test';
@@ -195,7 +195,7 @@ test('routes: passphrase, readiness reasons, run now, nightly once at 02:00 Indi
   } finally { await app.close(); db.close(); kms.server.close(); rmSync(dir, { recursive: true, force: true }); }
 });
 
-test('Phase 10 log archive: local day bounds (DST too), pending days, gzip + backup key in Deep Archive, decrypts back', async () => {
+test('log archive: local day bounds (DST too), pending days, gzip + backup key in Deep Archive, decrypts back', async () => {
   const [s, e] = dayBounds('2026-12-11', 'Asia/Kolkata');
   assert.equal(new Date(s).toISOString(), '2026-12-10T18:30:00.000Z');
   assert.equal(e - s, 86_400_000);

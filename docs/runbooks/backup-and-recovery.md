@@ -56,7 +56,7 @@ runs are kept. Rough cost with ~5 GB of photos: **about $0.10–0.30 a month**.
 ## 4. Disaster recovery: new laptop (RTO ≈ 1 hour)
 
 1. Windows + WSL2 + Docker + Tailscale: `scripts/windows/setup-host.ps1`, then in WSL `git clone` the repo to `~/homecloud`.
-2. Recreate `secrets/*.env` from your password manager (or rerun `scripts/phase1-secrets.sh` and `scripts/aws-credentials.sh`).
+2. Recreate `secrets/*.env` from your password manager (or rerun `scripts/setup-secrets.sh` and `scripts/aws-credentials.sh`).
 3. Start the stack: `docker compose -f stacks/console.yml up -d --build`.
 4. List and restore the latest run (asks for the passphrase):
    `docker exec -it hc-api node src/cli.ts backup-list` → `docker exec -it hc-api node src/cli.ts backup-restore --run <id>`

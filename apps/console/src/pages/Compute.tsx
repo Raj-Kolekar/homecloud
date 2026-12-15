@@ -1,4 +1,4 @@
-// Phase 3 pages: Instances (EC2), Services (ECS + load balancer), Images (AMIs), DNS (Route 53-lite).
+// Pages: Instances (EC2), Services (ECS + load balancer), Images (AMIs), DNS (Route 53-lite).
 // Rules from CLAUDE.md: poll only through usePoll, forms explain every problem, phones get cards.
 import { useState } from 'react';
 import { Box, ExternalLink, Layers, Play, Plus, RefreshCw, RotateCcw, Server, Square, Trash2, Undo2 } from 'lucide-react';
@@ -50,7 +50,7 @@ function useQuota() {
   return q;
 }
 
-/** Phase 6: is the NVIDIA runtime there (g.small can run)? */
+/** Is the NVIDIA runtime there (g.small can run)? */
 function useGpu() {
   const [g, setG] = useState<boolean | null>(null);
   usePoll(async (alive) => { const x = await api<{ gpu: boolean }>('/v1/appsvc/status').catch(() => ({ gpu: false })); if (alive()) setG(x.gpu); }, 60_000, []);
@@ -282,7 +282,7 @@ export function InstanceList({ go }: { go: Go }) {
   );
 }
 
-/** Phase 7: the burst EC2 in ap-south-1, listed with your home instances (managed on the AWS page). */
+/** The burst EC2 in ap-south-1, listed with your home instances (managed on the AWS page). */
 function BurstRow({ go }: { go: Go }) {
   const [b, setB] = useState<BurstView | null>(null);
   usePoll(async (alive) => { const x = await api<BurstView>('/v1/aws/burst').catch(() => null); if (alive()) setB(x); }, 30_000, []);
@@ -407,7 +407,7 @@ export function InstanceDetail({ id, go }: { id: string; go: Go }) {
             <Button disabled={busy || r.state !== 'running'} title={r.state !== 'running' ? 'Only a running instance can be rebooted' : undefined} onClick={() => act('reboot')}><RotateCcw size={14} />Reboot</Button>
             <Button variant="danger" onClick={() => confirm({
               title: `Terminate ${r.name}?`, danger: true, typeToConfirm: r.name, confirmLabel: 'Terminate',
-              body: 'Its container is removed for good. Anything written inside it is lost (volumes arrive in Phase 4).',
+              body: 'Its container is removed for good. Anything written inside it is lost; attached volumes are kept.',
               onConfirm: async () => { await api(`/v1/instances/${id}`, { method: 'DELETE' }); toast(`Terminating ${r.name}`); reload(); },
             })}><Trash2 size={14} />Terminate</Button>
           </>

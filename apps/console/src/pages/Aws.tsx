@@ -1,4 +1,4 @@
-// Phase 7 pages (ADR-0006): AWS stacks (connection, on/off CloudFormation stacks, burst compute) and Costs & budgets.
+// Pages (ADR-0006): AWS stacks (connection, on/off CloudFormation stacks, burst compute) and Costs & budgets.
 // Rules from CLAUDE.md: poll only through usePoll, forms explain every problem, phones get cards, boxes are Panels.
 import { useState } from 'react';
 import { Cloud, DollarSign, KeyRound, Play, RefreshCw, Rocket, ShieldCheck, Square, Trash2 } from 'lucide-react';

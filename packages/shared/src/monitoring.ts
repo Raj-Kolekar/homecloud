@@ -1,4 +1,4 @@
-// Phase 5 contracts: metrics HomeCloud exports, alarm presets (with the query each one runs), logs, alarm views.
+// Contracts: metrics HomeCloud exports, alarm presets (with the query each one runs), logs, alarm views.
 
 /** Metrics on hc-api's /v1/metrics (scraped by VictoriaMetrics every 15 s). Shown in the Metrics explorer. */
 export const METRICS: { name: string; title: string; unit: 'ratio' | 'bytes' | 'percent' | 'count' | 'bps' | 'cpu'; by?: string; help: string }[] = [
@@ -63,7 +63,7 @@ export interface AlarmView {
   id: string; name: string; kind: AlarmKind; target: string | null; targetName: string | null; query: string;
   comparison: Comparison; threshold: number; forMinutes: number; enabled: boolean;
   state: AlarmState; stateSince: number; lastValue: number | null; lastEvalAt: number | null; createdAt: number;
-  /** Phase 6: also publish to this SNS topic. */
+  /** Also publish to this SNS topic. */
   topicId: string | null;
 }
 export interface AlarmHistoryItem { ts: number; from: AlarmState; to: AlarmState; value: number | null; note: string }

@@ -1,4 +1,4 @@
-// Phase 10 (ADR-0012): DNS records you add in home.internal. Route 53 private hosted zone, done with what Docker has:
+// ADR-0012: DNS records you add in home.internal. Route 53 private hosted zone, done with what Docker has:
 //  - ALIAS → an instance or service: an extra Docker DNS alias on its containers. Follows new addresses and every copy;
 //    applied to running containers right away (they reconnect to their subnet network: a sub-second blip).
 //  - CNAME → another home.internal name: resolved to the instance/service behind it and added as an alias the same way.

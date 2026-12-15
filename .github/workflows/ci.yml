@@ -20,7 +20,7 @@ jobs:
       - run: npm test
       - run: npm run build
   cfn-lint:
-    # Phase 7: the AWS templates (aws/cfn) must lint clean for ap-south-1 before anything is deployed.
+    # The AWS templates (aws/cfn) must lint clean for ap-south-1 before anything is deployed.
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -54,7 +54,7 @@ jobs:
             test-results/
           retention-days: 7
   images:
-    # Phase 8.2 (ADR-0009): build every image; on a push to dev or main, publish them to ghcr.io (only after `check`
+    # ADR-0009: build every image; on a push to dev or main, publish them to ghcr.io (only after `check`
     # passed) so the laptop's hc-updater can install them from the Console. Pull requests only build.
     runs-on: ubuntu-24.04
     needs: check

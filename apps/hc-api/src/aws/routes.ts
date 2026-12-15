@@ -1,4 +1,4 @@
-// Phase 7 (ADR-0006): the real AWS side, driven from the Console.
+// ADR-0006: the real AWS side, driven from the Console.
 //   - account guard: every call first checks the key belongs to HC_AWS_ACCOUNT_ID (a pasted work key does nothing)
 //   - stacks from aws/cfn: change set → review → execute; delete; events. hc-guardrails is the owner's, read only
 //   - burst: start / stop, 23:00 auto-stop from here too (the template has its own AWS-side schedule)
@@ -360,8 +360,7 @@ export function registerAwsRoutes(app: FastifyInstance, d: AwsDeps): { start: ()
     },
     stop: () => { if (timer) clearInterval(timer); },
     tick: async () => { await autoStop(); await dailyCosts(); },
-    /** Phase 8.1: the hc-backup bucket, or why it can't be used yet. */
-    /** Phase 10: the AWS client after the account guard (alarm email), or why not. */
+    /** The AWS client after the account guard (alarm email), or why not. */
     guardedApi: async (): Promise<AwsApi | string> => {
       const s = await status();
       return s.state === 'ok' && d.api ? d.api : s.state === 'off' ? 'Connect your AWS account first (AWS stacks page).' : s.message;

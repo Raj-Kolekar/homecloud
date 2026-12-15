@@ -1,4 +1,4 @@
-// /v1/updates (Phase 8.2, ADR-0009): the Console side of self-update. hc-updater does the work; hc-api keeps the GitHub
+// /v1/updates (ADR-0009): the Console side of self-update. hc-updater does the work; hc-api keeps the GitHub
 // token (KMS-sealed), the settings, the last check, and the nightly window. Database changes always need the owner's click.
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';

@@ -1,5 +1,4 @@
-// Settings: what can be set today (profile, password, sessions, limits, theme, versions). Parts that belong to later
-// phases are listed with their phase, so nothing looks broken or missing without a reason.
+// Settings: profile, password, sessions, API keys, limits, notifications, theme and versions.
 import { useRef, useState } from 'react';
 import { BellRing, KeyRound, LogOut, Mail, Monitor, Palette, ShieldCheck, SlidersHorizontal, Terminal, Trash2 } from 'lucide-react';
 import { API_SCOPES, checkPassword, formatMem, type AccountView, type ApiKeyView, type HostView, type QuotaView } from '@homecloud/shared';
@@ -96,7 +95,7 @@ export function SettingsPage({ theme, setTheme, go }: { theme: Theme; setTheme: 
 
           <Section icon={<Monitor size={15} />} title="About" sub="Versions, useful when something looks wrong.">
             <div className="text-[12.5px]">
-              <Row k="HomeCloud" v={<span className="font-mono">v1.0 · Phase 10</span>} />
+              <Row k="HomeCloud" v={<span className="font-mono">v1.0</span>} />
               <Row k="Docker" v={<span className="font-mono">{host?.wsl.dockerVersion ?? '—'}</span>} />
               <Row k="Linux (WSL2) kernel" v={<span className="font-mono">{host?.wsl.kernel ?? '—'}</span>} />
               <Row k="hc-agent" v={<span className="font-mono">{host?.snapshot?.agentVersion ?? 'not reporting'}</span>} />
@@ -230,7 +229,7 @@ function Alerts() {
   );
 }
 
-/** Phase 10 (ADR-0012): alarms by email through Amazon SES, with the homecloud AWS key. */
+/** ADR-0012: alarms by email through Amazon SES, with the homecloud AWS key. */
 function AlertEmail() {
   const { toast } = useApp();
   const [cfg, setCfg] = useState<{ enabled: boolean; from: string; to: string; available: boolean } | null>(null);
@@ -288,7 +287,7 @@ const SCOPE_HELP: Record<string, string> = {
   read: 'read-only: lists, parameters and secret values',
 };
 
-/** Phase 6 IAM-lite: access keys for the hc CLI and the aws CLI (signed with AWS Signature V4). */
+/** IAM-lite: access keys for the hc CLI and the aws CLI (signed with AWS Signature V4). */
 function ApiKeys() {
   const { toast, confirm } = useApp();
   const [rows, setRows] = useState<ApiKeyView[] | null>(null);

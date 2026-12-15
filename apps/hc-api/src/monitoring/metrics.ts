@@ -1,4 +1,4 @@
-// Phase 5 metrics: a small collector for per-container CPU/RAM (docker stats, one-shot) and the Prometheus text page
+// Metrics: a small collector for per-container CPU/RAM (docker stats, one-shot) and the Prometheus text page
 // that VictoriaMetrics scrapes every 15 s (/v1/agent/metrics, agent token). No cAdvisor (ADR-0005).
 import type { HostSnapshot } from '@homecloud/shared';
 import type { Docker } from '../docker.ts';
@@ -95,7 +95,7 @@ export interface MetricsInput {
   services: { id: string; name: string; desired: number; healthy: number }[];
   volumes: { id: string; name: string; usedBytes: number | null; quotaBytes: number }[];
   buckets: { name: string; bytes: number; objects: number; quotaBytes: number | null }[];
-  /** Phase 8.1: when the last backup finished OK (ms), if ever. */
+  /** When the last backup finished OK (ms), if ever. */
   backupLastSuccessAt?: number | null;
 }
 

@@ -1,5 +1,5 @@
 // /v1/agent/metrics (scraped by VictoriaMetrics, agent token), /v1/monitoring/* (charts), /v1/logs (search),
-// /v1/alarms, /v1/notifications. The Console never talks to VictoriaMetrics/Logs/ntfy directly. Phase 5.
+// /v1/alarms, /v1/notifications. The Console never talks to VictoriaMetrics/Logs/ntfy directly.
 import { randomBytes } from 'node:crypto';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
@@ -19,10 +19,10 @@ export interface MonitoringDeps {
   metricsText: () => Promise<string>;
   /** Display name + Console page for an alarm target (instance, service, volume or bucket id). */
   resolve: (target: string | null) => { name: string | null; page: string | null };
-  /** Phase 6: publish an alarm to its SNS topic; checks a topic id exists. */
+  /** Publish an alarm to its SNS topic; checks a topic id exists. */
   publish?: (topicId: string, subject: string, message: string) => Promise<void>;
   topicExists?: (topicId: string) => boolean;
-  /** Phase 10: alarm email through SES (AWS account guard applies); absent when AWS isn't enabled on this host. */
+  /** Alarm email through SES (AWS account guard applies); absent when AWS isn't enabled on this host. */
   sendEmail?: (m: OutboundEmail) => Promise<void>;
 }
 interface AlertEmail { enabled: boolean; from: string; to: string }
@@ -45,7 +45,7 @@ export function registerMonitoringRoutes(app: FastifyInstance, d: MonitoringDeps
   const consoleUrl = () => getSetting<string | null>(db, 'consoleUrl', null);
   const alertEmail = () => getSetting<AlertEmail>(db, 'alertEmail', { enabled: false, from: '', to: '' });
 
-  // Phase 10 (ADR-0012): alarms can also email you (SES). At most 20 an hour, so a flapping alarm can't flood the inbox.
+  // ADR-0012: alarms can also email you (SES). At most 20 an hour, so a flapping alarm can't flood the inbox.
   let sent: number[] = [];
   const email = async (a: AlarmRow, to: AlarmState, value: number | null) => {
     const cfg = alertEmail();
@@ -166,10 +166,6 @@ export function registerMonitoringRoutes(app: FastifyInstance, d: MonitoringDeps
     if (q.end <= q.start || q.end - q.start > 31 * 86_400_000) throw new HttpError(400, 'Time range: up to 31 days, end after start.');
     const step = q.step ?? Math.max(15, Math.round((q.end - q.start) / 1000 / 240)); // ~240 points per line
     try { return await needVm().range(q.query, q.start, q.end, step); } catch (e) { throw new HttpError(400, (e as Error).message); }
-  });
-  app.get('/v1/monitoring/value', async (req) => {
-    const { query } = z.object({ query: z.string().min(1).max(2000) }).parse(req.query);
-    try { return { value: await needVm().value(query) }; } catch (e) { throw new HttpError(400, (e as Error).message); }
   });
 
   // ------------------------------------------------------------ logs

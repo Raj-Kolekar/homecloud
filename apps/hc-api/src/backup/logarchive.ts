@@ -1,4 +1,4 @@
-// Phase 10 (ADR-0012): logs are kept 7 days in VictoriaLogs; before they age out, each day is archived to the
+// ADR-0012: logs are kept 7 days in VictoriaLogs; before they age out, each day is archived to the
 // hc-backup bucket in Glacier Deep Archive (~$0.001 per GB-month): newline JSON → gzip → AES-256-GCM with the backup key
 // (same format as backups, so only the passphrase can read it) → homecloud/logs/YYYY/MM/YYYY-MM-DD.jsonl.gz.enc.
 // Reading one back: restore it in S3 (Bulk, up to 48 h, cents), download, then `node src/cli.ts logs-decrypt`.

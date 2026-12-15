@@ -11,35 +11,35 @@ export interface Config {
   sessionIdleMin: number;
   cookieSecure: boolean;
   defaultWorkloadRamGiB: number;
-  /** Extra blocks VPCs may not overlap, e.g. the home Wi-Fi (Phase 2). */
+  /** Extra blocks VPCs may not overlap, e.g. the home Wi-Fi. */
   reservedCidrs: string[];
-  /** Phase 3 load balancer: shared config folder, Traefik's internal API, and its container name (null = no LB). */
+  /** Load balancer: shared config folder, Traefik's internal API, and its container name (null = no LB). */
   lbDir: string | null;
   lbApiUrl: string | null;
   lbContainer: string | null;
-  /** Phase 4 storage (Garage). Null admin URL = no buckets on this host. */
+  /** Storage (Garage). Null admin URL = no buckets on this host. */
   garage: { adminUrl: string; s3Url: string; adminToken: string; keyId: string; secret: string } | null;
   s3PublicEndpoint: string;
-  /** Phase 5 monitoring endpoints (null = not on this host). */
+  /** Monitoring endpoints (null = not on this host). */
   vmUrl: string | null;
   vlUrl: string | null;
   ntfyUrl: string | null;
-  /** Phase 6 app services (null = not on this host). */
+  /** App services (null = not on this host). */
   kmsUrl: string | null;
   sqsUrl: string | null;
   /** Shared secret hc-lb adds to VPC-endpoint requests (/vpce/*), so only hc-lb can claim "this came from VPC x". */
   vpceToken: string | null;
-  /** Phase 7 (ADR-0006): the owner's personal account. Without an expected account id, the key is never used. */
-  /** Phase 8.2: hc-updater (self-update), null = not on this host. */
+  /** ADR-0006: the owner's personal account. Without an expected account id, the key is never used. */
+  /** hc-updater (self-update), null = not on this host. */
   updater: { url: string; token: string } | null;
   aws: { enabled: boolean; region: string; accountId: string | null; templateDir: string; stopAt: string; timeZone: string };
-  /** Phase 9 (ADR-0010): the Assistant's model server (hc-ai / Ollama), its models, and the docs it knows. */
+  /** ADR-0010: the Assistant's model server (hc-ai / Ollama), its models, and the docs it knows. */
   ai?: { url: string; chatModel: string; embedModel: string; knowledgeDir: string; /** Off-topic cut-off (0..1); calibrate with `cli.ts assistant-eval`. */ gate?: number } | null;
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const agentToken = env.HC_AGENT_TOKEN ?? '';
-  if (agentToken.length < 32) throw new Error('HC_AGENT_TOKEN must be set (32+ chars); see scripts/phase1-secrets.sh');
+  if (agentToken.length < 32) throw new Error('HC_AGENT_TOKEN must be set (32+ chars); see scripts/setup-secrets.sh');
   return {
     port: Number(env.PORT ?? 3001),
     host: env.HOST ?? '0.0.0.0',

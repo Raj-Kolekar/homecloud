@@ -1,4 +1,4 @@
-// Phase 6 Part B: stacks (HomeCloud's CloudFormation). One YAML template describes resources; hc-api works out the
+// Stacks (HomeCloud's CloudFormation). One YAML template describes resources; hc-api works out the
 // order from the references, shows a change set before anything happens, and rolls back on failure.
 
 export interface ResourceType {
@@ -11,7 +11,7 @@ export interface ResourceType {
   inPlace: string[];
 }
 
-export const RESOURCE_TYPES: ResourceType[] = [
+const RESOURCE_TYPES: ResourceType[] = [
   { type: 'HC::EC2::VPC', title: 'VPC', required: ['Name', 'CidrBlock'], optional: ['EnableEndpoints'], ref: 'VPC id', attrs: ['VpcId', 'CidrBlock'], inPlace: ['EnableEndpoints'] },
   { type: 'HC::EC2::Subnet', title: 'Subnet', required: ['VpcId', 'Name', 'CidrBlock'], optional: ['Type'], ref: 'subnet id', attrs: ['SubnetId', 'CidrBlock', 'VpcId'], inPlace: [] },
   { type: 'HC::EC2::SecurityGroup', title: 'Security group', required: ['VpcId', 'GroupName'], optional: ['Description', 'Ingress', 'SubnetIds'], ref: 'security group id', attrs: ['GroupId'], inPlace: [] },

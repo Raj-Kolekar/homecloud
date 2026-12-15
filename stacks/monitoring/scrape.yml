@@ -1,4 +1,4 @@
-# VictoriaMetrics scrape config (Phase 5). %{HC_AGENT_TOKEN} is filled in from the environment (secrets/hc.env).
+# VictoriaMetrics scrape config. %{HC_AGENT_TOKEN} is filled in from the environment (secrets/hc.env).
 global:
   scrape_interval: 15s
 scrape_configs:

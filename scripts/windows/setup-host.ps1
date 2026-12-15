@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  HomeCloud Phase 0: prepare the Windows 11 host for running HomeCloud inside WSL2 (ADR-0005).
+  HomeCloud: prepare the Windows 11 host for running HomeCloud inside WSL2 (ADR-0005).
 
 .DESCRIPTION
   Idempotent. Safe to run again: it only changes what's missing or different.
@@ -14,7 +14,7 @@
     4. Windows Update active hours (default 07:00 to 01:00, the 18 h maximum)
     5. Scheduled task "HomeCloud-WSL": starts the Ubuntu distro at boot and keeps it running
     6. Installs Tailscale and Node.js LTS with winget if they're missing (winget shows its own licence prompts)
-    7. Creates %ProgramData%\HomeCloud\logs (used by hc-agent in Phase 1)
+    7. Creates %ProgramData%\HomeCloud\logs (used by hc-agent)
     8. Reports Windows Firewall and Device encryption status (does not change them)
 
   It never opens a firewall port, and never stores a password.
@@ -81,7 +81,7 @@ function Get-WslDistros {
 }
 
 # ---------------------------------------------------------------- 0. preflight
-Write-Host "`nHomeCloud Phase 0: Windows host setup $(if ($DryRun) { '(dry run, nothing is changed)' })`n" -ForegroundColor White
+Write-Host "`nHomeCloud: Windows host setup $(if ($DryRun) { '(dry run, nothing is changed)' })`n" -ForegroundColor White
 
 $isAdmin = Test-Admin
 if (-not $isAdmin -and -not $DryRun) {
@@ -257,7 +257,7 @@ if ($SkipWinget) {
 }
 $script:nextSteps.Add('Tailscale tray icon > log in > Preferences > "Run unattended"  (keeps the tailnet up when nobody is signed in)')
 
-# Publish the Console (:443), the load balancer for services (:8443, Phase 3) and alarm push (:10443, Phase 5) to the tailnet only.
+# Publish the Console (:443), the load balancer for services (:8443) and alarm push (:10443) to the tailnet only.
 # Both stay on 127.0.0.1 locally; `tailscale serve` is the only way in from other devices.
 $tsExe = Join-Path $env:ProgramFiles 'Tailscale\tailscale.exe'
 if (-not (Test-Path $tsExe)) {
@@ -283,7 +283,7 @@ $dataDir = Join-Path $env:ProgramData 'HomeCloud\logs'
 if (Test-Path $dataDir) { Write-Step OK "$dataDir exists" }
 else { Invoke-Change "Create $dataDir" { New-Item -ItemType Directory -Path $dataDir -Force | Out-Null } }
 
-# ---------------------------------------------------------------- 7b. hc-agent (Phase 1)
+# ---------------------------------------------------------------- 7b. hc-agent
 # Reads the real hardware on Windows and pushes it to hc-api in WSL (ADR-0005). Runs from this repo folder.
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $node = Join-Path $env:ProgramFiles 'nodejs\node.exe'
@@ -329,7 +329,7 @@ if (-not (Test-Path $node)) {
     }
   }
   if (-not (Test-Path $agentToken)) {
-    $script:nextSteps.Add('In WSL: cd ~/homecloud && ./scripts/phase1-secrets.sh    # creates the hc-agent token')
+    $script:nextSteps.Add('In WSL: cd ~/homecloud && ./scripts/setup-secrets.sh    # creates the hc-agent token')
   }
   $script:nextSteps.Add("Start-ScheduledTask $agentTask    # after the console stack is up (log: $agentLog)")
 }

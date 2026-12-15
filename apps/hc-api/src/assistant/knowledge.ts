@@ -62,7 +62,7 @@ interface Row { id: number; source: string; heading: string; text: string; vec: 
 /** score = meaning (cosine, what the docs/general cut-off uses); keyword = BM25 share of the best keyword match (0–1). */
 export interface Hit { source: string; heading: string; text: string; score: number; keyword: number }
 
-// ------------------------------------------------------------ keywords (Phase 10: hybrid search)
+// ------------------------------------------------------------ keywords (hybrid search)
 // Meaning search blurs exact terms ("5 crashes in 5 minutes" vs "keeps crashing"); BM25 finds them. The two rankings are
 // merged with Reciprocal Rank Fusion (k = 60), the usual way to combine rankings whose scores aren't comparable.
 const STOP = new Set('a an and are as at be but by can do does for from how i if in into is it its me my of on or so than that the then there these this to was what when where which who why will with you your homecloud'.split(' '));

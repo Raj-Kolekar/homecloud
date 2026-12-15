@@ -80,11 +80,6 @@ export function totp(secretB32: string, timeMs = Date.now(), digits = 6, stepSec
   return String(code % 10 ** digits).padStart(digits, '0');
 }
 
-/** Accepts the current code and one step either side (clock drift). */
-export function verifyTotp(secretB32: string, code: string, timeMs = Date.now()): boolean {
-  return totpStep(secretB32, code, timeMs) !== null;
-}
-
 /** The 30 s step the code belongs to (current or one either side), or null. Lets callers refuse a code used twice. */
 export function totpStep(secretB32: string, code: string, timeMs = Date.now()): number | null {
   const c = code.replace(/\s/g, '');

@@ -1,4 +1,4 @@
-// Phase 8.2: hc-api's update routes and nightly window against a fake hc-updater (HTTP) and a fake KMS.
+// hc-api's update routes and nightly window against a fake hc-updater (HTTP) and a fake KMS.
 process.env.LOG_LEVEL = 'silent';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

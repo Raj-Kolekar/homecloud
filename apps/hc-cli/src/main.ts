@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// hc: the HomeCloud command line (Phase 6). Every request is signed with an API key (AWS Signature V4), the same way
+// hc: the HomeCloud command line. Every request is signed with an API key (AWS Signature V4), the same way
 // the aws CLI signs. Create a key in the Console (Account → API keys), then:  hc configure
 import { mkdirSync, readFileSync, writeFileSync, chmodSync } from 'node:fs';
 import { homedir } from 'node:os';

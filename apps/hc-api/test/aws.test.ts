@@ -1,4 +1,4 @@
-// Phase 7: the AWS side against an in-memory fake account (no real AWS calls, no credentials).
+// The AWS side against an in-memory fake account (no real AWS calls, no credentials).
 process.env.LOG_LEVEL = 'silent';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -173,7 +173,7 @@ test('aws status: a key without the hc-guardrails policy is not "connected"; it 
   await app.close();
 });
 
-test('Phase 10 alarm email (SES): validated settings, test email through the guarded AWS key, off without AWS', async () => {
+test('alarm email (SES): validated settings, test email through the guarded AWS key, off without AWS', async () => {
   const { app, cloud, h, get } = await stack();
   const put = (payload: object) => app.inject({ method: 'PUT', url: '/v1/notifications/email', headers: h, payload });
   try {

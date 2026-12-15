@@ -1,4 +1,4 @@
-// /v1/buckets (Garage), /v1/shares, /share/<token> (public, token = key), /v1/volumes (Docker volumes). Phase 4.
+// /v1/buckets (Garage), /v1/shares, /share/<token> (public, token = key), /v1/volumes (Docker volumes).
 import { Readable } from 'node:stream';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';

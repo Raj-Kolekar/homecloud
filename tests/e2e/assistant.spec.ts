@@ -1,4 +1,4 @@
-// Phase 9 Assistant on the throwaway stack (fake Ollama: word-count embeddings, scripted answers, a cold load takes 4 s).
+// Assistant on the throwaway stack (fake Ollama: word-count embeddings, scripted answers, a cold load takes 4 s).
 // Covers: setup, answers with sources, the "loading the model" notice, general mode, the help chat on every page
 // (page context, warm-up, maximize), and that closing the chat mid-answer doesn't leave the Assistant busy.
 import { readFileSync } from 'node:fs';

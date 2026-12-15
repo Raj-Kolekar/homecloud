@@ -89,7 +89,7 @@ Each phase must end **demoable** (MVP first, grow later).
 - Pin image tags; never `:latest`.
 - No container publishes ports on `0.0.0.0`. Bind to `127.0.0.1` only; devices reach it through `tailscale serve` (Windows).
 - Every service: `restart: unless-stopped`, healthcheck, `mem_limit`, non-root where possible.
-- Secrets live in gitignored chmod-600 `secrets/*.env` files made by `scripts/phase1-secrets.sh` / `aws-credentials.sh`
+- Secrets live in gitignored chmod-600 `secrets/*.env` files made by `scripts/setup-secrets.sh` / `aws-credentials.sh`
   (SOPS + age was planned, never set up). Never commit them; secure values in the DB always go through KMS.
 - Never `git push` from the agent; prepare commits locally and hand the push command to the user.
 - Git: remote is GitHub `Raj-Kolekar/homecloud` (private; the README is written so it can be made public). **Work happens on `dev`**; `main` only moves when the user merges

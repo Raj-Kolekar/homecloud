@@ -2,9 +2,9 @@
 //   docker compose -f stacks/console.yml exec -it hc-api node src/cli.ts create-admin --username admin
 //   docker compose -f stacks/console.yml exec -it hc-api node src/cli.ts reset-totp --username admin
 //   ... list-users | delete-user --username <name> | reset-password --username <name>
-//   ... backup-list | backup-restore --run <id>   (Phase 8.1: restores into /data/restore/<id>/, never over live data)
-//   ... assistant-eval [--answers]   (Phase 9: retrieval + off-topic gate on the evaluation set; --answers also asks the model)
-//   ... logs-decrypt --in <day>.jsonl.gz.enc [--out file]   (Phase 10: an archived log day, after restoring it in S3)
+//   ... backup-list | backup-restore --run <id>   (restores into /data/restore/<id>/, never over live data)
+//   ... assistant-eval [--answers]   (retrieval + off-topic gate on the evaluation set; --answers also asks the model)
+//   ... logs-decrypt --in <day>.jsonl.gz.enc [--out file]   (an archived log day, after restoring it in S3)
 //   ... ops-status | ops-sweep [--wait] | ops-check | ops-record | ops-update | ops-claim | ops-report | ops-clear
 //       (12-hourly health sweep + fix log; see src/ops/cli.ts and docs/runbooks/health-sweep.md)
 // The password is typed interactively (never on the command line, so it stays out of shell history).
@@ -69,7 +69,7 @@ if (cmd?.startsWith('ops-')) {
     console.log(`${u.username}	2FA ${u.totp_enrolled ? 'on' : 'not set up'}	created ${new Date(u.created_at).toISOString()}`);
   }
 } else if (cmd === 'snapshot-db') {
-  // Phase 8.2: hc-updater runs this before switching versions. A consistent copy; the last 5 are kept.
+  // hc-updater runs this before switching versions. A consistent copy; the last 5 are kept.
   const { mkdirSync, readdirSync, rmSync, statSync } = await import('node:fs');
   const dir = `${process.env.DATA_DIR ?? './data'}/pre-update`;
   const name = (arg('name') ?? `manual-${Date.now()}`).replace(/[^\w.-]/g, '');
@@ -132,7 +132,7 @@ Done. To put it in place (on the laptop, in WSL, from ~/homecloud), stop what us
 Then delete ${r} when you're happy.`);
   }
 } else if (cmd === 'assistant-eval') {
-  // Phase 9 (ADR-0010): how well the Assistant finds the right docs, and where the off-topic cut-off should be.
+  // ADR-0010: how well the Assistant finds the right docs, and where the off-topic cut-off should be.
   const { loadConfig } = await import('./config.ts');
   const { Knowledge } = await import('./assistant/knowledge.ts');
   const { Ollama } = await import('./assistant/ollama.ts');

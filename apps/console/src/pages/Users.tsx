@@ -1,4 +1,4 @@
-// Users & access (Phase 10, ADR-0011). AWS: IAM users with AdministratorAccess / ReadOnlyAccess. The admin invites
+// Users & access (ADR-0011). AWS: IAM users with AdministratorAccess / ReadOnlyAccess. The admin invites
 // people with a one-time link and a role, and can change the role, disable (signs them out at once), sign them out
 // everywhere, or delete them. Nobody can sign themselves up.
 import { useState } from 'react';

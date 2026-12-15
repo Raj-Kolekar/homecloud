@@ -1,4 +1,4 @@
-// Small HTTP clients for VictoriaMetrics (MetricsQL), VictoriaLogs (LogsQL) and ntfy (phone push). Phase 5.
+// Small HTTP clients for VictoriaMetrics (MetricsQL), VictoriaLogs (LogsQL) and ntfy (phone push).
 import type { LogLine, Series } from '@homecloud/shared';
 
 const timeout = (ms: number) => AbortSignal.timeout(ms);

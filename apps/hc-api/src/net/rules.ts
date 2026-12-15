@@ -1,5 +1,5 @@
 // Renders the desired firewall for all VPCs as iptables-restore text. Pure function: hc-api renders it,
-// hc-netd applies it (it holds NET_ADMIN, hc-api doesn't). See docs/v2/02-phase-plans.md › Phase 2.
+// hc-netd applies it (it holds NET_ADMIN, hc-api doesn't). See docs/v2/02-phase-plans.md.
 //
 // filter table, chain HC-VPC (jumped to from the top of Docker's DOCKER-USER chain):
 //   1. replies of allowed connections pass                         (stateful, like AWS security groups)

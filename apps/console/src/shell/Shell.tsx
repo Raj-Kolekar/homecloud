@@ -106,7 +106,6 @@ function Sidebar({ view, go, collapsed, setCollapsed, drawer }: { view: string; 
                   {active && <span className="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-full bg-accent" />}
                   <Icon size={16} strokeWidth={1.75} className={`shrink-0 ${active ? 'text-accent' : ''}`} />
                   {!collapsed && <span className="truncate">{it.label}</span>}
-                  {!collapsed && it.phase && <span className="ml-auto font-mono text-[10px] text-faint border border-line rounded px-1 leading-4">P{it.phase}</span>}
                 </button>
               );
             })}

@@ -1,4 +1,4 @@
-// Phase 10 on the throwaway stack: invite → join → Read-only → disable (ADR-0011); DNS records, Auto Scaling groups and
+// On the throwaway stack: invite → join → Read-only → disable (ADR-0011); DNS records, Auto Scaling groups and
 // alarm email (ADR-0012). Every account here lives only in the test stack's temporary database.
 import type { Page } from '@playwright/test';
 import { totp } from '../../apps/hc-api/src/auth/crypto.ts';

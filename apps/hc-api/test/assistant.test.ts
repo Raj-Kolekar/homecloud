@@ -116,8 +116,11 @@ test('assistant: setup pulls the models and reads the docs; answers cite sources
     assert.ok(live.events.filter((e) => e.type === 'token').map((e) => (e as { text: string }).text).join('').includes('platform says'));
 
     // Re-indexing unchanged docs embeds nothing new.
-    const re = (await app.inject({ method: 'POST', url: '/v1/assistant/reindex', headers: h })).json();
-    assert.equal(re.added, 0);
+    const built = (await status()).index.builtAt, embeds = ollama.calls.embed;
+    assert.equal((await app.inject({ method: 'POST', url: '/v1/assistant/setup', headers: h })).statusCode, 200);
+    for (let i = 0; i < 100 && (await status()).index.builtAt === built; i++) await new Promise((r) => setTimeout(r, 20));
+    assert.notEqual((await status()).index.builtAt, built, 'the docs were read again');
+    assert.equal(ollama.calls.embed, embeds, 'nothing changed: nothing embedded');
 
     // The floating help chat sends the page: it joins the search, and must be plain one-line text.
     const vague = 'Why is it encrypted before it leaves?';
@@ -136,7 +139,7 @@ test('assistant: setup pulls the models and reads the docs; answers cite sources
   } finally { await ollama.close(); }
 });
 
-test('Phase 10 hybrid search: keywords find exact rules that meaning search blurs; stemming joins crash/crashes/crashing', async () => {
+test('hybrid search: keywords find exact rules that meaning search blurs; stemming joins crash/crashes/crashing', async () => {
   const { terms } = await import('../src/assistant/knowledge.ts');
   assert.deepEqual(terms('What happens when an instance keeps crashing?'), ['happen', 'instance', 'keep', 'crash']);
   assert.deepEqual(terms('crash-loop limits: instances 5, services 10'), ['crash', 'loop', 'limit', 'instance', 'service', '10']);

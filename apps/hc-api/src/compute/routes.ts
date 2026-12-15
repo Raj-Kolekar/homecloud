@@ -1,4 +1,4 @@
-// /v1/images, /v1/quota, /v1/instances, /v1/services, /v1/dns (Phase 3). Every change is audited and kicks the reconciler.
+// /v1/images, /v1/quota, /v1/instances, /v1/services, /v1/dns. Every change is audited and kicks the reconciler.
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { DnsRecords, applyAliases, type DnsWorld } from './dns.ts';
 import { z } from 'zod';
@@ -12,11 +12,11 @@ import type { ComputeReconciler } from './reconciler.ts';
 type Audit = (req: FastifyRequest | null, actor: string, action: string, resource: string | null, result: 'OK' | 'FAILED', detail?: string) => void;
 export interface ComputeDeps {
   db: Db; store: ComputeStore; net: NetStore; reconciler: ComputeReconciler; docker: Docker; audit: Audit;
-  /** Phase 10: DNS records you add, and what they can point at. */
+  /** DNS records you add, and what they can point at. */
   dns?: { records: DnsRecords; world: () => DnsWorld };
-  /** Phase 4: attach volumes at launch (check first, then attach once the instance exists). */
+  /** Attach volumes at launch (check first, then attach once the instance exists). */
   volumes?: { check: (volumeId: string, path: string) => void; attach: (volumeId: string, instanceId: string, path: string) => void };
-  /** Phase 6: refuse env references to parameters/secrets that don't exist (before anything starts). */
+  /** Refuse env references to parameters/secrets that don't exist (before anything starts). */
   envRefs?: (env: Record<string, string>) => void;
 }
 
@@ -61,7 +61,7 @@ export function registerComputeRoutes(app: FastifyInstance, d: ComputeDeps): voi
     return out;
   });
 
-  // Phase 10 (ADR-0012): records you add. Alias/CNAME changes reach running containers at once.
+  // ADR-0012: records you add. Alias/CNAME changes reach running containers at once.
   if (d.dns) {
     const { records, world } = d.dns;
     const refresh = async (resourceId: string | null) => {

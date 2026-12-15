@@ -1,5 +1,5 @@
 // DNS (Route 53 private hosted zone home.internal). Automatic names for instances and services, plus records you add
-// (Phase 10, ADR-0012): pick the type first, type the name, then say where it points.
+// (ADR-0012): pick the type first, type the name, then say where it points.
 import { useMemo, useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import { DNS_TYPES, dnsLabelProblem, ipv4Problem, type DnsRecord, type DnsType, type InstanceView, type ServiceView, type VpcView } from '@homecloud/shared';

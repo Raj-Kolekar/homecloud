@@ -3,7 +3,7 @@ import {
   LayoutTemplate, Cloud, DollarSign, Settings, SlidersHorizontal, KeyRound, Lock, MessageSquare, Webhook, Rocket, Archive, ArrowDownCircle, Sparkles, Users, TrendingUp, type LucideIcon,
 } from 'lucide-react';
 
-export interface NavItem { key: string; label: string; icon: LucideIcon; aws?: string; phase?: number; explainer?: string }
+export interface NavItem { key: string; label: string; icon: LucideIcon; aws?: string; explainer?: string }
 export interface NavGroup { label?: string; items: NavItem[] }
 
 // Grouped the way the AWS console groups services (owner, 2026-12-12): what you run, where data lives, how it's

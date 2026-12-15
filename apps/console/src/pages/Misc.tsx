@@ -57,7 +57,7 @@ export function Placeholder({ view, go }: { view: string; go: (k: string) => voi
       <span className="size-12 rounded-xl grid place-items-center bg-accent-bg text-accent"><Construction size={22} /></span>
       <div className="text-[16px] font-semibold">{it?.label ?? 'Coming soon'}</div>
       <div className="text-muted max-w-[460px]">{it?.explainer}</div>
-      {it?.aws && <div className="font-mono text-[12px] text-faint">AWS: {it.aws} · arrives in Phase {it.phase}</div>}
+      {it?.aws && <div className="font-mono text-[12px] text-faint">AWS: {it.aws}</div>}
       <Button onClick={() => go('overview')}>Back to Overview</Button>
     </div>
   );

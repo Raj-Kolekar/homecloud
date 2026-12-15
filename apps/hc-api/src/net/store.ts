@@ -1,4 +1,4 @@
-// Phase 2 network resources in SQLite, with the IPAM rules applied on every write.
+// Network resources in SQLite, with the IPAM rules applied on every write.
 // Errors are thrown as HttpError with a message written for a person, not a machine.
 import { randomBytes } from 'node:crypto';
 import {

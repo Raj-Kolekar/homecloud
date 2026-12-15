@@ -1,4 +1,4 @@
-// Phase 6 Part B pages: Stacks (templates). A stack is a set of resources made from one YAML file; HomeCloud shows
+// Pages: Stacks (templates). A stack is a set of resources made from one YAML file; HomeCloud shows
 // the change set first, then creates / updates / rolls back / deletes in the right order.
 import { useState } from 'react';
 import { FileCode2, LayoutTemplate, Plus, Rocket, Trash2 } from 'lucide-react';

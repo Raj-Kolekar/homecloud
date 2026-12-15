@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { base32Decode, base32Encode, hashPassword, totp, verifyPassword, verifyTotp } from '../src/auth/crypto.ts';
+import { base32Decode, base32Encode, hashPassword, totp, totpStep, verifyPassword } from '../src/auth/crypto.ts';
 
 // RFC 6238 appendix B, SHA-1 seed "12345678901234567890" (8-digit codes; we use the last 6).
 const SEED = base32Encode(Buffer.from('12345678901234567890'));
@@ -12,11 +12,11 @@ test('totp matches RFC 6238 test vectors', () => {
   assert.equal(totp(SEED, 59_000), '287082');
 });
 
-test('verifyTotp accepts one step of clock drift, rejects junk', () => {
+test('totpStep accepts one step of clock drift, rejects junk', () => {
   const now = 1_700_000_000_000;
-  assert.ok(verifyTotp(SEED, totp(SEED, now - 30_000), now));
-  assert.ok(!verifyTotp(SEED, totp(SEED, now - 90_000), now));
-  assert.ok(!verifyTotp(SEED, 'abcdef', now));
+  assert.equal(totpStep(SEED, totp(SEED, now - 30_000), now), Math.floor((now - 30_000) / 30_000));
+  assert.equal(totpStep(SEED, totp(SEED, now - 90_000), now), null);
+  assert.equal(totpStep(SEED, 'abcdef', now), null);
 });
 
 test('base32 round trip', () => {

@@ -181,7 +181,7 @@ git clone "/mnt/c/Users/<you>/Desktop/Personal Project/homecloud" ~/homecloud &&
 cp ansible/inventory.example.ini ansible/inventory.ini
 (cd ansible && ansible-playbook site.yml -K)
 ./scripts/verify-host.sh
-./scripts/phase1-secrets.sh                                   # once: shared token for hc-agent
+./scripts/setup-secrets.sh                                   # once: shared token for hc-agent
 docker compose -f stacks/console.yml up -d --build --wait
 docker compose -f stacks/console.yml exec -it hc-api node src/cli.ts create-admin --username <you>
 ```

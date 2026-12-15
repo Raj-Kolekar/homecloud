@@ -1,4 +1,4 @@
-// hc-updater HTTP API (Phase 8.2, ADR-0009). Only on the internal hc-control network, only for hc-api (shared token).
+// hc-updater HTTP API (ADR-0009). Only on the internal hc-control network, only for hc-api (shared token).
 //   GET  /status                         state: current version, history, the running update's steps
 //   POST /check  {channel, token}        what's on the channel (commit, date, migrations, recent commits)
 //   POST /apply  {sha, token, allowMigrations}
@@ -12,7 +12,7 @@ import { join } from 'node:path';
 import { Updater, type Runner } from './updater.ts';
 
 const token = process.env.HC_UPDATER_TOKEN ?? '';
-if (token.length < 32) { console.error('HC_UPDATER_TOKEN must be set (32+ chars); see scripts/phase1-secrets.sh'); process.exit(1); }
+if (token.length < 32) { console.error('HC_UPDATER_TOKEN must be set (32+ chars); see scripts/setup-secrets.sh'); process.exit(1); }
 const hostHome = process.env.HC_HOST_HOME ?? '';
 if (!hostHome.startsWith('/')) { console.error('HC_HOST_HOME must be the WSL home folder, e.g. /home/you'); process.exit(1); }
 

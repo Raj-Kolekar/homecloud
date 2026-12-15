@@ -1,5 +1,5 @@
-// Garage (Phase 4): admin API v2 (layout, buckets, keys) + the few S3 calls the Console needs (list, put, get, delete).
-// Shapes checked against Garage v2.1.0 on 2026-12-10 (docs/v2/02-phase-plans.md › Phase 4).
+// Garage: admin API v2 (layout, buckets, keys) + the few S3 calls the Console needs (list, put, get, delete).
+// Shapes checked against Garage v2.1.0 on 2026-12-10 (docs/v2/02-phase-plans.md).
 import type { Readable } from 'node:stream';
 import { signRequest, uriEncode, type Creds } from './sigv4.ts';
 
@@ -156,7 +156,7 @@ export class Garage {
     return { objects, prefixes, next };
   }
 
-  /** Every object in a bucket (or under `prefix`), all levels (Phase 8.1 backups, versions). */
+  /** Every object in a bucket (or under `prefix`), all levels (backups, versions). */
   async listAll(bucket: string, prefix = ''): Promise<GObject[]> {
     const out: GObject[] = [];
     let token: string | null = null;

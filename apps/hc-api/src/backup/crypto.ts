@@ -1,4 +1,4 @@
-// Backup encryption (Phase 8.1). Everything is encrypted on the laptop before it goes to S3.
+// Backup encryption. Everything is encrypted on the laptop before it goes to S3.
 //   passphrase --scrypt(salt)--> 32-byte master key   (the passphrase is never stored)
 //   file      = "HCB1" | iv (12) | AES-256-GCM ciphertext | tag (16)
 //   object id = HMAC-SHA256(master, sha256(plaintext))   (same content stored once; names don't reveal content)

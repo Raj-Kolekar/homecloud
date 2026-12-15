@@ -318,7 +318,7 @@ test('HomeCloud walkthrough', async ({ page }) => {
 
   // 11 · Closing
   await hideCaption(page);
-  await card(page, 'Built on an unused laptop', 'Phases 0 → 8 · 80+ unit tests · 150+ browser checks · a decision record for every choice',
+  await card(page, 'Built on an unused laptop', '80+ unit tests · 150+ browser checks · a decision record for every choice',
     'TypeScript · React · Fastify · SQLite · Docker · WSL2 · Traefik · Garage (S3) · VictoriaMetrics · CloudFormation');
   await page.waitForTimeout(7000);
   await card(page, 'What’s next?', 'Public apps via Cloudflare Tunnel · “What would this cost on AWS?” · Promote to AWS in one click', 'HomeCloud · github.com/Raj-Kolekar');

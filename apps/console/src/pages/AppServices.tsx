@@ -1,4 +1,4 @@
-// Phase 6 Part A pages: Parameter Store, Secrets Manager, KMS keys, SQS queues, SNS topics, AppConfig.
+// App service pages: Parameter Store, Secrets Manager, KMS keys, SQS queues, SNS topics, AppConfig.
 // Rules from CLAUDE.md: poll only through usePoll, forms explain every problem, phones get cards.
 import { useState, type ReactNode } from 'react';
 import { Eye, KeyRound, Lock, MessageSquare, Plus, RefreshCw, Rocket, Send, SlidersHorizontal, Trash2, Undo2, Webhook } from 'lucide-react';
@@ -123,7 +123,7 @@ export function ParametersPage() {
 }
 
 const DEFAULT_KEY = 'alias/homecloud-default';
-/** Phase 10: which KMS key encrypts a value (AWS: KeyId / KmsKeyId). Enabled keys only; the default first. */
+/** Which KMS key encrypts a value (AWS: KeyId / KmsKeyId). Enabled keys only; the default first. */
 function useKmsKeys(): KmsKeyView[] | null {
   const [keys, setKeys] = useState<KmsKeyView[] | null>(null);
   usePoll(async (alive) => { const x = await api<KmsKeyView[]>('/v1/kms/keys').catch(() => [] as KmsKeyView[]); if (alive()) setKeys(x); }, 60_000, []);

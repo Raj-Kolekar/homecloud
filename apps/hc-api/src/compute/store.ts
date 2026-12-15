@@ -28,7 +28,7 @@ export interface SubnetLookup { subnet(id: string): SubnetLite | null }
 
 export interface LimitsSource { limit(): Usage; threads(): number }
 
-/** Phase 6: GPU workloads share the one card; keep it to a few so its 4 GB of memory isn't overbooked. */
+/** GPU workloads share the one card; keep it to a few so its 4 GB of memory isn't overbooked. */
 export const MAX_GPU_WORKLOADS = 3;
 const parseEnv = (s: string | null | undefined): Record<string, string> => { try { return JSON.parse(s ?? '{}') as Record<string, string>; } catch { return {}; } };
 
@@ -86,7 +86,7 @@ export class ComputeStore {
   }
 
   // ------------------------------------------------------------ shared checks
-  /** Phase 10: names your DNS records use (an instance or service with one would take the record over). */
+  /** Names your DNS records use (an instance or service with one would take the record over). */
   reservedNames: () => string[] = () => [];
   private checkNewName(name: string, ignore?: string): void {
     const taken = [

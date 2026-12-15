@@ -1,18 +1,7 @@
 ---
-# wsl (default, ADR-0005) or ubuntu (bare metal, ADR-0001, superseded). See site.yml.
-host_profile: wsl
-
-# The Linux user who runs the playbook (via sudo / -K). Falls back to homecloud-admin (bare-metal profile).
+# The Linux user who runs the playbook (via sudo / -K). Falls back to homecloud-admin.
 homecloud_admin_user: "{{ ansible_env.SUDO_USER | default('homecloud-admin') }}"
 homecloud_timezone: Asia/Kolkata
-
-# SSH (ubuntu profile only): Tailscale SSH (`tailscale up --ssh`) is the primary path. OpenSSH stays as a
-# key-only fallback, and UFW only lets it in on tailscale0. On WSL there is no SSH server; use the Windows side.
-ssh_disable_password_auth: true
-
-# Bootstrap escape hatch (ubuntu profile): allow SSH from the LAN while you set up Tailscale remotely.
-firewall_allow_lan_ssh: false
-firewall_lan_cidr: 192.168.1.0/24
 
 docker_log_max_size: 10m
 docker_log_max_file: "3"
@@ -23,7 +12,7 @@ docker_log_max_file: "3"
 docker_address_pool_base: 172.18.0.0/15
 docker_address_pool_size: 24
 
-# Platform networks (v2). VPC subnets are created later by hc-api (Phase 2), not here.
+# Platform networks (v2). VPC subnets are created later by hc-api, not here.
 homecloud_networks:
   - { name: hc-platform, internal: false } # hc-api, console, Traefik, Garage
   - { name: hc-obs, internal: true } # VictoriaLogs/Metrics, collectors (no internet)

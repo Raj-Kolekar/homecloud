@@ -1,4 +1,4 @@
-# Garage (Phase 4): single-node S3 for HomeCloud buckets. Secrets come from the environment (secrets/hc.env):
+# Garage: single-node S3 for HomeCloud buckets. Secrets come from the environment (secrets/hc.env):
 # GARAGE_RPC_SECRET and GARAGE_ADMIN_TOKEN. hc-api assigns the one-node layout on first start.
 metadata_dir = "/var/lib/garage/meta"
 data_dir = "/var/lib/garage/data"

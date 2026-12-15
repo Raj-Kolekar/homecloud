@@ -1,4 +1,4 @@
-// Phase 2 flows, including regressions for bugs found by the owner:
+// Flows, including regressions for bugs found by the owner:
 //  - the Create subnet CIDR field was reset while typing (suggestion re-applied on every refresh)
 //  - disabled buttons gave no reason; invalid fields weren't marked
 import { test, expect, open, overflow, uid } from './helpers.ts';

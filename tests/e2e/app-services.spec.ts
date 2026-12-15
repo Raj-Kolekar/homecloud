@@ -1,4 +1,4 @@
-// Phase 4–6 Console flows on the throwaway test stack (fake Docker, in-memory KMS + SQS, temp DB):
+// Storage, monitoring and app-service Console flows on the throwaway test stack (fake Docker, in-memory KMS + SQS, temp DB):
 // parameters, secrets, KMS, queues, topics, AppConfig, API keys, VPC endpoints, stacks, env vars and the GPU size.
 import { test, expect, open, overflow, uid } from './helpers.ts';
 import type { Page } from '@playwright/test';

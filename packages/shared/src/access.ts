@@ -1,4 +1,4 @@
-// Phase 10 users and roles (ADR-0011). Like IAM in one account: an admin invites people with a one-time link and a
+// Users and roles (ADR-0011). Like IAM in one account: an admin invites people with a one-time link and a
 // role; nobody can sign themselves up. Shared so the Console and hc-api say the same words.
 
 export type Role = 'admin' | 'viewer';

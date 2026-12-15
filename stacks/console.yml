@@ -1,5 +1,5 @@
-# Phase 1: the HomeCloud Console (ADR-0004, ADR-0005). Run inside WSL from ~/homecloud:
-#   ./scripts/phase1-secrets.sh                              (once: creates secrets/hc.env + the hc-agent token)
+# The HomeCloud Console (ADR-0004, ADR-0005). Run inside WSL from ~/homecloud:
+#   ./scripts/setup-secrets.sh                              (once: creates secrets/hc.env + the hc-agent token)
 #   docker compose -f stacks/console.yml up -d --build --wait
 #   docker compose -f stacks/console.yml exec -it hc-api node src/cli.ts create-admin --username admin
 # Open http://127.0.0.1:3000 on Windows, or publish it to your tailnet (on Windows):
@@ -27,8 +27,8 @@ services:
       INFO: 1
       SYSTEM: 1       # /system/df for the Clean up preview
       BUILD: 1        # prune build cache
-      VOLUMES: 1      # Phase 4: volumes for instances
-      EVENTS: 1       # Phase 5: Vector follows container starts/stops for logs
+      VOLUMES: 1      # Volumes for instances
+      EVENTS: 1       # Vector follows container starts/stops for logs
       POST: 1         # needed for restart/prune/create; EXEC and SECRETS stay off
       LOG_LEVEL: warning
     volumes:
@@ -47,31 +47,31 @@ services:
   hc-api:
     <<: *hardening
     build: { context: .., dockerfile: apps/hc-api/Dockerfile }
-    image: ${HC_REGISTRY:-homecloud}/hc-api:${HC_VERSION:-dev}   # Phase 8.2: ghcr.io images when the updater deploys
+    image: ${HC_REGISTRY:-homecloud}/hc-api:${HC_VERSION:-dev}   # ghcr.io images when the updater deploys
     container_name: hc-api
     env_file:
-      - ../secrets/hc.env             # HC_AGENT_TOKEN (gitignored; scripts/phase1-secrets.sh)
-      - path: ../secrets/aws.env      # Phase 7: the homecloud IAM user's key + HC_AWS_ACCOUNT_ID (scripts/aws-credentials.sh)
+      - ../secrets/hc.env             # HC_AGENT_TOKEN (gitignored; scripts/setup-secrets.sh)
+      - path: ../secrets/aws.env      # The homecloud IAM user's key + HC_AWS_ACCOUNT_ID (scripts/aws-credentials.sh)
         required: false
     environment:
       DOCKER_URL: http://hc-docker-proxy:2375
       CONSOLE_HEALTH_URL: http://hc-console:8080/healthz
       WORKLOAD_RAM_GIB: "2.5"
-      LB_DIR: /lb                     # Phase 3: Traefik config for hc-lb, written by hc-api
+      LB_DIR: /lb                     # Traefik config for hc-lb, written by hc-api
       LB_API_URL: http://hc-lb:8081   # Traefik's internal API (health of service copies)
       LB_CONTAINER: hc-lb
-      GARAGE_ADMIN_URL: http://hc-garage:3903   # Phase 4 (GARAGE_ADMIN_TOKEN, HC_S3_KEY_ID/SECRET come from hc.env)
+      GARAGE_ADMIN_URL: http://hc-garage:3903   # GARAGE_ADMIN_TOKEN, HC_S3_KEY_ID/SECRET come from hc.env
       GARAGE_S3_URL: http://hc-garage:3900
       S3_PUBLIC_ENDPOINT: http://127.0.0.1:3900
-      VM_URL: http://hc-metrics:8428           # Phase 5
+      VM_URL: http://hc-metrics:8428
       VL_URL: http://hc-logs:9428
       NTFY_URL: http://hc-ntfy:8080
-      KMS_URL: http://hc-kms:8080              # Phase 6 (HC_VPCE_TOKEN comes from hc.env)
+      KMS_URL: http://hc-kms:8080              # HC_VPCE_TOKEN comes from hc.env
       SQS_URL: http://hc-sqs:9324
-      UPDATER_URL: http://hc-updater:8080      # Phase 8.2 (HC_UPDATER_TOKEN comes from hc.env)
-      AI_URL: http://hc-ai:11434               # Phase 9 assistant (hc-ai runs only with the `ai` profile)
+      UPDATER_URL: http://hc-updater:8080      # HC_UPDATER_TOKEN comes from hc.env
+      AI_URL: http://hc-ai:11434               # Assistant (hc-ai runs only with the `ai` profile)
       AI_GATE: "0.61"                          # off-topic cut-off, from `cli.ts assistant-eval` on nomic-embed-text (2026-12-12)
-      AWS_REGION: ap-south-1                   # Phase 7 (ADR-0006)
+      AWS_REGION: ap-south-1                   # ADR-0006
       HC_TZ: Asia/Kolkata                      # the 23:00 burst stop is in this time zone
     user: node
     volumes:
@@ -86,7 +86,7 @@ services:
     depends_on: [hc-docker-proxy]
     labels: { hc.platform: api }
 
-  # Phase 9 (ADR-0010): the HomeCloud Assistant's model server on the GTX 1650 Ti. Opt-in (needs an NVIDIA GPU):
+  # ADR-0010: the HomeCloud Assistant's model server on the GTX 1650 Ti. Opt-in (needs an NVIDIA GPU):
   #   docker compose -f stacks/console.yml --profile ai up -d hc-ai
   # No published port; only hc-api talks to it. Models (~2.3 GB) are pulled from the Console (Assistant → Set up).
   hc-ai:
@@ -121,7 +121,7 @@ services:
       start_period: 30s
     labels: { hc.platform: ai }
 
-  # Phase 2: applies the VPC / security-group firewall rendered by hc-api. The only piece with NET_ADMIN.
+  # Applies the VPC / security-group firewall rendered by hc-api. The only piece with NET_ADMIN.
   hc-netd:
     <<: *hardening
     # network: host for the build: apk inside BuildKit's default network can hang on IPv6 under WSL mirrored mode.
@@ -146,7 +146,7 @@ services:
     depends_on: [hc-api]
     labels: { hc.platform: netd }
 
-  # Phase 3: load balancer for services in public subnets. Its config is a file hc-api writes into a shared
+  # Load balancer for services in public subnets. Its config is a file hc-api writes into a shared
   # volume, so Traefik needs no Docker socket. hc-api attaches it to the public subnets it serves.
   hc-lb:
     <<: *hardening
@@ -156,7 +156,7 @@ services:
     command:
       - --entrypoints.web.address=:8000
       - --entrypoints.internal.address=:8081      # ping + API; the API router only admits HomeCloud's Docker pool
-      - --entrypoints.vpce.address=:80            # Phase 6 VPC endpoints: ssm./sqs./... .home.internal inside a VPC
+      - --entrypoints.vpce.address=:80            # VPC endpoints: ssm./sqs./... .home.internal inside a VPC
       - --api=true
       - --api.dashboard=false
       - --ping=true
@@ -186,7 +186,7 @@ services:
     depends_on: [hc-api]
     labels: { hc.platform: lb }
 
-  # Phase 4: S3-compatible bucket storage (Garage, single node). Admin API only inside hc-platform; S3 API on
+  # S3-compatible bucket storage (Garage, single node). Admin API only inside hc-platform; S3 API on
   # 127.0.0.1:3900 for the aws CLI on Windows. Secrets from hc.env (GARAGE_RPC_SECRET, GARAGE_ADMIN_TOKEN).
   hc-garage:
     <<: *hardening
@@ -210,7 +210,7 @@ services:
       retries: 3
     labels: { hc.platform: garage }
 
-  # ---------------------------------------------------------------- Phase 5: monitoring (our CloudWatch)
+  # ---------------------------------------------------------------- Monitoring (our CloudWatch)
   # Metrics store. Scrapes hc-api's /v1/agent/metrics every 15 s (token from hc.env via %{HC_AGENT_TOKEN}). 30 days.
   hc-metrics:
     <<: *hardening
@@ -307,7 +307,7 @@ services:
       retries: 3
     labels: { hc.platform: ntfy }
 
-  # Phase 6: KMS (local-kms speaks the real KMS API). Only hc-api talks to it; keys persist in its volume.
+  # KMS (local-kms speaks the real KMS API). Only hc-api talks to it; keys persist in its volume.
   # Runs as root with every capability dropped (its data volume is root-owned); no published port.
   hc-kms:
     <<: *hardening
@@ -331,7 +331,7 @@ services:
       retries: 3
     labels: { hc.platform: kms }
 
-  # Phase 6: SQS (ElasticMQ native). aws CLI on Windows: --endpoint-url http://127.0.0.1:9324; workloads in a VPC
+  # SQS (ElasticMQ native). aws CLI on Windows: --endpoint-url http://127.0.0.1:9324; workloads in a VPC
   # with endpoints: http://sqs.home.internal (through hc-lb → hc-api, which checks the VPC first).
   hc-sqs:
     <<: *hardening
@@ -354,9 +354,9 @@ services:
       retries: 3
     labels: { hc.platform: sqs }
 
-  # Phase 8.2 (ADR-0009): installs CI-built versions from the Console and rolls back if they aren't healthy. Has the
+  # ADR-0009: installs CI-built versions from the Console and rolls back if they aren't healthy. Has the
   # Docker socket (compose needs it), so: no published port, only the internal hc-control network, token-guarded, runs
-  # as your user with the docker group (HC_UID / HC_DOCKER_GID come from stacks/.env, written by phase1-secrets.sh).
+  # as your user with the docker group (HC_UID / HC_DOCKER_GID come from stacks/.env, written by setup-secrets.sh).
   hc-updater:
     <<: *hardening
     build: { context: .., dockerfile: apps/hc-updater/Dockerfile }

@@ -1,4 +1,4 @@
-// SQS (Phase 6): ElasticMQ native implements the real SQS API, so `aws sqs` and SDKs work against 127.0.0.1:9324.
+// SQS: ElasticMQ native implements the real SQS API, so `aws sqs` and SDKs work against 127.0.0.1:9324.
 // hc-api uses the JSON protocol (AmazonSQS.*) for the Console. Honest limit: ElasticMQ keeps queue definitions on disk
 // but messages in memory, so messages waiting in a queue are lost if hc-sqs restarts.
 import type { MessageView, QueueView } from '@homecloud/shared';

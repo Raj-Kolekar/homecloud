@@ -1,4 +1,4 @@
-// Phase 4 pages: Buckets (S3 via Garage) and Volumes (EBS-style disks for instances).
+// Pages: Buckets (S3 via Garage) and Volumes (EBS-style disks for instances).
 // Rules from CLAUDE.md: poll only through usePoll, forms explain every problem, phones get cards.
 import { useRef, useState } from 'react';
 import { Database, Download, FolderOpen, HardDrive, History, Images, KeyRound, Link2, List, Plus, RotateCcw, Trash2, Upload } from 'lucide-react';

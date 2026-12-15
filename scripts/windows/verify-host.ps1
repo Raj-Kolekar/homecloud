@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  HomeCloud Phase 0 exit checks for the Windows side (ADR-0005). Read-only; changes nothing.
+  HomeCloud exit checks for the Windows side (ADR-0005). Read-only; changes nothing.
 
 .DESCRIPTION
   Prints PASS / FAIL / INFO per check and exits with the number of failures (0 = all good).
@@ -57,7 +57,7 @@ function Get-PowerIndex([string]$Sub, [string]$Setting, [ValidateSet('AC', 'DC')
   return $null
 }
 
-Write-Host "`nHomeCloud Phase 0: Windows host checks`n" -ForegroundColor White
+Write-Host "`nHomeCloud: Windows host checks`n" -ForegroundColor White
 
 # --- OS / WSL
 Check 'Windows 11 build 22621+ (mirrored networking)' {
@@ -118,7 +118,7 @@ Check 'No inbound allow rule for HomeCloud ports (3000, 8080)' {
   -not $rules
 }
 
-# --- the running stack (the Phase 0 smoke page was retired on 2026-12-12; the Console proves the same path)
+# --- the running stack (the old smoke page was retired on 2026-12-12; the Console proves the same path)
 if ($SkipSmoke) {
   Info 'Stack checks skipped (-SkipSmoke)'
 } else {
@@ -128,7 +128,7 @@ if ($SkipSmoke) {
   Check 'Console published to the tailnet (tailscale serve -> 127.0.0.1:3000)' {
     ((Invoke-Quiet $tsExe @('serve', 'status')).Out -join "`n") -match '127\.0\.0\.1:3000'
   }
-  Check 'Load balancer answers on http://127.0.0.1:8088 (Phase 3; 404 for an unknown service is fine)' {
+  Check 'Load balancer answers on http://127.0.0.1:8088 (404 for an unknown service is fine)' {
     try { (Invoke-WebRequest -Uri 'http://127.0.0.1:8088/svc/' -UseBasicParsing -TimeoutSec 5).StatusCode -gt 0 }
     catch { [int]$_.Exception.Response.StatusCode -eq 404 }
   }

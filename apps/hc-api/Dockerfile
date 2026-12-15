@@ -15,7 +15,7 @@ RUN npm ci --omit=dev --workspace @homecloud/hc-api --no-audit --no-fund
 
 FROM ${NODE_IMAGE}
 ENV NODE_ENV=production DATA_DIR=/data PORT=3001 HOST=0.0.0.0
-# Phase 8.2: which commit this image is, and how many DB migrations it has (set by CI; the updater reads them)
+# Which commit this image is, and how many DB migrations it has (set by CI; the updater reads them)
 ARG HC_REVISION=dev
 ARG HC_MIGRATIONS=0
 LABEL org.opencontainers.image.revision=$HC_REVISION hc.migrations=$HC_MIGRATIONS org.opencontainers.image.source=https://github.com/Raj-Kolekar/homecloud
@@ -26,9 +26,9 @@ COPY package.json ./
 COPY packages/shared ./packages/shared
 COPY apps/hc-api/package.json ./apps/hc-api/
 COPY apps/hc-api/src ./apps/hc-api/src
-# Phase 7: the AWS CloudFormation templates hc-api deploys (read at start; src/aws/routes.ts)
+# The AWS CloudFormation templates hc-api deploys (read at start; src/aws/routes.ts)
 COPY aws/cfn ./aws/cfn
-# Phase 9: what the Assistant knows (ADR-0010): the docs, indexed at start when they change
+# What the Assistant knows (ADR-0010): the docs, indexed at start when they change
 ENV KNOWLEDGE_DIR=/app/knowledge
 COPY README.md CLAUDE.md ./knowledge/
 COPY docs/adr ./knowledge/docs/adr

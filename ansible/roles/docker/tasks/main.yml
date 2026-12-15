@@ -20,7 +20,7 @@
     state: present
     update_cache: true
 
-# Phase 6 (owner request 2026-12-10): let workloads use the GTX 1650 Ti. WSL2 exposes the Windows NVIDIA driver at
+# Owner request 2026-12-10: let workloads use the GTX 1650 Ti. WSL2 exposes the Windows NVIDIA driver at
 # /usr/lib/wsl/lib; the NVIDIA Container Toolkit adds Docker's "nvidia" runtime so `--gpus` works. Skipped without a GPU.
 - name: Look for an NVIDIA GPU exposed by WSL
   ansible.builtin.stat:
@@ -86,7 +86,7 @@
 - name: Restart Docker now if its config changed
   ansible.builtin.meta: flush_handlers
 
-- name: Create platform networks (v2; VPC subnets come from hc-api in Phase 2)
+- name: Create platform networks (v2; VPC subnets come from hc-api)
   ansible.builtin.command: >-
     docker network create {{ '--internal' if item.internal else '' }}
     --label hc.managed-by=ansible {{ item.name }}
@@ -104,7 +104,6 @@
     src: hc-loopback-fix.sh
     dest: /usr/local/sbin/hc-loopback-fix.sh
     mode: "0755"
-  when: host_profile == 'wsl'
 
 - name: Install the WSL loopback exception service and timer
   ansible.builtin.copy:
@@ -113,7 +112,6 @@
     mode: "0644"
   loop: [hc-loopback-fix.service, hc-loopback-fix.timer]
   register: loopback_units
-  when: host_profile == 'wsl'
 
 - name: Enable the WSL loopback exception (runs after Docker starts, re-checked every minute)
   ansible.builtin.systemd_service:
@@ -122,4 +120,3 @@
     state: started
     daemon_reload: "{{ loopback_units is changed }}"
   loop: [hc-loopback-fix.service, hc-loopback-fix.timer]
-  when: host_profile == 'wsl'

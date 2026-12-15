@@ -1,4 +1,4 @@
-// Phase 2 pages: VPCs, VPC detail (CIDR map, subnets, security groups, reachability, firewall), Subnets, Security groups.
+// Pages: VPCs, VPC detail (CIDR map, subnets, security groups, reachability, firewall), Subnets, Security groups.
 // Words are explained inline because the owner is learning networking (docs/explainers/HomeCloud-Networking-Basics.pdf).
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, CheckCircle2, Globe, Lock, Plus, Radar, Shield, Share2, Trash2, Wrench, XCircle } from 'lucide-react';
@@ -16,7 +16,7 @@ import { useApp } from '../components/overlays.tsx';
 type Detail = { vpc: VpcView; subnets: SubnetView[]; securityGroups: SecurityGroupView[] };
 
 const TYPE_META: Record<SubnetType, { label: string; color: string; bg: string; line: string; icon: typeof Globe }> = {
-  public: { label: 'Public', color: 'var(--blue)', bg: 'var(--blue-bg)', line: 'In and out, through the load balancer (Phase 3).', icon: Globe },
+  public: { label: 'Public', color: 'var(--blue)', bg: 'var(--blue-bg)', line: 'In and out, through the load balancer.', icon: Globe },
   private: { label: 'Private', color: 'var(--amber)', bg: 'var(--amber-bg)', line: 'Out to the internet only; nothing can come in.', icon: ArrowRight },
   data: { label: 'Data', color: 'var(--purple)', bg: 'var(--purple-bg)', line: 'No internet at all; only its own VPC can reach it.', icon: Lock },
 };

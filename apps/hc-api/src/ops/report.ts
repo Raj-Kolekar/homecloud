@@ -104,7 +104,7 @@ export function renderReport(r: ReportInput): { subject: string; text: string; h
   if (r.consoleUrl) out.push(`Console: ${r.consoleUrl}`);
   out.push('Full detail: docker exec hc-api node src/cli.ts ops-status');
   out.push('— HomeCloud (sent through Amazon SES)');
-  return { subject, text: out.join('\n'), html: renderHtml(r, h, st, when) };
+  return { subject, text: out.join('\n'), html: renderHtml(r, st, when) };
 }
 
 const STATE_TONE: Record<string, Tone> = { ok: 'ok', degraded: 'warn', down: 'bad', missing: 'info' };
@@ -112,7 +112,7 @@ const ACTION_TONE: Record<string, Tone> = { restart: 'brand', 'start-agent': 'br
 const CHECK_TONE: Record<string, Tone> = { passed: 'ok', failed: 'bad', pending: 'warn', 'n/a': 'info' };
 const actionLabel = (a: string) => ({ none: 'recovered by itself', 'report-only': 'reported', 'start-agent': 'restarted agent', 'code-fix': 'code fix', restart: 'restarted' } as Record<string, string>)[a] ?? a;
 
-function renderHtml(r: ReportInput, h: ReturnType<typeof headline>, st: ReturnType<typeof status>, when: string): string {
+function renderHtml(r: ReportInput, st: ReturnType<typeof status>, when: string): string {
   const s = r.sweep;
   const cards: string[] = [];
   const checked = s?.components.length ?? 0;

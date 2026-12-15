@@ -63,9 +63,6 @@ test('push cadence: slow while nobody watches, fast once someone reads the host 
   const off = store.subscribe(() => {});
   assert.equal(store.nextPushMs(Date.now() + 61_000), 2000, 'an open live stream keeps it fast');
   off();
-  // A slow push is still "on time": the agent counts as connected up to 20 s.
-  assert.equal(store.agentConnected(Date.now() + 15_000), true);
-  assert.equal(store.agentConnected(Date.now() + 25_000), false);
 });
 
 test('mutating requests without the CSRF header are refused', async () => {

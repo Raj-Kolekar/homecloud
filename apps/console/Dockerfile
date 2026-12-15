@@ -18,7 +18,7 @@ COPY apps/console ./apps/console
 RUN npm run build -w @homecloud/console
 
 FROM nginxinc/nginx-unprivileged:1.29.8-alpine
-# Phase 8.2: which commit this image is, and how many DB migrations it has (set by CI; the updater reads them)
+# Which commit this image is, and how many DB migrations it has (set by CI; the updater reads them)
 ARG HC_REVISION=dev
 ARG HC_MIGRATIONS=0
 LABEL org.opencontainers.image.revision=$HC_REVISION hc.migrations=$HC_MIGRATIONS org.opencontainers.image.source=https://github.com/Raj-Kolekar/homecloud

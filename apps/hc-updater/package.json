@@ -3,6 +3,6 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Installs CI-built HomeCloud versions and rolls back if they aren't healthy (Phase 8.2, ADR-0009). No npm dependencies.",
+  "description": "Installs CI-built HomeCloud versions and rolls back if they aren't healthy (ADR-0009). No npm dependencies.",
   "scripts": { "start": "node src/main.ts" }
 }

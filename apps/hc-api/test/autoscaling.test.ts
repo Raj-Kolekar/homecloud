@@ -1,4 +1,4 @@
-// Phase 10 Auto Scaling (ADR-0012): the target-tracking decisions, with a fake service, fake CPU samples and a clock.
+// Auto Scaling (ADR-0012): the target-tracking decisions, with a fake service, fake CPU samples and a clock.
 process.env.LOG_LEVEL = 'silent';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Phase 0 exit checks for the Linux side. Run inside the host: ./scripts/verify-host.sh
+# Exit checks for the Linux side. Run inside the host: ./scripts/verify-host.sh
 # Detects WSL2 (ADR-0005, default) vs bare-metal Ubuntu (ADR-0001, superseded) and runs the matching checks.
 # The Windows side has its own checks: scripts/windows/verify-host.ps1
 set -uo pipefail

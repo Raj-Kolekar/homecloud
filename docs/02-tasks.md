@@ -39,7 +39,7 @@ tokens and components, so batches 2–5 weren't needed.
 - [x] `scripts/windows/setup-host.ps1` (WSL enable, `.wslconfig`, power options, Update active hours, boot task, winget Tailscale + Node.js LTS), with `-DryRun`
 - [x] `scripts/windows/verify-host.ps1` (PASS/FAIL checks)
 - [x] `config/wsl/wsl.conf` (systemd on, default user)
-- [x] Ansible: `host_profile: wsl`, WSL-aware OS assert, skip `power`/`firewall`/`tailscale` on WSL, networks → `hc-platform` + `hc-obs` (internal)
+- [x] Ansible: `host_profile: wsl`, WSL-aware OS assert, skip `power`/`firewall`/`tailscale` on WSL (those roles were removed 2026-12-15), networks → `hc-platform` + `hc-obs` (internal)
 - [x] `scripts/verify-host.sh` adapted for WSL. `stacks/smoke.yml` on `hc-platform`
 - [x] README quick start rewritten for Windows + WSL2
 
@@ -99,10 +99,10 @@ tokens and components, so batches 2–5 weren't needed.
 
 ### 1.E Deploy 🤖 + 👤
 - [x] `stacks/console.yml`: hc-docker-proxy + hc-api + hc-console · read-only, no capabilities, `mem_limit` · ports on `127.0.0.1` only (3000 Console, 3001 agent)
-- [x] `scripts/phase1-secrets.sh`: one shared agent token → `secrets/hc.env` + `%LOCALAPPDATA%\HomeCloud\agent.token`
+- [x] `scripts/setup-secrets.sh`: one shared agent token → `secrets/hc.env` + `%LOCALAPPDATA%\HomeCloud\agent.token`
 - [x] Tested in WSL (2026-12-09): all containers healthy · hc-api 44 MB, console 12 MB, proxy 6 MB · `/api/v1/agent/*` blocked via the Console (404) · unauthenticated API 401 · test data wiped afterwards
 - [x] 👤 Commit + push `dev`; in WSL `cd ~/homecloud && git pull` (`~/hc-test` removed 2026-12-12)
-- [x] 👤 In WSL: `./scripts/phase1-secrets.sh` → `docker compose -f stacks/console.yml up -d --build --wait`
+- [x] 👤 In WSL: `./scripts/setup-secrets.sh` → `docker compose -f stacks/console.yml up -d --build --wait`
 - [x] 👤 In WSL: `docker compose -f stacks/console.yml exec -it hc-api node src/cli.ts create-admin --username <you>`
 - [x] 👤 Windows (admin): `setup-host.ps1` again (registers `HomeCloud-Agent`) → `Start-ScheduledTask HomeCloud-Agent`
 - [x] 👤 Windows: `tailscale serve reset` → `tailscale serve --bg --https=443 http://127.0.0.1:3000` · smoke page retired 2026-12-12
@@ -183,7 +183,7 @@ Plan: [v2/02-phase-plans.md › Phase 3](v2/02-phase-plans.md) (design table + e
 
 ## Phase 4: Storage
 Plan: [v2/02-phase-plans.md › Phase 4](v2/02-phase-plans.md).
-- [x] Garage v2.1.0 in the stack (secrets added by `phase1-secrets.sh`, one-node layout + own key bootstrapped by hc-api)
+- [x] Garage v2.1.0 in the stack (secrets added by `setup-secrets.sh`, one-node layout + own key bootstrapped by hc-api)
 - [x] `/v1/buckets`: create (quota), delete (empty), list objects, upload (streamed, progress), download, delete object, access keys (SigV4 in node:crypto, AWS test vector)
 - [x] Share links (`/share/<token>`, expiry, revoke, download count) through the Console's address
 - [x] `/v1/volumes`: create (soft quota), attach at launch or to a stopped instance, usage every 60 s, released on terminate, delete when detached

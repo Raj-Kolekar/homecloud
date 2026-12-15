@@ -1,4 +1,4 @@
-// /v1/vpcs, /v1/subnets, /v1/security-groups, /v1/reachability, /v1/network/firewall and /v1/netd/* (Phase 2).
+// /v1/vpcs, /v1/subnets, /v1/security-groups, /v1/reachability, /v1/network/firewall and /v1/netd/*.
 // The auth guard in app.ts already ran: Console routes need a full session, /v1/netd/* needs the agent token.
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
@@ -13,7 +13,7 @@ type Audit = (req: FastifyRequest | null, actor: string, action: string, resourc
 
 export interface NetDeps {
   store: NetStore; reconciler: NetReconciler; docker: Docker; audit: Audit;
-  /** Plain-word reason a subnet still holds instances/services (Phase 3), or null. */
+  /** Plain-word reason a subnet still holds instances/services, or null. */
   subnetInUse?: (subnetId: string) => string | null;
 }
 

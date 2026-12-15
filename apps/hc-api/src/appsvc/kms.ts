@@ -1,4 +1,4 @@
-// KMS (Phase 6): local-kms speaks the real AWS KMS JSON API (TrentService.*). HomeCloud uses it for envelope
+// KMS: local-kms speaks the real AWS KMS JSON API (TrentService.*). HomeCloud uses it for envelope
 // encryption: a fresh data key per value from KMS, AES-256-GCM locally, and only the KMS-encrypted data key is stored.
 // So reading a secret always needs KMS and an enabled key, exactly like on AWS. (ADR-0007)
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';

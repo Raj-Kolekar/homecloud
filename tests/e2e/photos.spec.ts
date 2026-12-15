@@ -1,4 +1,4 @@
-// Phase 8.3 photos on the throwaway stack (fake Garage): upload, browser-made thumbnails, the viewer, versioning
+// Photos on the throwaway stack (fake Garage): upload, browser-made thumbnails, the viewer, versioning
 // (replace → saved version → restore), delete → Recently deleted → restore.
 import { deflateSync, crc32 } from 'node:zlib';
 import type { Page } from '@playwright/test';

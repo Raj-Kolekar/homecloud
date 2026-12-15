@@ -1,9 +1,9 @@
-// Phase 10 (ADR-0011): users, roles and invite links. IAM-like, inside one HomeCloud:
+// ADR-0011: users, roles and invite links. IAM-like, inside one HomeCloud:
 //  - roles: admin (everything) and viewer ("Read-only": sees everything, changes nothing, no data contents)
 //  - nobody signs up: an admin makes a one-time invite link (token hashed at rest, expires in 1–7 days)
 //  - the invited person picks a password, then sets up an authenticator at first sign-in (same as everyone)
 //  - an admin can change a role, disable (signs them out at once), sign out everywhere, or delete a user
-// A user without a user_access row is an admin: everyone who existed before Phase 10.
+// A user without a user_access row is an admin: everyone who existed before roles did.
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { INVITE_DAYS, checkPassword, usernameProblem, type InviteCreated, type InvitePreview, type InviteView, type Role, type UserView } from '@homecloud/shared';

@@ -1,4 +1,4 @@
-// hc-updater (Phase 8.2, ADR-0009): installs a CI-built HomeCloud version and rolls back if it isn't healthy.
+// hc-updater (ADR-0009): installs a CI-built HomeCloud version and rolls back if it isn't healthy.
 //   check  : pull bundle:<channel>, read its labels (commit, migrations, date) and CHANGES.txt
 //   apply  : pull everything for <sha> → copy the bundle to <deployRoot>/<sha> (secrets linked) → DB snapshot →
 //            compose up --wait --no-build (all but hc-updater) → health check → done, or roll back to the previous folder
@@ -164,7 +164,7 @@ export class Updater {
           await this.must('docker', ['cp', `${name}:/bundle/.`, dir], { env });
         } finally { await this.r.run('docker', ['rm', '-f', name], { env }); }
         symlinkSync(this.cfg.secretsDir, join(dir, 'secrets'), process.platform === 'win32' ? 'junction' : 'dir'); // junction: tests on Windows
-        // Keep the host facts phase1-secrets.sh wrote (user id, docker group); set the version.
+        // Keep the host facts setup-secrets.sh wrote (user id, docker group); set the version.
         const prevEnv = existsSync(join(from.dir, 'stacks', '.env')) ? readFileSync(join(from.dir, 'stacks', '.env'), 'utf8') : '';
         const carry = prevEnv.split('\n').filter((x) => /^[A-Z_]+=/.test(x) && !/^HC_(REGISTRY|VERSION)=/.test(x));
         writeFileSync(join(dir, 'stacks', '.env'), ['# written by hc-updater', ...carry, `HC_REGISTRY=${this.cfg.registry}`, `HC_VERSION=${sha}`, ''].join('\n'));

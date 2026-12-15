@@ -1,4 +1,4 @@
-// Phase 6 Part B: templates, change sets, create / update / rollback / delete against the fake Docker.
+// Templates, change sets, create / update / rollback / delete against the fake Docker.
 process.env.LOG_LEVEL = 'silent';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -207,7 +207,7 @@ test('security review 2026-12-12 (L7): a template nested very deep is refused be
   assert.throws(() => parseTemplate(deep), /nested more than 40 levels/);
 });
 
-test('Phase 10 interview template: validates, previews in dependency order (VPC → subnets → groups → secret → db → api → web → alarms)', async () => {
+test('interview template: validates, previews in dependency order (VPC → subnets → groups → secret → db → api → web → alarms)', async () => {
   const { readFileSync } = await import('node:fs');
   const { app, h, close } = await stack();
   const post = (url: string, payload: object) => app.inject({ method: 'POST', url, headers: h, payload });

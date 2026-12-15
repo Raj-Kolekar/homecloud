@@ -1,4 +1,4 @@
-// Phase 6 Part A: KMS envelope encryption, Parameter Store, Secrets Manager, AppConfig, SigV4 API keys, the /aws door.
+// KMS envelope encryption, Parameter Store, Secrets Manager, AppConfig, SigV4 API keys, the /aws door.
 process.env.LOG_LEVEL = 'silent';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

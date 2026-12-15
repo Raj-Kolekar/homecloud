@@ -50,7 +50,7 @@ import { accessOf, registerAccessRoutes, viewerRefusal } from './auth/access.ts'
 import { DnsRecords, type DnsWorld } from './compute/dns.ts';
 import { AutoScaler, registerScalingRoutes } from './compute/autoscaling.ts';
 
-export interface Deps { config: Config; db: Db; store: HostStore; docker: Docker; /** Phase 7: tests pass a fake AWS and a clock. */ aws?: AwsApi; awsClock?: () => Date }
+export interface Deps { config: Config; db: Db; store: HostStore; docker: Docker; /** Tests pass a fake AWS and a clock. */ aws?: AwsApi; awsClock?: () => Date }
 
 interface UserRow { id: number; username: string; pass_hash: string; totp_secret: string | null; totp_enrolled: number }
 interface SessionRow { id_hash: string; user_id: number; totp_ok: number; created_at: number; last_seen: number }
@@ -273,7 +273,7 @@ export function buildApp({ config, db, store, docker, aws, awsClock }: Deps): Fa
 
   // ------------------------------------------------------------ health
   let netdStatus: () => { at: number; ok: boolean; message: string } | null = () => null;
-  // Phase 8.2: the updater reads how far the database is migrated, and which commit runs.
+  // The updater reads how far the database is migrated, and which commit runs.
   app.get('/healthz', quiet, async () => ({ ok: true, migrations: (db.prepare('SELECT v FROM schema_version').get() as { v: number } | undefined)?.v ?? 0, revision: process.env.HC_REVISION ?? 'dev' }));
 
   // ------------------------------------------------------------ auth
@@ -523,8 +523,6 @@ export function buildApp({ config, db, store, docker, aws, awsClock }: Deps): Fa
   }, 3000);
   app.get('/v1/platform/health', () => health());
 
-  app.get('/v1/platform/services', async () => (await docker.containers('hc.platform')).filter((c) => (PLATFORM_SERVICES as readonly string[]).includes(c.name)));
-
   app.post('/v1/platform/services/:name/restart', async (req, reply) => {
     const { name } = z.object({ name: z.enum(PLATFORM_SERVICES) }).parse(req.params);
     audit(req, req.user!.username, 'RestartService', name, 'OK', 'requested');
@@ -576,7 +574,7 @@ export function buildApp({ config, db, store, docker, aws, awsClock }: Deps): Fa
       limit: z.coerce.number().int().min(1).max(200).default(50), before: z.coerce.number().int().optional(),
       q: z.string().max(100).optional(), result: z.enum(['OK', 'FAILED']).optional(),
     }).parse(req.query);
-    // Filters (Phase 5 audit page): text matches who / action / resource / detail; optional result.
+    // Filters (audit page): text matches who / action / resource / detail; optional result.
     const where: string[] = [];
     const args: (string | number)[] = [];
     if (q.before) { where.push('id < ?'); args.push(q.before); }
@@ -608,11 +606,11 @@ export function buildApp({ config, db, store, docker, aws, awsClock }: Deps): Fa
     return store.complete(id, CommandResult.parse(req.body)) ? { ok: true } : reply.code(404).send({ error: 'unknown or expired command' });
   });
 
-  // ------------------------------------------------------------ Phase 2: networks
+  // ------------------------------------------------------------ Networks
   const netStore = new NetStore(db, config.reservedCidrs);
   const netReconciler = new NetReconciler(netStore, docker, (actor, action, resource, result, detail) => audit(null, actor, action, resource, result, detail), app.log);
   app.decorate('netReconciler', netReconciler);
-  // ------------------------------------------------------------ Phase 3: compute
+  // ------------------------------------------------------------ Compute
   const storageStore = new StorageStore(db);
   const garage = config.garage ? new Garage(config.garage) : null;
   // The WSL VM's threads (what workloads share). Not availableParallelism(): inside this container it reports
@@ -623,8 +621,8 @@ export function buildApp({ config, db, store, docker, aws, awsClock }: Deps): Fa
     limit: () => { const l = limits(); return { memBytes: l.workloadRamBytes, cpus: +((threads * l.workloadCpuPct) / 100).toFixed(2) }; },
   });
   let appsvc: AppSvc | null = null;
-  let backups: ReturnType<typeof registerBackupRoutes> | null = null; // Phase 8.1, created further down // Phase 6, created below (it needs the reconciler too)
-  // Phase 10 DNS records (ADR-0012): what they can point at, and the records themselves.
+  let backups: ReturnType<typeof registerBackupRoutes> | null = null; // created further down
+  // DNS records (ADR-0012): what they can point at, and the records themselves.
   const dnsRecords = new DnsRecords(db);
   computeStore.reservedNames = () => dnsRecords.rows().map((r) => r.name);
   const dnsWorld = (): DnsWorld => {
@@ -653,16 +651,16 @@ export function buildApp({ config, db, store, docker, aws, awsClock }: Deps): Fa
     envRefs: (env) => appsvc?.checkRefs(env),
   });
 
-  // ------------------------------------------------------------ Phase 4: storage
+  // ------------------------------------------------------------ Storage
   const storage = registerStorageRoutes(app, {
     store: storageStore, garage, docker, compute: computeStore, computeReconciler,
     audit, log: app.log, s3Endpoint: config.s3PublicEndpoint,
   });
   app.decorate('storage', storage);
 
-  // ------------------------------------------------------------ Phase 6: app services
+  // ------------------------------------------------------------ App services
   const ntfy = config.ntfyUrl ? new Ntfy(config.ntfyUrl) : null;
-  // Phase 10 alarm email and the ops health report: SES through the AWS account guard (absent without AWS).
+  // Alarm email and the ops health report: SES through the AWS account guard (absent without AWS).
   const sendEmail = config.aws.enabled ? async (m: OutboundEmail) => {
     const api = await awsSide.guardedApi();
     if (typeof api === 'string') throw new Error(api);
@@ -675,7 +673,7 @@ export function buildApp({ config, db, store, docker, aws, awsClock }: Deps): Fa
   app.decorate('appsvc', appsvc);
   const svc6 = appsvc;
 
-  // ------------------------------------------------------------ Phase 5: monitoring
+  // ------------------------------------------------------------ Monitoring
   const stats = new StatsCollector(docker, app.log, () => !!store.latest?.battery.onBattery);
   const monitoring = registerMonitoringRoutes(app, {
     db, audit, log: app.log,
@@ -704,12 +702,12 @@ export function buildApp({ config, db, store, docker, aws, awsClock }: Deps): Fa
       return { name: t, page: 'buckets' };
     },
   });
-  // Phase 10 Auto Scaling (ADR-0012): target tracking on the CPU samples the collector already has.
+  // Auto Scaling (ADR-0012): target tracking on the CPU samples the collector already has.
   const scaler = new AutoScaler({ db, store: computeStore, samples: () => stats.samples, audit, kick: () => computeReconciler.kick() });
   registerScalingRoutes(app, scaler, { db, audit, store: computeStore });
   app.decorate('monitoring', { start: () => { stats.start(); monitoring.start(); scaler.start(); }, stop: () => { stats.stop(); monitoring.stop(); scaler.stop(); } });
 
-  // ------------------------------------------------------------ Phase 7: hybrid AWS
+  // ------------------------------------------------------------ Hybrid AWS
   const awsSide = registerAwsRoutes(app, {
     db, audit, log: app.log, api: aws ?? (config.aws.enabled ? new SdkAws(config.aws.region) : null),
     expectedAccount: config.aws.accountId, region: config.aws.region, templateDir: config.aws.templateDir,
@@ -717,11 +715,11 @@ export function buildApp({ config, db, store, docker, aws, awsClock }: Deps): Fa
   });
   app.get('/v1/aws/summary', () => awsSide.summary());
 
-  // ------------------------------------------------------------ Phase 8.1: backups to hc-backup
+  // ------------------------------------------------------------ Backups to hc-backup
   backups = registerBackupRoutes(app, {
     db, audit, log: app.log, kms: config.kmsUrl ? new Kms(config.kmsUrl) : null, timeZone: config.aws.timeZone, now: awsClock,
     target: () => awsSide.backupTarget(),
-    // Phase 10 log archive: one day of every log line from VictoriaLogs, streamed (newline JSON).
+    // Log archive: one day of every log line from VictoriaLogs, streamed (newline JSON).
     ...(config.vlUrl ? { logs: async (start: number, end: number) => {
       const q = new URLSearchParams({ query: '*', start: new Date(start).toISOString(), end: new Date(end).toISOString() });
       const r = await fetch(`${config.vlUrl!.replace(/\/$/, '')}/select/logsql/query?${q}`, { signal: AbortSignal.timeout(10 * 60_000) });
@@ -744,7 +742,7 @@ export function buildApp({ config, db, store, docker, aws, awsClock }: Deps): Fa
   registerDashboardRoutes(app, { db, audit });
   registerAccessRoutes(app, { db, audit, limited, fail });
 
-  // ------------------------------------------------------------ Phase 8.2: updates from the Console
+  // ------------------------------------------------------------ Updates from the Console
   const updates = registerUpdateRoutes(app, {
     db, audit, log: app.log, kms: config.kmsUrl ? new Kms(config.kmsUrl) : null, timeZone: config.aws.timeZone, now: awsClock,
     updaterUrl: config.updater?.url ?? null, updaterToken: config.updater?.token ?? null,
@@ -798,7 +796,7 @@ export function buildApp({ config, db, store, docker, aws, awsClock }: Deps): Fa
   app.decorate('ops', ops);
   app.decorate('awsSide', { start: awsSide.start, stop: awsSide.stop, tick: awsSide.tick });
 
-  // ------------------------------------------------------------ Phase 6 Part B: stacks
+  // ------------------------------------------------------------ Stacks
   const stacks = new StackEngine(db, (user) => async (method, url, body) => {
     const r = await app.inject({ method, url, payload: body === undefined ? undefined : (body as object), headers: { 'x-hc-internal': internalToken, 'x-hc-user': user } });
     let j: { error?: string } | null = null;
@@ -810,7 +808,7 @@ export function buildApp({ config, db, store, docker, aws, awsClock }: Deps): Fa
   registerStackRoutes(app, stacks);
   app.decorate('stacks', stacks);
 
-  // ------------------------------------------------------------ Phase 9: the Assistant (ADR-0010)
+  // ------------------------------------------------------------ The Assistant (ADR-0010)
   // Its tools read hc-api's own GET routes in-process, as the user who asked (the stack engine's door).
   const assistant = registerAssistantRoutes(app, {
     db, audit, log: app.log, ai: config.ai ?? null,

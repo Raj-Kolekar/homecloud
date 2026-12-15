@@ -32,7 +32,9 @@ Option 2.
   `Get-PhysicalDisk`. CPU temperature is not shown (Windows exposes it poorly; LibreHardwareMonitor was not added). Actions are allow-listed:
   power mode, reboot/shutdown. hc-agent pushes to hc-api on `127.0.0.1:3001` and long-polls for commands, with a shared token (it listens on nothing).
 - **Setup as code:** `scripts/windows/setup-host.ps1` (idempotent, run as admin) for the Windows parts. Ansible (`local` mode inside
-  WSL) for Ubuntu. Roles `power`, `firewall` and `tailscale` are skipped when `host_profile=wsl`.
+  WSL) for Ubuntu: roles `base` and `docker`. *Update 2026-12-15:* the unused bare-metal option (`host_profile=ubuntu` with
+  the `power`, `firewall` and `tailscale` roles, ADR-0001) was removed, and the playbook refuses to run outside WSL. To go
+  bare metal one day, restore them from git: `git log --diff-filter=D -- ansible/roles`.
 
 ## RAM budget (amends ADR-0002; 7.36 GB usable)
 | Part | GB |

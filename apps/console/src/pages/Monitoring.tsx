@@ -1,4 +1,4 @@
-// Phase 5 pages: Logs (CloudWatch Logs), Metrics & dashboards, Alarms. hc-api proxies everything; the Console never
+// Pages: Logs (CloudWatch Logs), Metrics & dashboards, Alarms. hc-api proxies everything; the Console never
 // talks to VictoriaMetrics/Logs directly. Rules from CLAUDE.md: usePoll only, forms explain problems, phones get cards.
 import { useMemo, useState } from 'react';
 import { Bell, ChevronDown, ChevronRight, Pause, Play, Plus, Search, Trash2 } from 'lucide-react';

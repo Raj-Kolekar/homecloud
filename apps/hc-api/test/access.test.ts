@@ -1,4 +1,4 @@
-// Phase 10 users, roles and invite links (ADR-0011). In-memory database; the accounts here exist only in it.
+// Users, roles and invite links (ADR-0011). In-memory database; the accounts here exist only in it.
 process.env.LOG_LEVEL = 'silent';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -39,7 +39,7 @@ test('invite → join → Read-only is enforced → disable kicks them out → a
   try {
     const owner = await signIn('owner', 'owner-password-123');
     const as = (cookie: string) => ({ cookie, ...csrf });
-    assert.equal((await app.inject({ url: '/v1/session', headers: as(owner.cookie) })).json().role, 'admin', 'users from before Phase 10 are admins');
+    assert.equal((await app.inject({ url: '/v1/session', headers: as(owner.cookie) })).json().role, 'admin', 'users from before roles are admins');
 
     // Invite: one-time link with a role; the token is shown once and only its hash is stored.
     const bad = await app.inject({ method: 'POST', url: '/v1/invites', headers: as(owner.cookie), payload: { username: 'Demo!', role: 'viewer', days: 3 } });

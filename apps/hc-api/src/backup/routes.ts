@@ -1,4 +1,4 @@
-// /v1/backups (Phase 8.1): passphrase, what to include, run now, runs list, restore drill, nightly schedule.
+// /v1/backups: passphrase, what to include, run now, runs list, restore drill, nightly schedule.
 // The real restore is a CLI command the owner runs (src/cli.ts backup-restore): HomeCloud never overwrites live data itself.
 import { join } from 'node:path';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
@@ -18,11 +18,11 @@ type Log = { warn: (o: object, m?: string) => void; info: (o: object, m?: string
 export interface BackupDeps {
   db: Db; audit: Audit; log: Log; kms: Kms | null;
   engine: Omit<EngineDeps, 'onStep'>;
-  /** The hc-backup bucket through the Phase 7 AWS connection, or a plain-word reason it isn't available. */
+  /** The hc-backup bucket through the AWS connection, or a plain-word reason it isn't available. */
   target: () => Promise<Target | string>;
   notify: (title: string, message: string) => Promise<void>;
   timeZone: string; now?: () => Date;
-  /** Phase 10: one day's log lines from VictoriaLogs (newline JSON), for the archive. */
+  /** One day's log lines from VictoriaLogs (newline JSON), for the archive. */
   logs?: (startMs: number, endMs: number) => Promise<Readable>;
 }
 interface ArchiveState { enabled: boolean; lastDay: string | null; lastAt: number | null; lastBytes: number | null; lastError: string | null; lastTryAt: number | null }
@@ -173,7 +173,7 @@ export function registerBackupRoutes(app: FastifyInstance, d: BackupDeps) {
     } finally { m.fill(0); running = null; }
   });
 
-  // ------------------------------------------------------------ Phase 10 log archive (ADR-0012)
+  // ------------------------------------------------------------ Log archive (ADR-0012)
   const arch = () => getSetting<ArchiveState>(d.db, 'logArchive', { enabled: false, lastDay: null, lastAt: null, lastBytes: null, lastError: null, lastTryAt: null });
   const setArch = (p: Partial<ArchiveState>) => setSetting(d.db, 'logArchive', { ...arch(), ...p });
   let archiving: string | null = null;

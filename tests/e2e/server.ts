@@ -26,9 +26,9 @@ export const API_PORT = Number(process.env.E2E_API_PORT ?? 3102);
 export const TOKEN_FILE = process.env.E2E_TOKEN_FILE ?? join(tmpdir(), 'homecloud-e2e-session.txt');
 
 const dir = mkdtempSync(join(tmpdir(), 'homecloud-e2e-'));
-// Phase 6: in-memory KMS and SQS (same protocols as local-kms / ElasticMQ).
+// In-memory KMS and SQS (same protocols as local-kms / ElasticMQ).
 const kms = await fakeKms();
-// Phase 8.2: a fake hc-updater (status / check / apply with a few steps), so the Updates page has something to show.
+// A fake hc-updater (status / check / apply with a few steps), so the Updates page has something to show.
 const UPD_TOKEN = randomBytes(24).toString('hex');
 const updState = { current: { sha: null as string | null, dir: '/home/e2e/homecloud', at: null as number | null }, history: [] as unknown[], running: null as null | { sha: string; step: string; startedAt: number; log: string[] } };
 const NEW_SHA = 'e2e0'.repeat(10);
@@ -95,7 +95,7 @@ const logStore = createServer((req, res) => {
 await new Promise<void>((r) => logStore.listen(0, '127.0.0.1', r));
 // Fake Garage (bucket storage), so buckets, uploads and share links work on the throwaway stack.
 const garageFake = await fakeGarage();
-const ollamaFake = await fakeOllama({ loadMs: 4000 }); // Phase 9: the Assistant's model server (no models until Set up; a cold load takes 4 s)
+const ollamaFake = await fakeOllama({ loadMs: 4000 }); // The Assistant's model server (no models until Set up; a cold load takes 4 s)
 writeFileSync(process.env.E2E_OLLAMA_FILE ?? join(tmpdir(), 'homecloud-e2e-ollama.txt'), ollamaFake.url); // the specs unload the model through it
 const sqs = await fakeSqs();
 const agentToken = randomBytes(24).toString('hex'); // random per run, only lives in this process
@@ -104,7 +104,7 @@ const config: Config = {
   sessionIdleMin: 240, cookieSecure: false, defaultWorkloadRamGiB: 2.5, reservedCidrs: ['192.168.1.0/24'], lbDir: null, lbApiUrl: null, lbContainer: null, garage: { adminUrl: garageFake.adminUrl, s3Url: garageFake.s3Url, adminToken: randomBytes(24).toString('hex'), keyId: `GK${randomBytes(12).toString('hex')}`, secret: randomBytes(32).toString('hex') }, s3PublicEndpoint: 'http://127.0.0.1:3900', vmUrl: `http://127.0.0.1:${(vmStore.address() as AddressInfo).port}`, vlUrl: `http://127.0.0.1:${(logStore.address() as AddressInfo).port}`, ntfyUrl: null, kmsUrl: kms.url, sqsUrl: sqs.url, vpceToken: randomBytes(32).toString('hex'),
   updater: { url: `http://127.0.0.1:${(updater.address() as import('node:net').AddressInfo).port}`, token: UPD_TOKEN },
   ai: { url: ollamaFake.url, chatModel: 'qwen2.5:3b', embedModel: 'nomic-embed-text', knowledgeDir: fileURLToPath(new URL('../../', import.meta.url)), gate: 0.3 }, // fake embeddings: real questions score 0.29-0.43 here, made-up words ~0.23
-  // Phase 7: a fake AWS account (in memory; no real AWS calls)
+  // A fake AWS account (in memory; no real AWS calls)
   aws: { enabled: true, region: 'ap-south-1', accountId: '123456789012', templateDir: fileURLToPath(new URL('../../aws/cfn', import.meta.url)), stopAt: '23:00', timeZone: 'Asia/Kolkata' },
 };
 

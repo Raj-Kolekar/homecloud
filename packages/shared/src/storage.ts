@@ -1,4 +1,4 @@
-// Phase 4 contracts: buckets (S3 via Garage), share links, volumes. Shared so the Console explains problems in the
+// Contracts: buckets (S3 via Garage), share links, volumes. Shared so the Console explains problems in the
 // server's own words before you press the button.
 
 /** S3 bucket names: 3–63 characters, lowercase letters, digits, dashes and dots, starting and ending with a letter or digit. */

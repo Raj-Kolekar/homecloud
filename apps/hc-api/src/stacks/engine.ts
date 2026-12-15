@@ -79,10 +79,6 @@ export class StackEngine {
     return (this.db.prepare('SELECT * FROM stack_events WHERE stack_id = ? ORDER BY ts DESC, rowid DESC LIMIT ?').all(stackId, limit) as { ts: number; logical_id: string; type: string; status: string; reason: string }[])
       .map((e) => ({ ts: e.ts, logicalId: e.logical_id, type: e.type, status: e.status, reason: e.reason }));
   }
-  /** Which stack made a resource (shown on the resource's own page). */
-  ownerOf(physicalId: string): string | null {
-    return (this.db.prepare('SELECT s.name FROM stack_resources r JOIN stacks s ON s.id = r.stack_id WHERE r.physical_id = ?').get(physicalId) as { name: string } | undefined)?.name ?? null;
-  }
 
   // ------------------------------------------------------------ change sets
   private ctxFor(stackName: string, params: Record<string, string>, rows: ResRow[]): Ctx {

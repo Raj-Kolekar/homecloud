@@ -9,20 +9,10 @@
       - jq
       - htop
       - unattended-upgrades
-      - python3-debian # needed by ansible.builtin.deb822_repository (docker, tailscale roles)
+      - python3-debian # needed by ansible.builtin.deb822_repository (docker role)
     state: present
     update_cache: true
     cache_valid_time: 3600
-
-# Bare metal only: inside WSL the real hardware is read by hc-agent on Windows (ADR-0005).
-- name: Install bare-metal hardware tools
-  ansible.builtin.apt:
-    name:
-      - smartmontools # SSD health
-      - lm-sensors # CPU temperature
-      - ufw
-    state: present
-  when: host_profile == 'ubuntu'
 
 - name: Set timezone
   community.general.timezone:
@@ -36,19 +26,6 @@
       APT::Periodic::Update-Package-Lists "1";
       APT::Periodic::Unattended-Upgrade "1";
       APT::Periodic::AutocleanInterval "7";
-
-# No SSH server inside WSL: you reach it with `wsl` on Windows, or Tailscale to Windows.
-- name: Harden OpenSSH (key-only, no root login)
-  ansible.builtin.copy:
-    dest: /etc/ssh/sshd_config.d/10-homecloud.conf
-    mode: "0644"
-    content: |
-      PermitRootLogin no
-      PasswordAuthentication {{ 'no' if ssh_disable_password_auth else 'yes' }}
-      KbdInteractiveAuthentication no
-    validate: /usr/sbin/sshd -t -f %s
-  notify: Restart ssh
-  when: host_profile == 'ubuntu'
 
 - name: Ensure admin user exists
   ansible.builtin.user:

@@ -1,6 +1,6 @@
 // Resource names (VPCs, subnets, security groups). Shared so the Console explains a problem while you type, in exactly
 // the words the server would use. Rule: 2–31 characters, lowercase letters, digits and dashes, starting with a letter
-// (subnet names end up in Docker labels and DNS names in Phase 3, which is why the rule is strict).
+// (subnet names end up in Docker labels and DNS names, which is why the rule is strict).
 export const NAME_RE = /^[a-z][a-z0-9-]{1,30}$/;
 
 /** Closest valid name, e.g. "Test overlap" → "test-overlap". Empty string if nothing usable is left. */

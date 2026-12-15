@@ -1,4 +1,4 @@
-// Auto Scaling groups (Phase 10, ADR-0012). AWS: ECS Service Auto Scaling with target tracking (EC2 Auto Scaling groups
+// Auto Scaling groups (ADR-0012). AWS: ECS Service Auto Scaling with target tracking (EC2 Auto Scaling groups
 // for VMs). A group keeps a service between min and max copies, adding copies when average CPU is over the target.
 import { useState } from 'react';
 import { Pause, Play, Plus, Trash2, TrendingUp } from 'lucide-react';

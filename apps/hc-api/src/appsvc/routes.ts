@@ -1,4 +1,4 @@
-// Phase 6 Part A routes. Three doors into the same stores:
+// App service routes. Three doors into the same stores:
 //   1. /v1/*   the Console (session + TOTP, like every other page)
 //   2. /aws    AWS JSON/query protocol for the `aws` CLI and SDKs, signed with an API key (SigV4)
 //   3. /vpce/* the same protocol from workloads inside a VPC with endpoints on (hc-lb adds a shared header; the
@@ -185,7 +185,7 @@ export function registerAppSvcRoutes(app: FastifyInstance, d: AppSvcDeps): AppSv
     const { enabled } = z.object({ enabled: z.boolean() }).parse(req.body);
     const v = net.vpcRows().find((x) => x.id === id);
     if (!v) throw new HttpError(404, 'That VPC does not exist.');
-    if (enabled && !d.vpceToken) throw new HttpError(503, 'VPC endpoints need HC_VPCE_TOKEN in secrets/hc.env (run scripts/phase1-secrets.sh) and a restart of hc-api.');
+    if (enabled && !d.vpceToken) throw new HttpError(503, 'VPC endpoints need HC_VPCE_TOKEN in secrets/hc.env (run scripts/setup-secrets.sh) and a restart of hc-api.');
     db.prepare('UPDATE vpcs SET endpoints = ? WHERE id = ?').run(enabled ? 1 : 0, id);
     audit(req, who(req), enabled ? 'EnableVpcEndpoints' : 'DisableVpcEndpoints', id, 'OK', v.name);
     d.computeReconciler.kick();
@@ -408,14 +408,6 @@ export function registerAppSvcRoutes(app: FastifyInstance, d: AppSvcDeps): AppSv
     appconfig.removeApp(id);
     audit(req, who(req), 'DeleteApplication', id, 'OK');
     return { ok: true };
-  });
-  app.post('/v1/appconfig/:id/environments', async (req) => {
-    const { id } = z.object({ id: z.string().max(40) }).parse(req.params);
-    const { name } = z.object({ name: z.string().max(63) }).parse(req.body);
-    appconfig.view(id);
-    try { appconfig.addEnv(id, name); } catch (e) { if (/UNIQUE/.test(String(e))) throw new HttpError(409, `Environment ${name} already exists.`); throw e; }
-    audit(req, who(req), 'CreateEnvironment', id, 'OK', name);
-    return appconfig.view(id);
   });
   app.post('/v1/appconfig/:id/profiles', async (req) => {
     const { id } = z.object({ id: z.string().max(40) }).parse(req.params);

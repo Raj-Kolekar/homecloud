@@ -32,7 +32,7 @@ const MIGRATIONS: string[] = [
    CREATE INDEX audit_ts ON audit_log (ts DESC);
    CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);`,
 
-  // Phase 2: networks. IDs look like AWS (vpc-1a2b3c4d). Subnets are realised as Docker bridges by the reconciler.
+  // Networks. IDs look like AWS (vpc-1a2b3c4d). Subnets are realised as Docker bridges by the reconciler.
   `CREATE TABLE vpcs (
      id TEXT PRIMARY KEY,
      name TEXT NOT NULL UNIQUE,
@@ -76,7 +76,7 @@ const MIGRATIONS: string[] = [
      PRIMARY KEY (sg_id, subnet_id)
    );`,
 
-  // Phase 3: compute. Instances and service copies are containers kept in line by the compute reconciler.
+  // Compute. Instances and service copies are containers kept in line by the compute reconciler.
   `CREATE TABLE instances (
      id TEXT PRIMARY KEY,
      name TEXT NOT NULL,
@@ -121,7 +121,7 @@ const MIGRATIONS: string[] = [
      PRIMARY KEY (service_id, rev)
    );`,
 
-  // Phase 4: storage. Buckets live in Garage; HomeCloud keeps share links and volumes.
+  // Storage. Buckets live in Garage; HomeCloud keeps share links and volumes.
   `CREATE TABLE share_links (
      id TEXT PRIMARY KEY,
      token_hash TEXT NOT NULL UNIQUE,
@@ -144,7 +144,7 @@ const MIGRATIONS: string[] = [
      created_at INTEGER NOT NULL
    );`,
 
-  // Phase 5: alarms, evaluated by hc-api every 30 s against VictoriaMetrics.
+  // Alarms, evaluated by hc-api every 30 s against VictoriaMetrics.
   `CREATE TABLE alarms (
      id TEXT PRIMARY KEY,
      name TEXT NOT NULL,
@@ -172,7 +172,7 @@ const MIGRATIONS: string[] = [
    );
    CREATE INDEX alarm_history_ts ON alarm_history (alarm_id, ts DESC);`,
 
-  // Phase 6 Part A: app services. Values of SecureString parameters, secrets and API key secrets are envelope-encrypted
+  // App services. Values of SecureString parameters, secrets and API key secrets are envelope-encrypted
   // with KMS (local-kms); only ciphertext is stored here.
   `ALTER TABLE instances ADD COLUMN env TEXT NOT NULL DEFAULT '{}';
    ALTER TABLE service_revisions ADD COLUMN env TEXT NOT NULL DEFAULT '{}';
@@ -221,7 +221,7 @@ const MIGRATIONS: string[] = [
      owner TEXT NOT NULL, created_at INTEGER NOT NULL, last_used_at INTEGER
    );`,
 
-  // Phase 6 Part B: stacks (our CloudFormation).
+  // Stacks (our CloudFormation).
   `CREATE TABLE stacks (
      id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE, template TEXT NOT NULL, parameters TEXT NOT NULL DEFAULT '{}',
      status TEXT NOT NULL, status_reason TEXT, outputs TEXT NOT NULL DEFAULT '{}', created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
@@ -240,12 +240,12 @@ const MIGRATIONS: string[] = [
   `CREATE INDEX IF NOT EXISTS audit_resource ON audit_log (resource, id DESC);
    CREATE INDEX IF NOT EXISTS stack_events_stack ON stack_events (stack_id, ts DESC);
    CREATE INDEX IF NOT EXISTS deliveries_topic ON deliveries (topic_id, ts DESC);`,
-  // 9 · Phase 9 Assistant (ADR-0010): doc chunks and their embeddings (float32 BLOB). Rebuilt from the docs any time.
+  // 9 · Assistant (ADR-0010): doc chunks and their embeddings (float32 BLOB). Rebuilt from the docs any time.
   `CREATE TABLE assistant_chunks (
      id INTEGER PRIMARY KEY, source TEXT NOT NULL, heading TEXT NOT NULL, text TEXT NOT NULL,
      hash TEXT NOT NULL UNIQUE, model TEXT NOT NULL, embedding BLOB NOT NULL
    );`,
-  // 10 · Phase 10 (ADR-0011/0012). New tables only, no ALTER: a user without a user_access row is an admin (everyone
+  // 10 · Users, DNS records, Auto Scaling (ADR-0011/0012). New tables only, no ALTER: a user without a user_access row is an admin (everyone
   // before this). Invites store only the token's hash. DNS records you add; Auto Scaling groups for services.
   `CREATE TABLE user_access (
      user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,

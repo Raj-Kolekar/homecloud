@@ -156,7 +156,7 @@
 <section class="chapter">
   <h2>5. Your one-time setup, and how we proved it</h2>
   <h3>Once, on the laptop (the last manual deploy)</h3>
-<pre style="background:#1f2430;color:#e8ebf0;padding:3mm;border-radius:2mm;font-size:8.4pt;line-height:1.5;white-space:pre-wrap">wsl -d Ubuntu-24.04 -- bash -lc "cd ~/homecloud &amp;&amp; git pull &amp;&amp; ./scripts/phase1-secrets.sh &amp;&amp; docker compose -f stacks/console.yml up -d --build --wait"</pre>
+<pre style="background:#1f2430;color:#e8ebf0;padding:3mm;border-radius:2mm;font-size:8.4pt;line-height:1.5;white-space:pre-wrap">wsl -d Ubuntu-24.04 -- bash -lc "cd ~/homecloud &amp;&amp; git pull &amp;&amp; ./scripts/setup-secrets.sh &amp;&amp; docker compose -f stacks/console.yml up -d --build --wait"</pre>
   <p>Then push to <code>dev</code> once so CI publishes the first images, make the token, and press <b>Check now</b> on the Updates page.</p>
   <h3>How we proved it</h3>
   <table>

@@ -11,7 +11,7 @@ export interface LbService { name: string; port: number; healthPath: string; ser
 const PLATFORM_POOL = ['172.16.0.0/12', '127.0.0.1/32'];
 
 /** Traefik dynamic configuration. Written as JSON, which is valid YAML, so Traefik's YAML loader reads it. */
-/** Phase 6 VPC endpoints: Traefik's `vpce` entrypoint (:80 on the subnets that have them) forwards to hc-api with a
+/** VPC endpoints: Traefik's `vpce` entrypoint (:80 on the subnets that have them) forwards to hc-api with a
  *  shared header, so hc-api knows the request really came through hc-lb and from which address. */
 export function renderLb(services: LbService[], vpce: { token: string; hosts: readonly string[] } | null = null): string {
   const routers: Record<string, unknown> = {

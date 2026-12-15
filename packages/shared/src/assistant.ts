@@ -1,4 +1,4 @@
-// Phase 9 (ADR-0010): the HomeCloud Assistant. A local model on the GPU answers questions about HomeCloud from its own
+// ADR-0010: the HomeCloud Assistant. A local model on the GPU answers questions about HomeCloud from its own
 // docs (RAG) and a few read-only tools. Shared so the Console and hc-api use the same limits and words.
 
 export const ASSISTANT_LIMITS = {

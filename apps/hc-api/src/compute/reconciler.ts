@@ -1,4 +1,4 @@
-// Compute reconciler: keeps containers matching what you asked for ("desired vs actual", docs/v2/02-phase-plans.md › Phase 3).
+// Compute reconciler: keeps containers matching what you asked for ("desired vs actual", docs/v2/02-phase-plans.md).
 // Every 3 s (and right after a change), one pass at a time:
 //   instances  start / recreate / stop / remove; every automatic fix is an audited event; crash-loop guard
 //   services   keep N copies of the current revision; replace exited or unhealthy copies; rolling updates one copy at a
@@ -26,15 +26,15 @@ export const GUARD = {
 
 export interface ComputeDeps {
   store: ComputeStore; net: NetStore; docker: Docker; audit: AuditFn; log: Log;
-  /** Phase 10 DNS records: extra aliases for an instance/service, and A records as hosts lines for a VPC. */
+  /** DNS records: extra aliases for an instance/service, and A records as hosts lines for a VPC. */
   dns?: { aliases: (resourceId: string) => string[]; hosts: (vpcId: string) => string[] };
   lb: LbWriter; lbApiUrl: string | null; lbContainer: string | null;
-  /** Phase 4: volumes attached to an instance, and releasing them once it's terminated. */
+  /** Volumes attached to an instance, and releasing them once it's terminated. */
   mounts?: (instanceId: string) => { id: string; volume: string; target: string }[];
   releaseVolumes?: (instanceId: string) => void;
-  /** Phase 6: turns ssm:/secret: references into values (KEY=value list). Throws a plain-word reason. */
+  /** Turns ssm:/secret: references into values (KEY=value list). Throws a plain-word reason. */
   resolveEnv?: (env: Record<string, string>) => Promise<string[]>;
-  /** Phase 6 VPC endpoints: Docker networks of subnets whose VPC has endpoints on, the names hc-lb answers to there,
+  /** VPC endpoints: Docker networks of subnets whose VPC has endpoints on, the names hc-lb answers to there,
    *  and the header token for hc-api. */
   endpoints?: { networks: () => Set<string>; hosts: readonly string[]; token: string | null };
 }

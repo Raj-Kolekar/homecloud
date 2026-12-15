@@ -157,7 +157,7 @@ export function Hardware() {
             <>
               <div className="text-[12px] text-muted mb-1">VRAM <span className="font-mono">{(s.gpu.memUsedMB / 1024).toFixed(1)} / {(s.gpu.memTotalMB / 1024).toFixed(1)} GB</span></div>
               <Bar ratio={s.gpu.memUsedMB / s.gpu.memTotalMB} tone="blue" />
-              <Foot left={`${s.gpu.name.replace('NVIDIA GeForce ', '')} · ${s.gpu.utilPct < 5 ? 'idle' : 'busy'}`} right="used by g.* sizes (Phase 8)" />
+              <Foot left={`${s.gpu.name.replace('NVIDIA GeForce ', '')} · ${s.gpu.utilPct < 5 ? 'idle' : 'busy'}`} right="used by g.* sizes" />
             </>
           ) : <div className="text-muted text-[12.5px]">No NVIDIA GPU reported (driver missing or GPU asleep).</div>}
         </Tile>
@@ -205,7 +205,7 @@ export function Hardware() {
 
       <Card className="!p-0">
         <div className="px-4 py-3 border-b border-line font-semibold">Controls</div>
-        <ControlRow icon={<Zap size={16} />} tone="green" title="Eco mode" desc={eco ? 'On · Windows power mode is “Power saver”. More savings arrive with monitoring in Phase 5.' : 'Switches Windows to its power-saving mode to cut heat and fan noise. Your apps keep running.'}>
+        <ControlRow icon={<Zap size={16} />} tone="green" title="Eco mode" desc={eco ? 'On · Windows power mode is “Power saver”.' : 'Switches Windows to its power-saving mode to cut heat and fan noise. Your apps keep running.'}>
           <Toggle label="Eco mode" on={eco} onChange={(v) => setProfile(v ? 'efficiency' : 'balanced')} />
         </ControlRow>
         <ControlRow icon={<Cpu size={16} />} tone="accent" title="CPU profile" desc="Windows power mode. Applies within a second, no restart.">

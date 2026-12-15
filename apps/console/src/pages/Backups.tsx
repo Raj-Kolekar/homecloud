@@ -1,4 +1,4 @@
-// Phase 8.1: Backups to the hc-backup S3 bucket. Passphrase, what's included, run now, runs, restore drill, restore steps.
+// Backups to the hc-backup S3 bucket. Passphrase, what's included, run now, runs, restore drill, restore steps.
 // Rules from CLAUDE.md: poll only through usePoll, forms explain every problem, phones get cards, boxes are Panels.
 import { useState } from 'react';
 import { Archive, CheckCircle2, FileArchive, KeyRound, Play, ShieldCheck, Stethoscope, Terminal } from 'lucide-react';
@@ -200,7 +200,7 @@ function Included({ cfg, onDone }: { cfg: BackupConfig; onDone: () => void }) {
   );
 }
 
-/** Phase 10 (ADR-0012): logs live 7 days on the laptop; each day is also kept in S3 Glacier Deep Archive. */
+/** ADR-0012: logs live 7 days on the laptop; each day is also kept in S3 Glacier Deep Archive. */
 function LogArchive() {
   const { toast } = useApp();
   const [st, setSt] = useState<LogArchiveStatus | null>(null);

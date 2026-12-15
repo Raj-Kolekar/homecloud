@@ -1,4 +1,4 @@
-// The floating "Ask HomeCloud" help chat on every Console page (Phase 9, ADR-0010). It sends the page you're on with
+// The floating "Ask HomeCloud" help chat on every Console page (ADR-0010). It sends the page you're on with
 // each question, so "what does this page do?" finds the right docs. Same conversation as the Assistant page.
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';

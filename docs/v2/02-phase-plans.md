@@ -40,7 +40,7 @@ with nothing open to the internet or the LAN. **ADR:** 0005.
 | Windows setup script | `scripts/windows/setup-host.ps1` | Idempotent, run as admin. Enables WSL, writes `%UserProfile%\.wslconfig`, sets power options (AC: never sleep or hibernate, lid = do nothing), sets Windows Update active hours, creates the **HomeCloud-WSL** boot task (starts `Ubuntu-24.04` and keeps it running), installs Tailscale + Node.js LTS with `winget` if they're missing. `-DryRun` shows the changes first |
 | Windows checks | `scripts/windows/verify-host.ps1` | PASS/FAIL list: WSL2 + distro present, `.wslconfig` values, power settings, boot task, Tailscale running, Windows Firewall profiles on, Device encryption status (info) |
 | WSL config | `config/wsl/wsl.conf` → `/etc/wsl.conf` | `systemd=true`, sets the default user |
-| Ansible (inside WSL) | `ansible/` | New `host_profile: wsl`. Runs `base` + `docker`. Skips `power`, `firewall`, `tailscale` (Windows handles those). Docker networks change from v1's `edge/app/data/obs` to `hc-platform` + `hc-obs` (internal) |
+| Ansible (inside WSL) | `ansible/` | New `host_profile: wsl`. Runs `base` + `docker`. Skips `power`, `firewall`, `tailscale` (Windows handles those; removed 2026-12-15). Docker networks change from v1's `edge/app/data/obs` to `hc-platform` + `hc-obs` (internal) |
 | WSL checks | `scripts/verify-host.sh` | Adapted: running in WSL2, systemd, Docker, Compose, the networks, no container port on `0.0.0.0` |
 | Smoke stack (retired 2026-12-12: the Console proves the same path) | `stacks/smoke.yml` | Unchanged apart from the network name. Proves Docker → Windows localhost → tailnet |
 
@@ -217,7 +217,7 @@ palette v2 tokens. A ready-made prompt is in [03-claude-design-batch2-prompt.md]
 ### Phase 4 design (detailed 2026-12-10)
 | Piece | How it's built |
 |---|---|
-| S3 server | **Garage v2.1.0**, single node (`replication_factor = 1`), data + metadata in Docker volumes. S3 API on `127.0.0.1:3900` (for the `aws` CLI on Windows), admin API only inside `hc-platform`. RPC secret + admin token in `secrets/hc.env` (`phase1-secrets.sh` adds missing keys). hc-api assigns the one-node layout on first start |
+| S3 server | **Garage v2.1.0**, single node (`replication_factor = 1`), data + metadata in Docker volumes. S3 API on `127.0.0.1:3900` (for the `aws` CLI on Windows), admin API only inside `hc-platform`. RPC secret + admin token in `secrets/hc.env` (`setup-secrets.sh` adds missing keys). hc-api assigns the one-node layout on first start |
 | Buckets | hc-api → Garage admin API (create with a global name, quota = max size, delete only when empty). The object browser, upload and download go through hc-api with its own key; SigV4 signing in `node:crypto` (no SDK) |
 | Access keys | Per bucket: "Create access key" (secret shown once), list, delete. For the `aws s3 --endpoint-url http://127.0.0.1:3900` card |
 | Share links | Instead of S3 presigned URLs (they break behind `tailscale serve`'s Host rewrite): hc-api share tokens (random, expiry 1 h / 1 day / 7 days, revocable), served at `/share/<token>` through the Console's address, so the phone needs nothing new |

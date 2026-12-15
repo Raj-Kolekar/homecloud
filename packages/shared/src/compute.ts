@@ -1,4 +1,4 @@
-// Phase 3 contracts: instance sizes, the image catalog ("AMIs"), the quota check, and the views the Console shows.
+// Contracts: instance sizes, the image catalog ("AMIs"), the quota check, and the views the Console shows.
 // Shared so the launch wizard can say "won't fit" before you press Launch, in the server's own words.
 import { z } from 'zod';
 
@@ -110,10 +110,10 @@ export interface QuotaView { limit: Usage; used: Usage; free: Usage; threads: nu
 
 export interface DnsRecord {
   name: string; type: 'A' | 'LB' | 'ALIAS' | 'CNAME'; value: string; target: string; subnet: string | null; note: string;
-  /** Phase 10: records you added (they can be deleted); the others come from instances and services. */
+  /** Records you added (they can be deleted); the others come from instances and services. */
   id?: string; custom?: boolean;
 }
-/** Phase 10 (ADR-0012) record types you can add. Route 53 words; what each does inside HomeCloud. */
+/** Record types you can add (ADR-0012). Route 53 words; what each does inside HomeCloud. */
 export const DNS_TYPES = {
   ALIAS: { label: 'Alias', aws: 'Route 53 Alias record', about: 'Points at an instance or service and follows it: new addresses, more copies. Live in a few seconds.' },
   CNAME: { label: 'CNAME', aws: 'CNAME record', about: 'Another name for an existing name in home.internal (an instance, a service or one of your records).' },
@@ -130,7 +130,7 @@ export function dnsLabelProblem(label: string): string | null {
 export const ipv4Problem = (v: string): string | null =>
   /^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/.test(v) ? null : 'An IPv4 address like 192.168.1.20.';
 
-// ------------------------------------------------------------ Phase 10 Auto Scaling (ADR-0012)
+// ------------------------------------------------------------ Auto Scaling (ADR-0012)
 /** Target tracking on CPU, like ECS Service Auto Scaling: keep the average CPU of a service's copies near a target. */
 export const SCALING = {
   /** Copies a group may ask for (the service limit is 10). */ maxCopies: 10,

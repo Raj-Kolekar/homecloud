@@ -1,4 +1,4 @@
-// Backups to the hc-backup S3 bucket (Phase 8.1). One run:
+// Backups to the hc-backup S3 bucket. One run:
 //   1. database   VACUUM INTO a consistent copy          → runs/<id>/db.enc
 //   2. KMS keys   tar of hc-kms:/data (Docker API)        → runs/<id>/kms.enc
 //   3. volumes    tar through a read-only helper container → runs/<id>/volumes/<vol>.enc

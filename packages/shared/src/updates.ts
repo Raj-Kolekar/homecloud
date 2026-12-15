@@ -1,4 +1,4 @@
-// Phase 8.2 (ADR-0009): updating HomeCloud from the Console. Views shared by hc-api and the Console.
+// ADR-0009: updating HomeCloud from the Console. Views shared by hc-api and the Console.
 
 export type UpdateMode = 'off' | 'notify' | 'install';
 export interface UpdateSettings { mode: UpdateMode; channel: 'dev' | 'main'; at: string }

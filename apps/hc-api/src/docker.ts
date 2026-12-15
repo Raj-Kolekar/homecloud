@@ -17,12 +17,12 @@ export interface Workload {
 export interface WorkloadSpec {
   name: string; hostname: string; image: string; cmd: string[] | null; network: string; aliases: string[];
   labels: Record<string, string>; cpus: number; memBytes: number;
-  /** Docker named volumes to mount (Phase 4). */
+  /** Docker named volumes to mount. */
   mounts?: { volume: string; target: string }[];
-  /** Phase 6: KEY=value environment, and the NVIDIA GPU for g.* sizes. */
+  /** KEY=value environment, and the NVIDIA GPU for g.* sizes. */
   env?: string[];
   gpu?: boolean;
-  /** Phase 10: A records of the VPC, as /etc/hosts lines ("name:ip"). */
+  /** A records of the VPC, as /etc/hosts lines ("name:ip"). */
   extraHosts?: string[];
 }
 
@@ -67,7 +67,7 @@ export class Docker {
     return (text && text.trimStart().startsWith('{') || text.trimStart().startsWith('[') ? JSON.parse(text) : text) as T;
   }
 
-  // ------------------------------------------------------------ networks (Phase 2)
+  // ------------------------------------------------------------ networks
   async networks(label: string): Promise<DockerNetwork[]> {
     const f = encodeURIComponent(JSON.stringify({ label: [label] }));
     const list = await this.req<{ Id: string; Name: string; Labels: Record<string, string>; IPAM: { Config: { Subnet?: string; Gateway?: string }[] }; Internal: boolean; Options: Record<string, string> }[]>(
@@ -104,7 +104,7 @@ export class Docker {
     await this.req('DELETE', `/networks/${encodeURIComponent(id)}`, 20_000);
   }
 
-  // ------------------------------------------------------------ short-lived probe containers (Phase 2 reachability)
+  // ------------------------------------------------------------ short-lived probe containers (reachability)
   async ensureImage(image: string): Promise<void> {
     try {
       await this.req('GET', `/images/${encodeURIComponent(image)}/json`);
@@ -134,7 +134,7 @@ export class Docker {
     return { exitCode: w.StatusCode, logs: demux(buf) };
   }
 
-  // ------------------------------------------------------------ workloads (Phase 3)
+  // ------------------------------------------------------------ workloads
   /** Containers HomeCloud runs for you (instances and service copies), with state, IP and labels. */
   async workloads(): Promise<Workload[]> {
     const f = encodeURIComponent(JSON.stringify({ label: ['hc.kind'] }));
@@ -195,14 +195,14 @@ export class Docker {
     return c.Id;
   }
 
-  /** Phase 8.1: a tar stream of a path inside a container (also works for created, not-running containers). */
+  /** A tar stream of a path inside a container (also works for created, not-running containers). */
   async archive(container: string, path: string): Promise<ReadableStream<Uint8Array>> {
     const res = await fetch(`${this.base}/containers/${encodeURIComponent(container)}/archive?path=${encodeURIComponent(path)}`, { signal: AbortSignal.timeout(60 * 60_000) });
     if (!res.ok || !res.body) throw new DockerError(res.status, `docker archive ${container}:${path}: HTTP ${res.status} ${(await res.text()).slice(0, 200)}`);
     return res.body;
   }
 
-  /** Phase 8.1: a stopped helper container with one volume mounted read-only at /v (for archive), or a volume to write into. */
+  /** A stopped helper container with one volume mounted read-only at /v (for archive), or a volume to write into. */
   async helper(name: string, volume: string, image: string, readOnly = true): Promise<string> {
     const c = await this.req<{ Id: string }>('POST', `/containers/create?name=${encodeURIComponent(name)}`, 30_000, {
       Image: image, Cmd: ['true'], Labels: { 'hc.kind': 'backup-helper' }, NetworkDisabled: true,
@@ -216,7 +216,7 @@ export class Docker {
     try { const i = await this.req<{ Runtimes?: Record<string, unknown> }>('GET', '/info'); return !!i.Runtimes && 'nvidia' in i.Runtimes; } catch { return false; }
   }
 
-  // ------------------------------------------------------------ stats (Phase 5)
+  // ------------------------------------------------------------ stats
   /** One reading of a container's CPU time and memory (one-shot: no waiting for a second sample). */
   async stats(id: string): Promise<{ cpuNs: number; readAt: number; memBytes: number; memLimit: number } | null> {
     try {
@@ -235,7 +235,7 @@ export class Docker {
     return list.map((c) => ({ id: c.Id, name: (c.Names[0] ?? '').replace(/^\//, ''), labels: c.Labels ?? {} }));
   }
 
-  // ------------------------------------------------------------ volumes (Phase 4)
+  // ------------------------------------------------------------ volumes
   async createVolume(name: string, labels: Record<string, string>): Promise<void> {
     await this.req('POST', '/volumes/create', 20_000, { Name: name, Labels: labels });
   }
@@ -264,18 +264,7 @@ export class Docker {
     return demux(Buffer.from(await raw.arrayBuffer()));
   }
 
-  /** Names of the networks a container is attached to (null if the container doesn't exist). */
-  async containerNetworks(name: string): Promise<string[] | null> {
-    try {
-      const info = await this.req<{ NetworkSettings: { Networks: Record<string, unknown> } }>('GET', `/containers/${encodeURIComponent(name)}/json`);
-      return Object.keys(info.NetworkSettings.Networks ?? {});
-    } catch (e) {
-      if (e instanceof DockerError && e.status === 404) return null;
-      throw e;
-    }
-  }
-
-  /** Networks a container is on, with the DNS aliases it has on each (Phase 6 VPC endpoints). */
+  /** Networks a container is on, with the DNS aliases it has on each (VPC endpoints). */
   async networkAliases(name: string): Promise<Record<string, string[]> | null> {
     try {
       const info = await this.req<{ NetworkSettings: { Networks: Record<string, { Aliases?: string[] | null }> } }>('GET', `/containers/${encodeURIComponent(name)}/json`);

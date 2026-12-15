@@ -1,5 +1,5 @@
 // In-memory state for the host: the latest hc-agent snapshot, a short history for charts, and the queue of
-// commands waiting for hc-agent to pick up. Charts beyond 24 h come with VictoriaMetrics in Phase 5.
+// commands waiting for hc-agent to pick up. Charts beyond 24 h come from VictoriaMetrics.
 import { randomUUID } from 'node:crypto';
 import { AGENT_CADENCE, type AgentCommand, type CommandResult, type HistoryPoint, type HostSnapshot } from '@homecloud/shared';
 
@@ -42,11 +42,6 @@ export class HostStore {
 
   ageSec(now = Date.now()): number | null {
     return this.latest ? Math.round((now - this.receivedAt) / 1000) : null;
-  }
-
-  agentConnected(now = Date.now()): boolean {
-    const age = this.ageSec(now);
-    return age !== null && age <= AGENT_CADENCE.staleSec;
   }
 
   // ------------------------------------------------------------ push cadence

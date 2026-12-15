@@ -1,4 +1,4 @@
-// IPAM: IPv4 CIDR maths and the rules HomeCloud uses for VPCs and subnets (Phase 2).
+// IPAM: IPv4 CIDR maths and the rules HomeCloud uses for VPCs and subnets.
 // Shared by hc-api (enforces) and the Console (live validation while typing), so both always agree.
 // Background: docs/explainers/HomeCloud-Networking-Basics.pdf, chapters 4 and 5.
 
@@ -111,7 +111,7 @@ export const PRIVATE_RANGES: NamedCidr[] = [
   { name: 'private 192.168.0.0/16', cidr: '192.168.0.0/16' },
 ];
 
-/** Blocks a VPC may never overlap (docs/v2/02-phase-plans.md › Phase 2 › Reserved ranges). */
+/** Blocks a VPC may never overlap (docs/v2/02-phase-plans.md › Reserved ranges). */
 export function reservedRanges(homeLan: string[] = ['192.168.1.0/24']): NamedCidr[] {
   return [
     { name: 'loopback', cidr: '127.0.0.0/8' },

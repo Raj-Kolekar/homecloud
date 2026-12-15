@@ -1,4 +1,4 @@
-// Phase 10 (ADR-0012): Auto Scaling groups for services. Target tracking on CPU, like ECS Service Auto Scaling:
+// ADR-0012: Auto Scaling groups for services. Target tracking on CPU, like ECS Service Auto Scaling:
 //   desired = ceil(copies × average CPU ÷ target), kept within [min, max].
 // - Every 30 s it reads the live CPU samples hc-api already collects (no extra Docker calls) and averages the last
 //   few readings, so one spike doesn't add copies.

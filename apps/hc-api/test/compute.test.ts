@@ -218,7 +218,7 @@ test('renderLb: API router only for the platform pool; empty services are left o
   assert.equal(JSON.parse(renderLb([])).http.services, undefined, 'Traefik rejects an empty services section');
 });
 
-test('Phase 6: env variables reach the container; references to missing secrets are refused up front', async () => {
+test('env variables reach the container; references to missing secrets are refused up front', async () => {
   const { docker, post, priv, tick } = await stack();
   const r = await post('/v1/instances', { name: 'env-1', image: 'nginx:1.27-alpine', size: 't.micro', subnetId: priv.id, env: { GREETING: 'hello', MODE: 'test' } });
   assert.equal(r.statusCode, 200, r.body);
@@ -231,7 +231,7 @@ test('Phase 6: env variables reach the container; references to missing secrets 
   assert.match((await post('/v1/instances', { name: 'env-3', image: 'nginx:1.27-alpine', size: 't.micro', subnetId: priv.id, env: { '9X': 'v' } })).json().error, /Environment: Variable "9X"/);
 });
 
-test('Phase 6: GPU sizes need the NVIDIA runtime; GPU images need a GPU size; "#gpu" variants run the base image', async () => {
+test('GPU sizes need the NVIDIA runtime; GPU images need a GPU size; "#gpu" variants run the base image', async () => {
   const { app, h, docker, post, priv, tick } = await stack({ ramGiB: 4 });
   const no = await post('/v1/instances', { name: 'gpu-1', image: 'ubuntu:24.04#gpu', size: 'g.small', subnetId: priv.id });
   assert.equal(no.statusCode, 409);
@@ -248,7 +248,7 @@ test('Phase 6: GPU sizes need the NVIDIA runtime; GPU images need a GPU size; "#
   assert.equal(c.spec.gpu, true);
 });
 
-test('Phase 10 DNS records: Alias/CNAME reach running containers and new ones; A records become hosts lines', async () => {
+test('DNS records: Alias/CNAME reach running containers and new ones; A records become hosts lines', async () => {
   const { app, db, docker, h, post, get, priv, tick } = await stack();
   const inst = (await post('/v1/instances', { name: 'web-1', image: 'nginx:1.27-alpine', size: 't.micro', subnetId: priv.id })).json();
   await tick(); await tick();
@@ -289,7 +289,7 @@ test('Phase 10 DNS records: Alias/CNAME reach running containers and new ones; A
   await app.close();
 });
 
-test('Phase 10 Auto Scaling routes: validation, one group per service, min applied at once, audit', async () => {
+test('Auto Scaling routes: validation, one group per service, min applied at once, audit', async () => {
   const { app, db, h, post, get, pub, tick } = await stack();
   const svc = (await post('/v1/services', { name: 'api', image: 'traefik/whoami:v1.10.3', size: 't.nano', subnetId: pub.id, port: 80, desiredCount: 1 })).json();
   await tick();

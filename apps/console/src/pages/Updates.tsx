@@ -1,4 +1,4 @@
-// Phase 8.2 (ADR-0009): update HomeCloud from the Console. What runs, what's new, Update now, schedule, token, history.
+// ADR-0009: update HomeCloud from the Console. What runs, what's new, Update now, schedule, token, history.
 // Rules from CLAUDE.md: poll only through usePoll, forms explain every problem, phones get cards, boxes are Panels.
 import { useState } from 'react';
 import { ArrowDownCircle, CalendarClock, CheckCircle2, GitCommit, History, KeyRound, RefreshCw, RotateCcw, XCircle } from 'lucide-react';
@@ -48,7 +48,7 @@ export function UpdatesPage() {
               <div className="font-medium">One last manual deploy brings the updater</div>
               <div className="text-muted">{v.problem}</div>
               <div className="text-muted">On the laptop, once (it adds the updater and its token, then everything after this happens here):</div>
-              <pre className="font-mono text-[12px] bg-surface2 border border-line rounded-md p-2 m-0 whitespace-pre-wrap break-all">{`wsl -d Ubuntu-24.04 -- bash -lc "cd ~/homecloud && git pull && ./scripts/phase1-secrets.sh && docker compose -f stacks/console.yml up -d --build --wait"`}</pre>
+              <pre className="font-mono text-[12px] bg-surface2 border border-line rounded-md p-2 m-0 whitespace-pre-wrap break-all">{`wsl -d Ubuntu-24.04 -- bash -lc "cd ~/homecloud && git pull && ./scripts/setup-secrets.sh && docker compose -f stacks/console.yml up -d --build --wait"`}</pre>
             </Card>
           )}
 
