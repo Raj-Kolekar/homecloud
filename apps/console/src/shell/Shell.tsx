@@ -69,7 +69,8 @@ export function Shell(p: ShellProps) {
       <div className="flex-1 min-w-0 flex flex-col">
         <TopBar {...p} mobile={mobile} wide={wide} xl={xl} title={title} openDrawer={() => setDrawer(true)} openPalette={() => setPalette(true)} />
         {p.banners}
-        <main className={`hc-glow flex-1 overflow-auto ${mobile ? 'px-3.5 py-4 pb-24' : 'px-6 py-6'}`}>
+        {/* The bottom padding lets the last row scroll clear of the floating "Ask HomeCloud" button (and the phone tabs). */}
+        <main className={`hc-glow flex-1 overflow-auto ${mobile ? `px-3.5 pt-4 ${p.view === 'assistant' ? 'pb-24' : 'pb-36'}` : `px-6 pt-6 ${p.view === 'assistant' ? 'pb-6' : 'pb-20'}`}`}>
           <div key={p.view} className="hc-in max-w-[1280px] mx-auto flex flex-col gap-4">{p.children}</div>
         </main>
       </div>

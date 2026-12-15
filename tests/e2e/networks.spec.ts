@@ -99,9 +99,30 @@ test('Security group rule form explains a bad port', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Add rule' })).toBeEnabled();
   await page.getByRole('button', { name: 'Add rule' }).click();
   await expect(page.getByRole('cell', { name: '5432' })).toBeVisible();
+
+  // The form is empty again: the rule just added must not come straight back as "This rule already exists".
+  await expect(port).toHaveValue('');
+  const dup = page.getByText('This rule already exists.');
+  await expect(dup).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Add rule' })).toBeDisabled();
+  // Typed again on purpose: said once, and gone as soon as the port changes.
+  await port.fill('5432');
+  await expect(dup).toBeVisible();
+  await port.fill('54321');
+  await expect(dup).toHaveCount(0);
+  await port.fill('443');
+  await port.press('Enter');
+  await expect(page.getByRole('cell', { name: '443', exact: true })).toBeVisible();
+  await expect(port).toHaveValue('');
+  // "All traffic" has no port box: the form goes back to TCP with an empty port.
+  await page.getByRole('button', { name: 'All traffic' }).click();
+  await page.getByRole('button', { name: 'Add rule' }).click();
+  await expect(page.getByRole('cell', { name: 'ALL', exact: true })).toBeVisible();
+  await expect(page.getByLabel('Protocol')).toHaveValue('tcp');
+  await expect(dup).toHaveCount(0);
 });
 
-test('VPC page fits the screen and the reachability check answers', async ({ page }) => {
+test('VPC page fits the screen; reachability shows only the answer for what is selected', async ({ page, api }) => {
   const name = `vpc-${uid()}`;
   await createVpc(page, name, await freshBlock(page));
   await page.getByRole('button', { name: 'Create subnet' }).click();
@@ -111,7 +132,38 @@ test('VPC page fits the screen and the reachability check answers', async ({ pag
   await expect(page.getByText('available').first()).toBeVisible({ timeout: 15_000 });
   expect(await overflow(page), 'elements outside the screen').toEqual([]);
 
+  await page.getByRole('button', { name: 'Create subnet' }).click();
+  await dlg.getByLabel('Name').fill('data');
+  await dlg.getByRole('button', { name: 'Create subnet' }).click();
+  await expect(page.getByText('available')).toHaveCount(2, { timeout: 15_000 });
+
   await page.getByRole('button', { name: 'Reachability' }).click();
-  await page.getByRole('button', { name: 'Run check' }).click();
-  await expect(page.getByText(/reachable|blocked/).first()).toBeVisible();
+  const run = page.getByRole('button', { name: 'Run check' }), answer = page.getByRole('status').filter({ hasText: '→' });
+  const to = page.locator('label').filter({ hasText: /^To/ }).locator('select');
+  await run.click();
+  await expect(answer).toHaveText(/→ the internet: reachable/);
+  await run.click(); // the same check again replaces the answer, it doesn't pile up
+  await expect(answer).toHaveCount(1);
+  await to.selectOption({ index: 1 });
+  await expect(answer, 'another target: the old answer is gone').toHaveCount(0);
+  await run.click();
+  await expect(answer).toHaveText(/:5432: reachable/);
+  await page.getByLabel('Port', { exact: true }).fill('80');
+  await expect(answer, 'another port: the old answer is gone').toHaveCount(0);
+  await page.getByLabel('Port', { exact: true }).press('Enter');
+  await expect(answer).toHaveText(/:80: reachable/);
+  await expect(answer).toHaveCount(1);
+
+  // The check itself fails: plain words, not "blocked" and not an exception.
+  await page.route('**/api/v1/reachability', (r) => r.fulfill({ json: { ok: false, from: 'private', to: 'the internet', port: null, reachable: false, reason: 'Docker took too long to answer.', durationMs: 900, steps: [] } }));
+  await to.selectOption('internet');
+  await run.click();
+  await expect(answer).toHaveText(/could not check/);
+  await page.unroute('**/api/v1/reachability');
+  await page.route('**/api/v1/reachability', (r) => r.fulfill({ status: 429, json: { error: 'Three reachability checks are already waiting. Try again in a few seconds.' } }));
+  await run.click();
+  await expect(page.getByText('Three reachability checks are already waiting')).toBeVisible();
+  await expect(answer).toHaveText(/→ the internet: could not check/);
+  expect(await overflow(page), 'elements outside the screen').toEqual([]);
+  expect(api.errors.filter((e) => !/429/.test(e)), 'no errors in the browser console').toEqual([]);
 });

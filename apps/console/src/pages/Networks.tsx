@@ -1,7 +1,7 @@
 // Pages: VPCs, VPC detail (CIDR map, subnets, security groups, reachability, firewall), Subnets, Security groups.
 // Words are explained inline because the owner is learning networking (docs/explainers/HomeCloud-Networking-Basics.pdf).
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight, CheckCircle2, Globe, Lock, Plus, Radar, Shield, Share2, Trash2, Wrench, XCircle } from 'lucide-react';
+import { AlertTriangle, ArrowRight, CheckCircle2, Globe, Lock, Plus, Radar, Shield, Share2, Trash2, Wrench, XCircle } from 'lucide-react';
 import {
   checkName, checkSubnet, checkVpc, cidr as parseCidr, first, intToIp, last, reservedRanges, size,
   type ReachabilityResult, type SecurityGroupView, type SgProtocol, type SubnetType, type SubnetView, type VpcView,
@@ -457,23 +457,27 @@ export function parsePorts(text: string): { ok: true; from: number; to: number }
 function SgCard({ g, subnets, sgs, reload, onDelete }: { g: SecurityGroupView; subnets: SubnetView[]; sgs: SecurityGroupView[]; reload: () => void; onDelete: () => void }) {
   const { toast } = useApp();
   const [protocol, setProtocol] = useState<SgProtocol>('tcp');
-  const [port, setPort] = useState('5432');
+  const [port, setPort] = useState('');
   const [source, setSource] = useState(subnets.find((s) => s.type === 'private')?.cidr ?? subnets[0]?.cidr ?? 'vpc');
   const [busy, setBusy] = useState(false);
   const sourceName = (src: string) => sgs.find((x) => x.id === src)?.name ?? subnets.find((s) => s.cidr === src)?.name;
   const hasPorts = protocol === 'tcp' || protocol === 'udp';
   const ports = hasPorts ? parsePorts(port) : null;
-  const portError = ports && !ports.ok ? ports.error : null;
+  const portError = port && ports && !ports.ok ? ports.error : null;
+  const portMissing = hasPorts && !port;
   const duplicate = g.rules.some((r) => r.protocol === protocol && r.source === source
     && (hasPorts ? ports?.ok && r.portFrom === ports.from && r.portTo === ports.to : r.portFrom === null));
   const ruleProblem = portError ? `Port: ${portError}` : !source ? 'Source: pick where connections may come from.' : duplicate ? 'This rule already exists.' : null;
 
   async function add() {
-    if (ruleProblem || busy || (ports && !ports.ok)) return;
+    if (ruleProblem || portMissing || busy || (ports && !ports.ok)) return;
     setBusy(true);
     try {
       await api(`/v1/security-groups/${g.id}/rules`, { method: 'POST', body: { protocol, portFrom: ports?.ok ? ports.from : null, portTo: ports?.ok ? ports.to : null, source } });
-      toast('Rule added; hc-netd applies it within 5 s');
+      toast('Rule added; the firewall applies it right away');
+      // Empty the form: otherwise it would still hold the rule just added and complain that it already exists.
+      setProtocol('tcp');
+      setPort('');
       reload();
     } catch (e) { toast((e as Error).message, 'error'); } finally { setBusy(false); }
   }
@@ -530,7 +534,7 @@ function SgCard({ g, subnets, sgs, reload, onDelete }: { g: SecurityGroupView; s
         </label>
         {(protocol === 'tcp' || protocol === 'udp') && (
           <label className="text-[11.5px] text-faint">Port or range
-            <input value={port} onChange={(e) => setPort(e.target.value.replace(/[^\d-]/g, ''))} aria-invalid={!!portError} className={`${fieldCls(port ? portError : null)} !h-8 !w-[110px] block mt-0.5 font-mono`} />
+            <input value={port} onChange={(e) => setPort(e.target.value.replace(/[^\d-]/g, ''))} aria-invalid={!!portError} placeholder="e.g. 5432" onKeyDown={(e) => { if (e.key === 'Enter') void add(); }} className={`${fieldCls(portError)} !h-8 !w-[110px] block mt-0.5 font-mono`} />
           </label>
         )}
         <label className="text-[11.5px] text-faint flex-1 min-w-[200px]">Source (CIDR, or another security group)
@@ -540,7 +544,8 @@ function SgCard({ g, subnets, sgs, reload, onDelete }: { g: SecurityGroupView; s
             <option value="vpc">whole VPC</option>
           </select>
         </label>
-        <Button variant="primary" disabled={busy || !!ruleProblem} onClick={add}><Plus size={14} />Add rule</Button>
+        <Button variant="primary" disabled={busy || !!ruleProblem || portMissing} onClick={add}><Plus size={14} />Add rule</Button>
+        {portMissing && <div role="status" className="w-full text-[12px] text-faint">Enter a port (5432) or a range (8000-8100), or pick one below.</div>}
         {ruleProblem && <div role="status" className="w-full text-[12px] text-red flex items-center gap-1.5"><XCircle size={13} />{ruleProblem}</div>}
         <div className="w-full flex flex-wrap gap-1.5">
           {PRESETS.map((p) => <button key={p.label} onClick={() => { setProtocol(p.protocol); setPort(p.port ? String(p.port) : ''); }} className="text-[11.5px] px-2 h-6 rounded-md border border-line bg-surface hover:border-line2">{p.label}</button>)}
@@ -557,20 +562,25 @@ function ReachTab({ subnets }: { subnets: SubnetView[] }) {
   const [toPick, setTo] = useState<string>('internet');
   const [port, setPort] = useState('5432');
   const [busy, setBusy] = useState(false);
-  const [results, setResults] = useState<ReachabilityResult[]>([]);
+  // Only the answer for what's selected now: change the selection and it's gone (older checks are in the audit log).
+  const [last, setLast] = useState<{ key: string; r: ReachabilityResult } | null>(null);
   // Derived, so subnets that appear or disappear while the tab is open never leave a stale choice behind.
   const from = ready.some((s) => s.id === fromPick) ? fromPick : (ready.find((s) => s.type === 'private')?.id ?? ready[0]?.id ?? '');
   const to = toPick === 'internet' || (toPick !== from && ready.some((s) => s.id === toPick)) ? toPick : 'internet';
   const portN = Number(port);
   const portError = to === 'internet' ? null : !port ? 'Enter a port, e.g. 5432.' : portN < 1 || portN > 65535 ? 'Ports go from 1 to 65535.' : null;
+  const key = `${from}|${to}|${to === 'internet' ? '' : portN}`;
+  const r = last?.key === key ? last.r : null;
   async function run() {
     if (busy || portError || !from) return;
     setBusy(true);
+    setLast(null);
     try {
       const r = await api<ReachabilityResult>('/v1/reachability', { method: 'POST', body: { fromSubnetId: from, to, port: to === 'internet' ? null : Number(port) || null } });
-      setResults((x) => [r, ...x].slice(0, 6));
+      setLast({ key, r });
     } catch (e) {
-      setResults((x) => [{ ok: false, from: '?', to: '?', port: null, reachable: false, reason: (e as Error).message, durationMs: 0, steps: [] }, ...x]);
+      const name = (id: string) => ready.find((s) => s.id === id)?.name ?? id;
+      setLast({ key, r: { ok: false, from: name(from), to: to === 'internet' ? 'the internet' : name(to), port: to === 'internet' ? null : portN, reachable: false, reason: (e as Error).message, durationMs: 0, steps: [] } });
     } finally { setBusy(false); }
   }
   if (ready.length === 0) return <Card className="text-muted">Create a subnet first; the check runs real test containers inside it.</Card>;
@@ -584,35 +594,35 @@ function ReachTab({ subnets }: { subnets: SubnetView[] }) {
         </div>
         <div className="flex flex-wrap items-end gap-2">
           <label className="text-[11.5px] text-faint">From subnet
-            <select value={from} onChange={(e) => setFrom(e.target.value)} className={`${inputCls} !h-8 block mt-0.5`}>{ready.map((s) => <option key={s.id} value={s.id}>{s.name} · {s.cidr}</option>)}</select>
+            <select value={from} disabled={busy} onChange={(e) => setFrom(e.target.value)} className={`${inputCls} !h-8 block mt-0.5`}>{ready.map((s) => <option key={s.id} value={s.id}>{s.name} · {s.cidr}</option>)}</select>
           </label>
           <ArrowRight size={16} className="text-faint mb-2" />
           <label className="text-[11.5px] text-faint">To
-            <select value={to} onChange={(e) => setTo(e.target.value)} className={`${inputCls} !h-8 block mt-0.5`}>
+            <select value={to} disabled={busy} onChange={(e) => setTo(e.target.value)} className={`${inputCls} !h-8 block mt-0.5`}>
               <option value="internet">the internet (1.1.1.1:80)</option>
               {ready.filter((s) => s.id !== from).map((s) => <option key={s.id} value={s.id}>subnet {s.name} · {s.cidr}</option>)}
             </select>
           </label>
           {to !== 'internet' && (
             <label className="text-[11.5px] text-faint">Port
-              <input value={port} onChange={(e) => setPort(e.target.value.replace(/\D/g, '').slice(0, 5))} aria-invalid={!!portError} className={`${fieldCls(portError)} !h-8 !w-[90px] block mt-0.5 font-mono`} />
+              <input value={port} disabled={busy} onKeyDown={(e) => { if (e.key === 'Enter') void run(); }} onChange={(e) => setPort(e.target.value.replace(/\D/g, '').slice(0, 5))} aria-invalid={!!portError} className={`${fieldCls(portError)} !h-8 !w-[90px] block mt-0.5 font-mono`} />
             </label>
           )}
           <Button variant="primary" disabled={busy || !from || !!portError} onClick={run}>{busy ? 'Checking…' : 'Run check'}</Button>
         </div>
         {portError && <div role="status" className="mt-2 text-[12px] text-red flex items-center gap-1.5"><XCircle size={13} />Port: {portError}</div>}
       </Card>
-      {results.map((r, i) => (
-        <Card key={i} className={`!py-3 border-l-4 ${r.reachable ? '!border-l-[var(--green)]' : '!border-l-[var(--red)]'}`}>
-          <div className="flex items-center gap-2 font-semibold">
-            {r.reachable ? <CheckCircle2 size={16} className="text-green" /> : <XCircle size={16} className="text-red" />}
-            {r.from} → {r.to}{r.port ? `:${r.port}` : ''}: {r.reachable ? 'reachable' : 'blocked'}
+      {r && (
+        <Card className={`!py-3 border-l-4 ${!r.ok ? '!border-l-[var(--amber)]' : r.reachable ? '!border-l-[var(--green)]' : '!border-l-[var(--red)]'}`}>
+          <div role="status" className="flex items-center gap-2 font-semibold">
+            {!r.ok ? <AlertTriangle size={16} className="text-amber" /> : r.reachable ? <CheckCircle2 size={16} className="text-green" /> : <XCircle size={16} className="text-red" />}
+            {r.from} → {r.to}{r.port ? `:${r.port}` : ''}: {!r.ok ? 'could not check' : r.reachable ? 'reachable' : 'blocked'}
             <span className="ml-auto text-faint font-normal text-[12px]">{(r.durationMs / 1000).toFixed(1)} s</span>
           </div>
           <div className="text-[12.5px] mt-1">{r.reason}</div>
           {r.steps.length > 0 && <div className="mt-1.5 font-mono text-[11.5px] text-faint">{r.steps.join('  ·  ')}</div>}
         </Card>
-      ))}
+      )}
     </>
   );
 }
