@@ -20,6 +20,7 @@ export interface StorageDeps {
 
 const MAX_UPLOAD = 1024 ** 3; // 1 GB per file
 const BucketName = z.string().min(1).max(80);
+const VERSIONS = `${HIDDEN_PREFIX}versions/`;
 const VolId = z.string().regex(/^vol-[0-9a-f]{8}$/, 'expected a vol- id');
 
 /** Plain words for Garage's errors. */
@@ -66,23 +67,45 @@ export function registerStorageRoutes(app: FastifyInstance, d: StorageDeps): { s
   app.get('/v1/storage/status', () => status());
 
   // ------------------------------------------------------------ buckets
+  // Garage's object count includes HomeCloud's hidden files (a HEIC photo = the photo + thumbnail + preview), so a
+  // bucket with 1 photo said "3 objects" (2026-12-16). They are listed and taken off. The listing is kept while
+  // Garage's totals stay the same; fresh() drops it, because a delete with versioning on moves a file into .hc/
+  // without changing the totals. `gen` stops a listing that began before a change from being kept after it.
+  interface Own { objects: number; bytes: number; hidden: number; versions: number }
+  const ownFiles = new Map<string, Own>();
+  let gen = 0;
+  const countOwn = async (name: string, id: string, objects: number, bytes: number): Promise<Own> => {
+    const hit = ownFiles.get(id);
+    if (hit && hit.objects === objects && hit.bytes === bytes) return hit;
+    const at = gen;
+    const keys = objects ? (await need().listAll(name, HIDDEN_PREFIX)).map((o) => o.key) : [];
+    const own = { objects, bytes, hidden: keys.length, versions: keys.filter((k) => k.startsWith(VERSIONS)).length };
+    if (at === gen) ownFiles.set(id, own);
+    return own;
+  };
   const bucketList = cached(async (): Promise<BucketView[]> => {
     const g = need();
     await bootstrap();
     const list = await g.listBuckets();
     const infos = await Promise.all(list.map((b) => g.bucketById(b.id)));
-    const out: BucketView[] = infos.map((i) => {
+    const out: BucketView[] = await Promise.all(infos.map(async (i) => {
       const name = i.globalAliases[0] ?? i.id.slice(0, 12);
+      // If the listing fails, show Garage's own total rather than no buckets at all; the next refresh tries again.
+      const own = await countOwn(name, i.id, i.objects, i.bytes).catch((e) => {
+        d.log.warn({ bucket: name, err: String((e as Error).message ?? e) }, 'bucket: could not count hidden files');
+        return { hidden: 0, versions: 0 };
+      });
       return {
-        name, id: i.id, createdAt: Date.parse(i.created), objects: i.objects, bytes: i.bytes, versioning: store.versioning(name),
+        name, id: i.id, createdAt: Date.parse(i.created), objects: Math.max(0, i.objects - own.hidden), versions: own.versions,
+        bytes: i.bytes, versioning: store.versioning(name),
         quotaBytes: i.quotas.maxSize, keys: i.keys.filter((k) => k.accessKeyId !== g.keyId).map((k) => ({ id: k.accessKeyId, name: k.name })),
       };
-    });
+    }));
     return out.sort((a, b) => a.name.localeCompare(b.name));
     // Asked by the metrics scrape (15 s), the Overview (15 s) and the bucket pages (10 s): a 3 s cache always missed.
     // Changes made here refresh it at once (fresh()); uploads from the aws CLI show up within 30 s.
   }, 30_000, { stale: true });
-  const fresh = () => bucketList.refresh();
+  const fresh = () => { gen++; ownFiles.clear(); return bucketList.refresh(); };
   const bucket = async (name: string) => {
     const b = (await bucketList()).find((x) => x.name === name);
     if (!b) throw new HttpError(404, `There is no bucket called ${name}.`);
@@ -117,8 +140,15 @@ export function registerStorageRoutes(app: FastifyInstance, d: StorageDeps): { s
   app.delete('/v1/buckets/:name', async (req) => {
     const { name } = z.object({ name: BucketName }).parse(req.params);
     const b = await bucket(name);
-    if (b.objects > 0) throw new HttpError(409, `${name} still has ${b.objects} object(s) (saved versions and thumbnails count too: Settings → Versioning can remove them). Delete them first; HomeCloud never deletes your files in bulk by accident.`);
+    // Asked from Garage now, not from the cached list: a file just uploaded with the aws CLI must count.
+    const all = await need().listAll(name).catch((e) => { throw friendly(e); });
+    const files = all.filter((o) => !o.key.startsWith(HIDDEN_PREFIX)).length;
+    const saved = all.filter((o) => o.key.startsWith(VERSIONS)).length;
+    if (files) throw new HttpError(409, `${name} still has ${files} object(s). Delete them first; HomeCloud never deletes your files in bulk by accident.`);
+    if (saved) throw new HttpError(409, `${name} has no files left, but ${saved} saved cop${saved === 1 ? 'y' : 'ies'} of old ones. Remove them first: Settings → Versioning → Remove all saved versions.`);
     try {
+      // Only thumbnails and previews can be left here, of files deleted with the aws CLI. They are no one's originals.
+      for (const o of all) await need().del(name, o.key);
       for (const k of b.keys) await need().deleteKey(k.id);
       await need().deleteBucket(b.id);
     } catch (e) { throw friendly(e); }
@@ -206,7 +236,6 @@ export function registerStorageRoutes(app: FastifyInstance, d: StorageDeps): { s
   // ------------------------------------------------------------ versions (HomeCloud's own: Garage has no S3 versioning)
   // An old copy lives at .hc/versions/<key>/<13-digit ms timestamp>. Kept: the newest VERSION_KEEP.max per file, for
   // VERSION_KEEP.days. They are ordinary objects, so they count toward the bucket's size limit and get backed up.
-  const VERSIONS = `${HIDDEN_PREFIX}versions/`;
   const THUMBS = `${HIDDEN_PREFIX}thumbs/`;
   const vPrefix = (key: string) => `${VERSIONS}${key}/`;
   const VersionId = z.string().regex(/^\d{13}$/, 'expected a version id');

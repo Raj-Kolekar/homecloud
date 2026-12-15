@@ -232,3 +232,48 @@ test('photos: versioning keeps old copies, restores them, lists recently deleted
     assert.deepEqual(await get('/v1/buckets/pics/deleted'), []);
   } finally { await g.close(); }
 });
+
+test('bucket object count: only the user\'s files, not thumbnails, previews or saved copies (2026-12-16)', async () => {
+  const { fakeGarage } = await import('../../../tests/e2e/fake-garage.ts');
+  const g = await fakeGarage();
+  try {
+    const { app, h, post, get } = await stack({ adminUrl: g.adminUrl, s3Url: g.s3Url, adminToken: 'a'.repeat(32), keyId: `GK${'1'.repeat(24)}`, secret: 'b'.repeat(64) });
+    const send = (url: string, type: string) => app.inject({ method: 'PUT', url, headers: { ...h, 'content-type': 'application/octet-stream', 'x-file-type': type, 'content-length': '4' }, payload: 'data' });
+    const put = (key: string) => send(`/v1/buckets/pics/objects?key=${key}`, 'image/heic');
+    const del = (key: string) => app.inject({ method: 'DELETE', url: `/v1/buckets/pics/object?key=${key}`, headers: h });
+    const drop = () => app.inject({ method: 'DELETE', url: '/v1/buckets/pics', headers: h });
+    const count = async () => { const b = (await get('/v1/buckets'))[0]; return [b.objects, b.versions]; };
+    await post('/v1/buckets', { name: 'pics' });
+
+    // Three photos, each with a thumbnail and a preview (9 stored objects); then two are deleted.
+    for (const k of ['a.heic', 'b.heic', 'c.heic']) {
+      await put(k);
+      assert.equal((await send(`/v1/buckets/pics/thumb?key=${k}`, 'image/webp')).statusCode, 200);
+      assert.equal((await send(`/v1/buckets/pics/thumb?key=${k}&kind=preview`, 'image/jpeg')).statusCode, 200);
+    }
+    await del('a.heic');
+    assert.deepEqual(await count(), [2, 0]);
+    await del('b.heic');
+    assert.deepEqual(await count(), [1, 0], 'one photo left, whatever HomeCloud stores next to it');
+
+    // With versioning on, a delete moves the file into .hc/: Garage's totals stay the same, the count must not.
+    await app.inject({ method: 'PUT', url: '/v1/buckets/pics/versioning', headers: h, payload: { enabled: true } });
+    await put('plain.txt');
+    assert.deepEqual(await count(), [2, 0]);
+    await del('plain.txt');
+    assert.deepEqual(await count(), [1, 1]);
+
+    // Deleting the bucket: refused for files, then for saved copies; left-over thumbnails don't block it.
+    assert.match((await drop()).json().error, /still has 1 object/);
+    await del('c.heic');
+    assert.match((await drop()).json().error, /no files left, but 2 saved copies/);
+    await post('/v1/buckets/pics/versions/purge', { confirm: 'pics' });
+    await put('d.heic');
+    await send('/v1/buckets/pics/thumb?key=d.heic', 'image/webp');
+    const s3 = new Garage({ adminUrl: g.adminUrl, s3Url: g.s3Url, adminToken: 'a'.repeat(32), keyId: `GK${'1'.repeat(24)}`, secret: 'b'.repeat(64) });
+    await s3.del('pics', 'd.heic'); // like the aws CLI: the thumbnail stays behind
+    const gone = await drop();
+    assert.equal(gone.statusCode, 200, gone.body);
+    assert.deepEqual(await get('/v1/buckets'), []);
+  } finally { await g.close(); }
+});

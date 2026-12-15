@@ -34,7 +34,13 @@ export const SHARE_EXPIRY = { '1h': 3600_000, '1d': 86_400_000, '7d': 7 * 86_400
 export type ShareExpiry = keyof typeof SHARE_EXPIRY;
 
 export interface BucketView {
-  name: string; id: string; createdAt: number; objects: number; bytes: number; quotaBytes: number | null;
+  name: string; id: string; createdAt: number; quotaBytes: number | null;
+  /** The user's own files. HomeCloud's hidden ones (thumbnails, saved copies) are not counted here. */
+  objects: number;
+  /** Saved copies of replaced or deleted files (versioning). */
+  versions: number;
+  /** Everything stored, hidden files included: this is what counts toward the size limit. */
+  bytes: number;
   keys: { id: string; name: string }[];
   /** Old copies are kept when a file is replaced or deleted (HomeCloud's own versioning; Garage has none). */
   versioning: boolean;

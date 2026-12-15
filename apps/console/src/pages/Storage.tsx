@@ -61,7 +61,7 @@ export function BucketList({ go }: { go: Go }) {
       ) : narrow ? (
         <div className="grid gap-2">{rows.map((b) => (
           <Card key={b.id} className="!p-3"><button className="w-full text-left" onClick={() => go(`buckets/${b.name}`)}>
-            <div className="flex justify-between gap-2"><span className="font-medium text-accent">{b.name}</span><span className="text-[12px] text-faint">{b.objects} objects</span></div>
+            <div className="flex justify-between gap-2"><span className="font-medium text-accent">{b.name}</span><span className="text-[12px] text-faint">{b.objects} object{b.objects === 1 ? '' : 's'}{savedCopies(b)}</span></div>
             <div className="mt-2"><UsageBar used={b.bytes} limit={b.quotaBytes} /></div>
           </button></Card>
         ))}</div>
@@ -71,7 +71,7 @@ export function BucketList({ go }: { go: Go }) {
             {rows.map((b) => (
               <tr key={b.id} className="hover:bg-surface2 cursor-pointer" onClick={() => go(`buckets/${b.name}`)}>
                 <Td><span className="font-medium text-accent">{b.name}</span></Td>
-                <Td>{b.objects}</Td>
+                <Td>{b.objects}<span className="text-[12px] text-faint">{savedCopies(b)}</span></Td>
                 <Td><UsageBar used={b.bytes} limit={b.quotaBytes} /></Td>
                 <Td>{b.keys.length}</Td>
                 <Td>{ago(b.createdAt)}</Td>
@@ -85,6 +85,9 @@ export function BucketList({ go }: { go: Go }) {
     </>
   );
 }
+
+/** Old copies kept by versioning: they use space but are not in the object list. */
+const savedCopies = (b: BucketView) => (b.versions ? ` · ${b.versions} saved cop${b.versions === 1 ? 'y' : 'ies'}` : '');
 
 function CreateBucket({ taken, onClose, onDone }: { taken: string[]; onClose: () => void; onDone: (name: string) => void }) {
   const { toast } = useApp();
@@ -132,12 +135,13 @@ export function BucketDetail({ name, go }: { name: string; go: Go }) {
   if (!b) return <Skeleton className="h-64" />;
   return (
     <>
-      <PageHeader title={b.name} sub={<>{b.objects} object(s) · {mem(b.bytes)}{b.quotaBytes ? ` of ${mem(b.quotaBytes)}` : ' · no size limit'}{b.versioning ? ' · versioning on' : ''} · <span className="font-mono">s3://{b.name}/</span></>}
+      <PageHeader title={b.name} sub={<>{b.objects} object{b.objects === 1 ? '' : 's'}{savedCopies(b)} · {mem(b.bytes)}{b.quotaBytes ? ` of ${mem(b.quotaBytes)}` : ' · no size limit'}{b.versioning ? ' · versioning on' : ''} · <span className="font-mono">s3://{b.name}/</span></>}
         actions={<>
           <Button onClick={() => go('buckets')}>All buckets</Button>
           <Button variant="danger" onClick={() => confirm({
             title: `Delete bucket ${b.name}?`, danger: true, typeToConfirm: b.name, confirmLabel: 'Delete bucket',
-            body: b.objects ? `It still has ${b.objects} object(s); delete them first (HomeCloud never bulk-deletes your files).` : 'Its access keys and share links are removed too.',
+            body: b.objects ? `It still has ${b.objects} object(s); delete them first (HomeCloud never bulk-deletes your files).`
+              : b.versions ? `It has no files left, but ${b.versions} saved cop${b.versions === 1 ? 'y' : 'ies'} of old ones. Remove them first in Settings → Versioning.` : 'Its access keys and share links are removed too.',
             onConfirm: async () => { await api(`/v1/buckets/${b.name}`, { method: 'DELETE' }); toast(`Deleted ${b.name}`); go('buckets'); },
           })}><Trash2 size={14} />Delete</Button>
         </>} />
