@@ -109,7 +109,7 @@ export function ParametersPage() {
           <Field group label="Use it">
             <div className="text-[12.5px] text-muted grid gap-1">
               <div>Instance or service variable: <span className="font-mono">MY_VAR=ssm:{open.name}</span></div>
-              <div>aws CLI: <span className="font-mono">aws ssm get-parameter --name {open.name}{open.type === 'SecureString' ? ' --with-decryption' : ''} --endpoint-url http://127.0.0.1:3001/aws</span></div>
+              <div>aws CLI: <span className="font-mono">aws ssm get-parameter --name {open.name}{open.type === 'SecureString' ? ' --with-decryption' : ''} --profile homecloud-api</span></div>
             </div>
           </Field>
           <Field group label="History (last 20 versions)">

@@ -475,7 +475,7 @@ export function registerAppSvcRoutes(app: FastifyInstance, d: AppSvcDeps): AppSv
   const actor = (c: Caller) => (c.kind === 'key' ? `${c.owner} (key ${c.id})` : `vpc:${c.vpcName} ${c.ip}`);
 
   const paramOut = (p: { name: string; type: ParamType; value: string | null; version: number; updatedAt: number }) =>
-    ({ Name: p.name, Type: p.type, Value: p.value ?? '', Version: p.version, LastModifiedDate: p.updatedAt / 1000, ARN: arn('ssm', `parameter${p.name}`), DataType: 'text' });
+    ({ Name: p.name, Type: p.type, Value: p.value ?? params.encrypted(p.name), Version: p.version, LastModifiedDate: p.updatedAt / 1000, ARN: arn('ssm', `parameter${p.name}`), DataType: 'text' });
 
   async function ssmCall(c: Caller, action: string, b: Record<string, unknown>): Promise<unknown> {
     const write = ['PutParameter', 'DeleteParameter'].includes(action);

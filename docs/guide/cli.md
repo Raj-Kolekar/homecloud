@@ -67,12 +67,26 @@ The normal `aws` CLI works with three HomeCloud addresses on the laptop. Install
 | Parameter Store, Secrets Manager, SNS publish | `http://127.0.0.1:3001/aws` | API key from Settings |
 | SQS (queues) | `http://127.0.0.1:9324` | not checked by HomeCloud |
 
-Set `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`, or use a profile, then for example:
+Always add `--profile`: without it the aws CLI uses your real AWS account, or finds no key. Don't run `aws login` for
+HomeCloud: that signs in to real AWS.
 
-```bash
-aws ssm get-parameter --name /web/greeting --region home-1 --endpoint-url http://127.0.0.1:3001/aws
-aws secretsmanager get-secret-value --secret-id db-password --region home-1 --endpoint-url http://127.0.0.1:3001/aws
-aws sns publish --topic-arn arn:aws:sns:home-1:000000000000:alerts --message hi --region home-1 --endpoint-url http://127.0.0.1:3001/aws
+## Use aws ssm and aws secretsmanager with HomeCloud
+HomeCloud parameters and secrets need an **API key** (starts with `HCAK`, from **Settings → API keys**), not a bucket's access
+key (starts with `GK`). Save it once under its own name:
+
+```powershell
+aws configure set aws_access_key_id <key-id> --profile homecloud-api
+aws configure set aws_secret_access_key <secret> --profile homecloud-api
+aws configure set region home-1 --profile homecloud-api
+aws configure set endpoint_url http://127.0.0.1:3001/aws --profile homecloud-api
+```
+
+Then, for example:
+
+```powershell
+aws ssm get-parameter --name /demo/greeting --profile homecloud-api
+aws secretsmanager get-secret-value --secret-id db-password --profile homecloud-api
+aws sns publish --topic-arn arn:aws:sns:home-1:000000000000:alerts --message hi --profile homecloud-api
 ```
 
 ## Which aws commands does HomeCloud support

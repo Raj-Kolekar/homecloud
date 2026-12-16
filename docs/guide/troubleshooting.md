@@ -11,6 +11,20 @@ Then **close the terminal and open a new one**: an open terminal doesn't see new
 (not `aws -v`), and run the lines from the bucket's **Access keys** tab again. They work in PowerShell and in Command Prompt;
 WSL isn't needed. If the secret is gone, delete the key in that tab and create a new one: HomeCloud shows it only once.
 
+## "Unable to locate credentials" or "Unknown access key" with aws ssm
+For HomeCloud parameters and secrets, the aws CLI needs an API key saved in a profile, and `--profile` in every command.
+
+- **Unable to locate credentials:** `--profile` is missing, so aws found no key. Don't run `aws login`: that signs in to real
+  AWS, not HomeCloud. Undo it with `aws logout`.
+- **Unknown access key ASIA… or AKIA…:** the command used a real AWS key. Add `--profile homecloud-api`.
+- **Unknown access key GK…:** that's a bucket's access key, only for `aws s3`. Use an API key (`HCAK…`) from **Settings → API
+  keys**.
+- **Parameter … does not exist:** check the name on the **Parameters** page.
+- **The value is a long unreadable text:** it's a SecureString, still encrypted. Add `--with-decryption`. HomeCloud has no
+  separate KMS permissions: a key with the `read` or `ssm` scope may decrypt.
+
+The command line guide shows how to save the key as the profile `homecloud-api`.
+
 ## "'hc' is not recognized": how to run the hc command
 HomeCloud's `hc` command line is part of the HomeCloud folder and isn't installed for Windows yet. Open a terminal in that
 folder and run `npm install -g ./apps/hc-cli` once; then open a new terminal, and `hc stack list` works anywhere. Without

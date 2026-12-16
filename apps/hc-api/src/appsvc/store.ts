@@ -45,6 +45,10 @@ export class ParamStore {
     return this.db.prepare("SELECT * FROM parameters WHERE name = ? OR name LIKE ? ESCAPE '!' ORDER BY name").all(prefix, `${prefix.replace(/\/$/, '').replace(/[%_!]/g, (c) => `!${c}`)}/%`) as unknown as ParamRow[];
   }
 
+  /** A SecureString as it's stored, still encrypted: what AWS returns without WithDecryption. An empty value looked like an
+   *  empty parameter. Only the aws door uses it, for callers that may decrypt it anyway. */
+  encrypted(name: string): string { return Buffer.from(this.row(name).value, 'utf8').toString('base64'); }
+
   async get(name: string, decrypt: boolean): Promise<ParamView> { return this.view(this.row(name), decrypt); }
 
   async put(b: { name: string; type: ParamType; value: string; description?: string; kmsKey?: string | null; overwrite: boolean }, by: string): Promise<ParamView> {

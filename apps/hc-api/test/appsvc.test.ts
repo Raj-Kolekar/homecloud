@@ -151,6 +151,11 @@ test('/aws door: an API key with the ssm scope reads a SecureString; without the
     const ok = await call(key, 'AmazonSSM.GetParameter', { Name: '/web/token', WithDecryption: true });
     assert.equal(ok.statusCode, 200, ok.body);
     assert.equal(ok.json().Parameter.Value, 'not-a-real-token');
+    // Without WithDecryption: the encrypted text, like AWS. Not empty (owner report 2026-12-16), and not the secret.
+    const sealed = (await call(key, 'AmazonSSM.GetParameter', { Name: '/web/token' })).json().Parameter;
+    assert.equal(sealed.Type, 'SecureString');
+    assert.ok(sealed.Value.length > 100 && !sealed.Value.includes(ok.json().Parameter.Value));
+    assert.ok(!Buffer.from(sealed.Value, 'base64').toString('utf8').includes(ok.json().Parameter.Value));
     const missing = await call(key, 'AmazonSSM.GetParameter', { Name: '/web/none' });
     assert.equal(missing.json().__type, 'ParameterNotFound');
     const denied = await call(ro, 'AmazonSSM.GetParameter', { Name: '/web/token' });

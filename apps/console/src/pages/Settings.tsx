@@ -348,6 +348,13 @@ function ApiKeys() {
   const labelErr = !label.trim() ? 'Give it a name, e.g. laptop cli.' : label.length > 40 ? 'Up to 40 characters.' : null;
   const problem = firstProblem([['Name', labelErr], ['Scopes', scopes.length === 0 ? 'Pick at least one.' : null]]);
   const endpoint = window.location.hostname === '127.0.0.1' || window.location.hostname === 'localhost' ? 'http://127.0.0.1:3001' : `${window.location.origin}/api`;
+  // Its own profile: the "homecloud" one holds a bucket key, and no profile at all means real AWS.
+  const awsSetup = (k: { id: string; secret: string }) => [
+    `aws configure set aws_access_key_id ${k.id} --profile homecloud-api`,
+    `aws configure set aws_secret_access_key ${k.secret} --profile homecloud-api`,
+    'aws configure set region home-1 --profile homecloud-api',
+    `aws configure set endpoint_url ${endpoint.replace(/\/api$/, '')}/aws --profile homecloud-api`,
+  ].join('\n');
   return (
     <Section icon={<Terminal size={15} />} title="API keys" sub="For the hc command line and the aws CLI. The secret is shown once; HomeCloud keeps it encrypted with KMS. AWS: IAM access keys">
       <div className="grid gap-4">
@@ -361,6 +368,10 @@ function ApiKeys() {
             <div className="text-muted">First time with <span className="font-mono">hc</span>? It's part of the HomeCloud folder. Open a terminal in that folder and run <span className="font-mono">npm install -g ./apps/hc-cli</span> once; then <span className="font-mono">hc</span> works in every new terminal.</div>
             <div className="text-muted">Then, in a terminal:</div>
             <pre className="font-mono text-[12px] bg-surface2 border border-line rounded-md p-2 whitespace-pre-wrap break-all m-0">{`hc configure --endpoint ${endpoint} --key-id ${made.id} --secret ${made.secret}`}</pre>
+            <details className="text-muted"><summary className="cursor-pointer">For <span className="font-mono">aws ssm</span> and <span className="font-mono">aws secretsmanager</span></summary>
+              <pre className="mt-2 font-mono text-[12px] bg-surface2 border border-line rounded-md p-2 whitespace-pre-wrap break-all m-0">{awsSetup(made)}</pre>
+              <div className="mt-2"><CopyButton small text={awsSetup(made)} label="Copy aws commands" what="commands" /></div>
+            </details>
             <div className="flex gap-2"><CopyButton small text={`hc configure --endpoint ${endpoint} --key-id ${made.id} --secret ${made.secret}`} label="Copy command" what="command" /><Button small variant="ghost" onClick={() => setMade(null)}>I saved it</Button></div>
           </div>
         )}
@@ -394,7 +405,7 @@ function ApiKeys() {
               catch (e) { toast((e as Error).message, 'error'); } finally { setBusy(false); }
             }}><KeyRound size={13} />Create key</Button>
           </div>
-          <div className="text-[11.5px] text-faint">aws CLI too: <span className="font-mono">aws ssm get-parameter --name /web/greeting --endpoint-url {endpoint.replace(/\/api$/, '')}/aws</span> (with the key id and secret as AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY, region home-1).</div>
+          <div className="text-[11.5px] text-faint">With the aws CLI, save the key under its own name and use that name every time: <span className="font-mono">aws ssm get-parameter --name /demo/greeting --profile homecloud-api</span>. Without <span className="font-mono">--profile</span>, aws talks to your real AWS account or finds no key. A bucket's access key is a different key, only for <span className="font-mono">aws s3</span>.</div>
         </div>
       </div>
     </Section>
