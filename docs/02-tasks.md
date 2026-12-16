@@ -344,6 +344,9 @@ v1 phases were: 1 cloudflared/Traefik/Keycloak/Postgres/Valkey/MinIO/NATS · 2 S
   source list; 4,000-character questions; ADR-0010 update
 - [x] Console: the region switch in the top bar is gone (it only hid cards on Overview); search is on the left
 - [x] Templates: `KeyId` / `KmsKeyId` accepted by the check; `interview-demo.yaml` uses private addresses across subnets
+- [x] Console: one HomeCloud dropdown (`components/select.tsx`) instead of the browser's own, in all 21 places (2026-12-16)
+- [x] Hardware → restart: hc-agent (restarts itself on request, counted as back at its next report), hc-ai and hc-updater added;
+  the page reports what really happened instead of "is back" after 6 s
 
 ## Ops: 12-hourly health check (2026-12-14, owner request) · [runbook](runbooks/health-sweep.md)
 - [x] hc-api sweep at 00:00 / 12:00 IST: platform containers (state, healthcheck, crashes since last sweep, OOM),

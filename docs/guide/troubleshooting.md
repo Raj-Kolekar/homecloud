@@ -124,7 +124,8 @@ HomeCloud gets the hardware numbers from hc-agent, a program on Windows. The ban
 the last report is over 20 seconds old.
 
 Usually Windows is short of memory for a moment, for example while the Assistant loads its model. Close big programs and
-wait a minute. If it lasts, restart the agent in PowerShell on Windows (as administrator if it is refused):
+wait a minute. If it lasts, open **Hardware → Restart a platform service**, choose **hc-agent** and press **Restart**. If the
+agent no longer answers at all, restart it in PowerShell on Windows (as administrator if it is refused):
 
 ```powershell
 Stop-ScheduledTask HomeCloud-Agent

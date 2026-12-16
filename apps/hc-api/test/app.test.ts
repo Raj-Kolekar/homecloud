@@ -120,6 +120,43 @@ test('power-profile goes through hc-agent and gets audited; hostname must be typ
   assert.equal(noConfirm.statusCode, 400);
 });
 
+test('restart: hc-agent restarts itself and counts as back at its next report; containers report what really happened', async () => {
+  const { app, store, db } = await setup();
+  const docker = fakeDocker as unknown as { restart: (n: string) => Promise<void> };
+  const restarted: string[] = [];
+  docker.restart = async (n) => { restarted.push(n); };
+  store.ingest(snapshot());
+  const cookie = cookieOf(await app.inject({ method: 'POST', url: '/v1/auth/login', headers: csrf, payload: { username: 'tester', password: 'test-password-123' } }));
+  const { secret } = (await app.inject({ url: '/v1/auth/totp/setup', headers: { cookie } })).json();
+  await app.inject({ method: 'POST', url: '/v1/auth/totp', headers: { cookie, ...csrf }, payload: { code: totp(secret) } });
+  const list = (await app.inject({ url: '/v1/platform/services', headers: { cookie } })).json() as { name: string; where: string }[];
+  assert.equal(list[0]!.name, 'hc-agent');
+  assert.equal(list[0]!.where, 'windows');
+  assert.ok(!list.some((x) => x.name === 'hc-ai'), 'not set up here, so not offered');
+  const restart = (name: string) => app.inject({ method: 'POST', url: `/v1/platform/services/${name}/restart`, headers: { cookie, ...csrf } });
+
+  const agentAuth = { authorization: `Bearer ${TOKEN}` };
+  const pending = restart('hc-agent');
+  const cmd = (await app.inject({ url: '/v1/agent/commands?wait=2', headers: agentAuth })).json();
+  assert.equal(cmd.type, 'restart-agent');
+  await app.inject({ method: 'POST', url: `/v1/agent/commands/${cmd.id}/result`, headers: agentAuth, payload: { ok: true, message: 'hc-agent is restarting' } });
+  setTimeout(() => store.ingest(snapshot()), 1500); // the new one's first report
+  const r = await pending;
+  assert.equal(r.statusCode, 200, r.body);
+  assert.match(r.json().message, /reported again after \d+ s/);
+
+  assert.equal((await restart('hc-ai')).statusCode, 404);
+  assert.equal((await restart('postgres')).statusCode, 400);
+  assert.deepEqual((await restart('hc-lb')).json(), { ok: true, back: true, message: 'hc-lb restarted' });
+  assert.equal((await restart('hc-api')).json().back, false, 'cuts the connection: the Console checks');
+  docker.restart = async () => { throw new Error('no such container'); };
+  const bad = await restart('hc-lb');
+  assert.equal(bad.statusCode, 502);
+  assert.match(bad.json().error, /hc-lb did not restart: no such container/);
+  const log = (db.prepare("SELECT resource, result FROM audit_log WHERE action = 'RestartService' ORDER BY id").all() as { resource: string; result: string }[]).map((x) => `${x.resource}:${x.result}`);
+  assert.deepEqual(log.slice(0, 4), ['hc-agent:OK', 'hc-lb:OK', 'hc-api:OK', 'hc-lb:FAILED']);
+});
+
 test('limits are validated', async () => {
   const { app } = await setup();
   const login = await app.inject({ method: 'POST', url: '/v1/auth/login', headers: csrf, payload: { username: 'tester', password: 'test-password-123' } });

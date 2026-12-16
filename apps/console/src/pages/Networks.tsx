@@ -12,6 +12,7 @@ import { CidrInput, Field, FormFooter, SlideOver, fieldCls, firstProblem, inputC
 import { usePoll } from '../poll.ts';
 import { useWidth } from '../shell/Shell.tsx';
 import { useApp } from '../components/overlays.tsx';
+import { Select } from '../components/select.tsx';
 
 type Detail = { vpc: VpcView; subnets: SubnetView[]; securityGroups: SecurityGroupView[] };
 
@@ -528,9 +529,9 @@ function SgCard({ g, subnets, sgs, reload, onDelete }: { g: SecurityGroupView; s
       </Table>
       <div className="px-4 py-3 border-t border-line bg-surface2 flex flex-wrap items-end gap-2">
         <label className="text-[11.5px] text-faint">Protocol
-          <select value={protocol} onChange={(e) => setProtocol(e.target.value as SgProtocol)} className={`${inputCls} !h-8 !w-[96px] block mt-0.5`}>
+          <Select value={protocol} onChange={(e) => setProtocol(e.target.value as SgProtocol)} className={`${inputCls} !h-8 !w-[96px] block mt-0.5`}>
             {['tcp', 'udp', 'icmp', 'all'].map((p) => <option key={p} value={p}>{p.toUpperCase()}</option>)}
-          </select>
+          </Select>
         </label>
         {(protocol === 'tcp' || protocol === 'udp') && (
           <label className="text-[11.5px] text-faint">Port or range
@@ -538,11 +539,11 @@ function SgCard({ g, subnets, sgs, reload, onDelete }: { g: SecurityGroupView; s
           </label>
         )}
         <label className="text-[11.5px] text-faint flex-1 min-w-[200px]">Source (CIDR, or another security group)
-          <select value={source} onChange={(e) => setSource(e.target.value)} className={`${inputCls} !h-8 block mt-0.5 font-mono`}>
+          <Select value={source} onChange={(e) => setSource(e.target.value)} className={`${inputCls} !h-8 block mt-0.5 font-mono`}>
             {subnets.map((s) => <option key={s.id} value={s.cidr}>{s.cidr} · subnet {s.name}</option>)}
             {sgs.filter((x) => x.id !== g.id).map((x) => <option key={x.id} value={x.id}>{x.id} · security group {x.name}</option>)}
             <option value="vpc">whole VPC</option>
-          </select>
+          </Select>
         </label>
         <Button variant="primary" disabled={busy || !!ruleProblem || portMissing} onClick={add}><Plus size={14} />Add rule</Button>
         {portMissing && <div role="status" className="w-full text-[12px] text-faint">Enter a port (5432) or a range (8000-8100), or pick one below.</div>}
@@ -594,14 +595,14 @@ function ReachTab({ subnets }: { subnets: SubnetView[] }) {
         </div>
         <div className="flex flex-wrap items-end gap-2">
           <label className="text-[11.5px] text-faint">From subnet
-            <select value={from} disabled={busy} onChange={(e) => setFrom(e.target.value)} className={`${inputCls} !h-8 block mt-0.5`}>{ready.map((s) => <option key={s.id} value={s.id}>{s.name} · {s.cidr}</option>)}</select>
+            <Select value={from} disabled={busy} onChange={(e) => setFrom(e.target.value)} className={`${inputCls} !h-8 block mt-0.5`}>{ready.map((s) => <option key={s.id} value={s.id}>{s.name} · {s.cidr}</option>)}</Select>
           </label>
           <ArrowRight size={16} className="text-faint mb-2" />
           <label className="text-[11.5px] text-faint">To
-            <select value={to} disabled={busy} onChange={(e) => setTo(e.target.value)} className={`${inputCls} !h-8 block mt-0.5`}>
+            <Select value={to} disabled={busy} onChange={(e) => setTo(e.target.value)} className={`${inputCls} !h-8 block mt-0.5`}>
               <option value="internet">the internet (1.1.1.1:80)</option>
               {ready.filter((s) => s.id !== from).map((s) => <option key={s.id} value={s.id}>subnet {s.name} · {s.cidr}</option>)}
-            </select>
+            </Select>
           </label>
           {to !== 'internet' && (
             <label className="text-[11.5px] text-faint">Port

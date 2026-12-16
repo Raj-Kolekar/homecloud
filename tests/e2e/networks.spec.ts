@@ -1,7 +1,7 @@
 // Flows, including regressions for bugs found by the owner:
 //  - the Create subnet CIDR field was reset while typing (suggestion re-applied on every refresh)
 //  - disabled buttons gave no reason; invalid fields weren't marked
-import { test, expect, open, overflow, uid } from './helpers.ts';
+import { choose, test, expect, open, overflow, uid } from './helpers.ts';
 import type { Page } from '@playwright/test';
 
 /** A /16 no existing VPC uses (the stack is shared by all tests of a run). */
@@ -118,7 +118,7 @@ test('Security group rule form explains a bad port', async ({ page }) => {
   await page.getByRole('button', { name: 'All traffic' }).click();
   await page.getByRole('button', { name: 'Add rule' }).click();
   await expect(page.getByRole('cell', { name: 'ALL', exact: true })).toBeVisible();
-  await expect(page.getByLabel('Protocol')).toHaveValue('tcp');
+  await expect(page.getByLabel('Protocol')).toHaveAttribute('value', 'tcp');
   await expect(dup).toHaveCount(0);
 });
 
@@ -144,7 +144,7 @@ test('VPC page fits the screen; reachability shows only the answer for what is s
   await expect(answer).toHaveText(/→ the internet: reachable/);
   await run.click(); // the same check again replaces the answer, it doesn't pile up
   await expect(answer).toHaveCount(1);
-  await to.selectOption({ index: 1 });
+  await choose(to, { index: 1 });
   await expect(answer, 'another target: the old answer is gone').toHaveCount(0);
   await run.click();
   await expect(answer).toHaveText(/:5432: reachable/);
@@ -156,7 +156,7 @@ test('VPC page fits the screen; reachability shows only the answer for what is s
 
   // The check itself fails: plain words, not "blocked" and not an exception.
   await page.route('**/api/v1/reachability', (r) => r.fulfill({ json: { ok: false, from: 'private', to: 'the internet', port: null, reachable: false, reason: 'Docker took too long to answer.', durationMs: 900, steps: [] } }));
-  await to.selectOption('internet');
+  await choose(to, 'internet');
   await run.click();
   await expect(answer).toHaveText(/could not check/);
   await page.unroute('**/api/v1/reachability');

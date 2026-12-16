@@ -1,6 +1,6 @@
 // Storage, monitoring and app-service Console flows on the throwaway test stack (fake Docker, in-memory KMS + SQS, temp DB):
 // parameters, secrets, KMS, queues, topics, AppConfig, API keys, VPC endpoints, stacks, env vars and the GPU size.
-import { test, expect, open, overflow, uid } from './helpers.ts';
+import { choose, test, expect, open, overflow, uid } from './helpers.ts';
 import type { Page } from '@playwright/test';
 
 const csrf = { 'x-hc-csrf': '1' };
@@ -103,7 +103,7 @@ test('topics: subscribe a queue, publish, delivery recorded', async ({ page }) =
   await card.getByRole('button', { name: 'Subscribe' }).click();
   const sub = page.getByRole('dialog', { name: `Subscribe to ${t}` });
   await sub.getByRole('button', { name: 'A queue' }).click();
-  await sub.getByLabel('Queue').selectOption(q);
+  await choose(sub.getByLabel('Queue'), q);
   await sub.getByRole('button', { name: 'Subscribe' }).click();
   await card.getByRole('button', { name: 'Publish' }).click();
   await page.getByRole('dialog', { name: `Publish to ${t}` }).getByRole('button', { name: 'Publish' }).click();

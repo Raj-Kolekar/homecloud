@@ -1,6 +1,6 @@
 // 2026-12-10 owner feedback: custom dashboards, chart tooltip with every series (pin), logs that open like CloudWatch,
 // Maximize as a centered window, AWS-style boxes (move, content floor), Summary on create forms, light-mode buttons.
-import { test, expect, open, uid } from './helpers.ts';
+import { choose, test, expect, open, uid } from './helpers.ts';
 
 test('custom dashboards: create from a template, add / edit / remove a widget, rename, delete', async ({ page }) => {
   const name = `Shop ${uid()}`;
@@ -50,7 +50,7 @@ test('custom dashboards: create from a template, add / edit / remove a widget, r
 test('chart tooltip lists every series and can be pinned', async ({ page, isMobile }) => {
   test.skip(isMobile, 'hover tooltips are a mouse feature');
   await open(page, 'metrics/explore');
-  await page.getByRole('combobox').first().selectOption({ label: 'Container CPU' });
+  await choose(page.getByRole('combobox').first(), { label: 'Container CPU' });
   const chart = page.locator('.cursor-crosshair').last();
   await expect(chart).toBeVisible();
   const box = (await chart.boundingBox())!;

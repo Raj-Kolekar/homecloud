@@ -16,6 +16,7 @@ import { useWidth } from '../shell/Shell.tsx';
 import { Table, Td } from './Networks.tsx';
 import { CopyButton } from '../components/copy.tsx';
 import { ago } from '../format.ts';
+import { Select } from '../components/select.tsx';
 
 type Go = (k: string) => void;
 const mem = (b: number | null) => (b === null ? '—' : formatSize(b));
@@ -597,10 +598,10 @@ function AttachVolume({ v, onClose, onDone }: { v: VolumeView; onClose: () => vo
         catch (e) { toast((e as Error).message, 'error'); setBusy(false); }
       }}>Attach</Button></FormFooter>}>
       <Field label="Stopped instance" hint={inst && inst.length > stopped.length ? `${inst.length - stopped.length} running instance(s) not shown: stop one to attach to it.` : undefined}>
-        <select value={id} onChange={(e) => setPick(e.target.value)} className={inputCls}>
+        <Select value={id} onChange={(e) => setPick(e.target.value)} className={inputCls}>
           {stopped.length === 0 && <option value="">No stopped instances</option>}
           {stopped.map((i) => <option key={i.id} value={i.id}>{i.name} · {i.image}</option>)}
-        </select>
+        </Select>
       </Field>
       <Field label="Folder inside the instance" hint="e.g. /data or /var/lib/app" error={pathErr}><input value={path} onChange={(e) => setPath(e.target.value.trim())} aria-invalid={!!pathErr} className={fieldCls(pathErr, 'font-mono')} /></Field>
     </SlideOver>

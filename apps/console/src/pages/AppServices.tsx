@@ -14,6 +14,7 @@ import { usePoll } from '../poll.ts';
 import { useWidth } from '../shell/Shell.tsx';
 import { Table, Td } from './Networks.tsx';
 import { ago } from '../format.ts';
+import { Select } from '../components/select.tsx';
 
 interface AppSvcStatus { kms: 'ok' | 'down' | 'off'; sqs: 'ok' | 'down' | 'off'; gpu: boolean; endpoints: boolean; endpointHosts: string[]; sqsEndpoint: string }
 
@@ -136,10 +137,10 @@ function KmsKeyPicker({ value, onChange, keys, hint }: { value: string; onChange
   return (
     <Field label="KMS key" error={err} hint={hint ?? <>Encrypts the value before it's stored. Make more keys on the KMS keys page. AWS: KMS key (KeyId)</>}>
       {!keys ? <Skeleton className="h-9" /> : (
-        <select className={fieldCls(err, 'font-mono')} value={value} onChange={(e) => onChange(e.target.value)}>
+        <Select className={fieldCls(err, 'font-mono')} value={value} onChange={(e) => onChange(e.target.value)}>
           {usable.map((k) => <option key={k.id} value={k.alias ?? k.id}>{k.alias ?? k.id}{k.isDefault ? ' (default)' : ''}{k.description ? ` · ${k.description.slice(0, 40)}` : ''}</option>)}
           {chosen && chosen.state !== 'Enabled' && <option value={value}>{value} ({chosen.state.toLowerCase()})</option>}
-        </select>
+        </Select>
       )}
     </Field>
   );
@@ -422,10 +423,10 @@ function CreateQueue({ queues, onClose, onDone }: { queues: QueueView[]; onClose
       <Field label="Visibility timeout (seconds)" hint="How long a picked-up message stays hidden before someone else may try it."><input value={vis} onChange={(e) => setVis(e.target.value.replace(/\D/g, ''))} inputMode="numeric" className={fieldCls(null, '!w-[140px]')} /></Field>
       <Field group label="Dead-letter queue (optional)" hint="Messages that fail this many times move there, so they don't block the rest.">
         <div className="flex gap-2 items-center flex-wrap">
-          <select value={dl} onChange={(e) => setDl(e.target.value)} className={`${inputCls} !w-[220px]`}>
+          <Select value={dl} onChange={(e) => setDl(e.target.value)} className={`${inputCls} !w-[220px]`}>
             <option value="">None</option>
             {queues.filter((q) => q.fifo === fifo).map((q) => <option key={q.name} value={q.name}>{q.name}</option>)}
-          </select>
+          </Select>
           {dl && <><span className="text-muted">after</span><input value={tries} onChange={(e) => setTries(e.target.value.replace(/\D/g, ''))} className={fieldCls(null, '!w-[80px]')} /><span className="text-muted">tries</span></>}
         </div>
       </Field>
@@ -535,7 +536,7 @@ function Subscribe({ t, queues, onClose, onDone }: { t: TopicView; queues: Queue
       }}>Subscribe</Button></FormFooter>}>
       <Field group label="Deliver to"><Segmented value={protocol} onChange={(p) => { setProtocol(p); setEndpoint(''); }} options={[{ value: 'phone', label: 'My phone' }, { value: 'sqs', label: 'A queue' }, { value: 'http', label: 'A web address' }]} /></Field>
       {protocol === 'phone' && <div className="text-muted text-[12.5px]">Uses the same ntfy topic as your alarms (Settings → Alerts).</div>}
-      {protocol === 'sqs' && <Field label="Queue" error={epErr}><select value={ep} onChange={(e) => setEndpoint(e.target.value)} className={inputCls}>{queues.length === 0 && <option value="">No queues yet</option>}{queues.map((q) => <option key={q.name} value={q.name}>{q.name}</option>)}</select></Field>}
+      {protocol === 'sqs' && <Field label="Queue" error={epErr}><Select value={ep} onChange={(e) => setEndpoint(e.target.value)} className={inputCls}>{queues.length === 0 && <option value="">No queues yet</option>}{queues.map((q) => <option key={q.name} value={q.name}>{q.name}</option>)}</Select></Field>}
       {protocol === 'http' && <Field label="Address" hint="HomeCloud POSTs the message as JSON. Its own containers and the host are off limits." error={endpoint ? epErr : null}><input value={endpoint} onChange={(e) => setEndpoint(e.target.value.trim())} className={fieldCls(endpoint ? epErr : null, 'font-mono')} /></Field>}
     </SlideOver>
   );

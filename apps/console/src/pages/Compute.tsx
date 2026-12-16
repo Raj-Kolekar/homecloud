@@ -16,6 +16,7 @@ import { useWidth } from '../shell/Shell.tsx';
 import { BusyIcon, useBusy } from '../components/copy.tsx';
 import { Table, Td } from './Networks.tsx';
 import { ago } from '../format.ts';
+import { Select } from '../components/select.tsx';
 
 type Go = (k: string) => void;
 type ImageRow = CatalogImage & { present: boolean; custom: boolean };
@@ -167,7 +168,7 @@ function ImagePicker({ images, value, onChange }: { images: ImageRow[] | null; v
 function SubnetSelect({ value, onChange, data, hint }: { value: string; onChange: (id: string) => void; data: { subnets: SubnetView[]; vpcs: VpcView[] } | null; hint?: string }) {
   const ready = (data?.subnets ?? []).filter((s) => s.state === 'available' || s.state === 'drifted');
   return (
-    <select value={value} onChange={(e) => onChange(e.target.value)} className={inputCls} aria-label="Subnet">
+    <Select value={value} onChange={(e) => onChange(e.target.value)} className={inputCls} aria-label="Subnet">
       {ready.length === 0 && <option value="">No subnet yet: create a VPC and a subnet first</option>}
       {data?.vpcs.map((v) => (
         <optgroup key={v.id} label={`${v.name} · ${v.cidr}`}>
@@ -175,7 +176,7 @@ function SubnetSelect({ value, onChange, data, hint }: { value: string; onChange
         </optgroup>
       ))}
       {hint && <option disabled>{hint}</option>}
-    </select>
+    </Select>
   );
 }
 
@@ -360,10 +361,10 @@ function LaunchInstance({ taken, onClose, onDone }: { taken: string[]; onClose: 
         <SubnetSelect value={subnetId} onChange={setSubnet} data={subnets} />
       </Field>
       <Field label="Volume (optional)" hint="A disk whose data outlives this instance (Storage → Volumes). AWS: EBS">
-        <select value={volId} onChange={(e) => setVolId(e.target.value)} className={inputCls}>
+        <Select value={volId} onChange={(e) => setVolId(e.target.value)} className={inputCls}>
           <option value="">No volume</option>
           {(vols ?? []).map((v) => <option key={v.id} value={v.id}>{v.name} · {formatMem(v.quotaBytes)}</option>)}
-        </select>
+        </Select>
       </Field>
       {volId && (
         <Field label="Folder inside the instance" error={volPathErr}>

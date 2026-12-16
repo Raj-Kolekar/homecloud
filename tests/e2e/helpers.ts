@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { test as base, expect, type Page } from '@playwright/test';
+import { test as base, expect, type Locator, type Page } from '@playwright/test';
 
 const TOKEN_FILE = process.env.E2E_TOKEN_FILE ?? join(tmpdir(), 'homecloud-e2e-session.txt');
 
@@ -36,6 +36,13 @@ export async function overflow(page: Page): Promise<string[]> {
   return page.evaluate(() => [...document.querySelectorAll('header *, main *, aside *')]
     .filter((e) => e.getBoundingClientRect().right > innerWidth + 1 && !e.closest('.overflow-x-auto'))
     .slice(0, 5).map((e) => `${e.tagName.toLowerCase()}.${String((e as HTMLElement).className).slice(0, 60)}`));
+}
+
+/** Picks from a HomeCloud dropdown (components/select.tsx), by value, by visible text or by position. */
+export async function choose(field: Locator, what: string | { label: string } | { index: number }) {
+  await field.click();
+  const options = field.page().getByRole('option');
+  await (typeof what === 'string' ? field.page().locator(`[role=option][data-value="${what}"]`) : 'label' in what ? options.filter({ hasText: what.label }).first() : options.nth(what.index)).click();
 }
 
 export const uid = () => Math.random().toString(36).slice(2, 7);

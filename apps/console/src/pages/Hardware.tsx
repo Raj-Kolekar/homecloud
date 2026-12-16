@@ -2,13 +2,15 @@
 import { useEffect, useRef, useState } from 'react';
 import { activeCls, cardCls, contentMinHeight, Maximized, MoveHandle, PanelButtons, PanelGrid, ResetLayout, ResizeHandle, usePanelSize } from '../components/panel.tsx';
 import { AlertTriangle, BatteryCharging, BatteryFull, BatteryWarning, CheckCircle2, Cpu, HardDrive, RefreshCw, Zap } from 'lucide-react';
-import { PLATFORM_SERVICES, type CleanupPreview, type Limits, type PowerProfile } from '@homecloud/shared';
+import { type CleanupPreview, type RestartReply, type Limits, type PowerProfile } from '@homecloud/shared';
 import { api } from '../api.ts';
 import { useLive } from '../data.tsx';
 import { bitsPerSec, bytes, gb, GB, meterTone, uptime } from '../format.ts';
 import { Sparkline } from '../components/charts.tsx';
 import { Bar, Button, Card, IconTile, Learn, PageHeader, Segmented, Skeleton, Toggle } from '../components/ui.tsx';
 import { useApp } from '../components/overlays.tsx';
+import { Select } from '../components/select.tsx';
+import { inputCls } from '../components/forms.tsx';
 
 const PROFILES: { value: Exclude<PowerProfile, 'unknown'>; label: string; blurb: string }[] = [
   { value: 'efficiency', label: 'Power saver', blurb: 'Lower clocks, less heat and fan noise.' },
@@ -16,12 +18,33 @@ const PROFILES: { value: Exclude<PowerProfile, 'unknown'>; label: string; blurb:
   { value: 'performance', label: 'Performance', blurb: 'The CPU boosts more. Expect more fan noise and a few extra watts under load.' },
 ];
 
+const RESTART_NOTE: Record<string, string> = {
+  'hc-agent': 'The hardware numbers pause for up to half a minute. Instances and services are not affected.',
+  'hc-api': 'The Console loses its connection for a few seconds, then reconnects on its own.',
+  'hc-console': 'This page loses its connection for a few seconds, then reconnects on its own.',
+  'hc-sqs': 'Messages still waiting in queues are lost: they are kept in memory. The queues themselves stay.',
+  'hc-lb': 'Services can\'t be opened for a few seconds.',
+  'hc-ai': 'The model is loaded again at the next question, which can take a few minutes.',
+};
+/** After restarting something this page talks through: until HomeCloud answers again, at most a minute. */
+async function waitForApi(): Promise<void> {
+  await new Promise((r) => setTimeout(r, 2500));
+  for (let i = 0; i < 30; i++) {
+    const h = await api<{ name: string; state: string }[]>('/v1/platform/health').catch(() => null);
+    if (h && !h.some((x) => x.name === 'docker' && x.state === 'down')) return;
+    await new Promise((r) => setTimeout(r, 2000));
+  }
+  throw new Error('HomeCloud has not answered for a minute. Check it on the laptop: docker ps');
+}
+
 export function Hardware() {
   const { snapshot: s, view, net, refresh, setHealthOverride } = useLive();
   const { toast, confirm } = useApp();
   const [limits, setLimits] = useState<Limits | null>(null);
   const [saved, setSaved] = useState<Limits | null>(null);
-  const [service, setService] = useState<string>(PLATFORM_SERVICES[1]);
+  const [service, setService] = useState('hc-agent');
+  const [services, setServices] = useState<{ name: string; what: string; where: 'windows' | 'wsl' }[]>([]);
+  useEffect(() => { api<typeof services>('/v1/platform/services').then(setServices).catch(() => {}); }, []);
   const [cleanup, setCleanup] = useState<CleanupPreview | null>(null);
 
   useEffect(() => {
@@ -80,12 +103,15 @@ export function Hardware() {
   function restart() {
     confirm({
       title: `Restart ${service}?`,
-      body: service === 'hc-api' ? 'The Console loses its connection for a few seconds, then reconnects on its own.' : 'It comes back in a few seconds.',
+      body: RESTART_NOTE[service] ?? 'It comes back in a few seconds.',
       confirmLabel: 'Restart',
       onConfirm: async () => {
-        await api(`/v1/platform/services/${service}/restart`, { method: 'POST' });
         setHealthOverride(service, 'degraded');
-        setTimeout(() => { setHealthOverride(service, null); void refresh(); toast(`${service} is back`); }, 6000);
+        try {
+          const r = await api<RestartReply>(`/v1/platform/services/${service}/restart`, { method: 'POST' });
+          if (!r.back) await waitForApi();
+          toast(r.back ? r.message : `${service} is back`);
+        } finally { setHealthOverride(service, null); void refresh(); }
       },
     });
   }
@@ -216,10 +242,10 @@ export function Hardware() {
         </ControlRow>
         <ControlRow icon={<RefreshCw size={16} />} tone="purple" title="Restart a platform service" desc="Use this if a part of HomeCloud seems stuck.">
           <div className="flex gap-2">
-            <select value={service} onChange={(e) => setService(e.target.value)} className="h-8 rounded-[7px] bg-bg border border-line2 px-2 font-mono text-[12px]">
-              {PLATFORM_SERVICES.map((n) => <option key={n}>{n}</option>)}
-            </select>
-            <Button onClick={restart}>Restart</Button>
+            <Select aria-label="Platform service" value={service} onChange={(e) => setService(e.target.value)} className={`${inputCls} !h-8 !w-[242px] text-[12.5px]`}>
+              {([['windows', 'On Windows'], ['wsl', 'In WSL']] as const).map(([w, label]) => <optgroup key={w} label={label}>{services.filter((x) => x.where === w).map((x) => <option key={x.name} value={x.name}>{x.name} · {x.what}</option>)}</optgroup>)}
+            </Select>
+            <Button onClick={restart} disabled={!services.length}>Restart</Button>
           </div>
         </ControlRow>
       </Card>

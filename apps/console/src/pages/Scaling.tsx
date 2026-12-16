@@ -9,6 +9,7 @@ import { useApp } from '../components/overlays.tsx';
 import { Field, FormFooter, SlideOver, fieldCls } from '../components/forms.tsx';
 import { Bar, Button, Card, IconTile, PageHeader, Skeleton, StatusPill } from '../components/ui.tsx';
 import { ago } from '../format.ts';
+import { Select } from '../components/select.tsx';
 
 export function ScalingPage({ go }: { go: (k: string) => void }) {
   const { toast, confirm } = useApp();
@@ -106,10 +107,10 @@ function CreateGroup({ taken, onClose, onDone }: { taken: string[]; onClose: () 
       <div className="grid gap-4">
         <Field label="Service" hint="Each service can have one group.">
           {!services ? <Skeleton className="h-9" /> : free.length === 0 ? <div className="text-[12.5px] text-muted">No services without a group. Create one in Compute → Services.</div> : (
-            <select className={fieldCls()} value={serviceId} onChange={(e) => { setServiceId(e.target.value); if (!name) setName(`${free.find((s) => s.id === e.target.value)?.name ?? ''}-asg`); }}>
+            <Select className={fieldCls()} value={serviceId} onChange={(e) => { setServiceId(e.target.value); if (!name) setName(`${free.find((s) => s.id === e.target.value)?.name ?? ''}-asg`); }}>
               <option value="">Choose a service…</option>
               {free.map((s) => <option key={s.id} value={s.id}>{s.name} ({s.desiredCount} cop{s.desiredCount === 1 ? 'y' : 'ies'}, {s.size})</option>)}
-            </select>
+            </Select>
           )}
         </Field>
         <Field label="Group name" error={nameErr}><input className={fieldCls(nameErr, 'font-mono')} value={name} onChange={(e) => setName(e.target.value.trim().toLowerCase())} /></Field>

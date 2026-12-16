@@ -39,6 +39,8 @@ function log(level: 'info' | 'warn' | 'error', msg: string, extra: Record<string
 // Task Scheduler only retries a task that fails to *start*; if the agent dies later, nothing brings it back
 // (2026-12-11: the Hardware page went blank for hours). So the scheduled process is a tiny supervisor that runs
 // the real agent as a child and restarts it: after 5 s normally, after 5 min when it crashed 5 times in 5 min.
+/** The worker's exit code for "restart me" (asked for in the Console): no crash, so no waiting and no crash count. */
+const RESTART_CODE = 75;
 const WORKER = process.env.HC_AGENT_WORKER === '1';
 if (!WORKER) await supervise();
 
@@ -54,6 +56,7 @@ async function supervise(): Promise<never> {
       child!.once('exit', (c, s) => r([c, s]));
       child!.once('error', () => r([null, 'spawn failed']));
     });
+    if (code === RESTART_CODE) { log('info', 'hc-agent restarting (asked from the Console)'); continue; }
     const now = Date.now();
     crashes.push(now);
     while (crashes.length && crashes[0]! < now - 5 * 60_000) crashes.shift();
@@ -117,7 +120,8 @@ async function commandLoop(): Promise<void> {
       const cmd = AgentCommand.parse(await res.json());
       const result = await execute(cmd);
       log(result.ok ? 'info' : 'warn', `command ${cmd.type}`, { id: cmd.id, ...result });
-      await fetch(`${API}/v1/agent/commands/${encodeURIComponent(cmd.id)}/result`, { method: 'POST', headers, body: JSON.stringify(result) });
+      await fetch(`${API}/v1/agent/commands/${encodeURIComponent(cmd.id)}/result`, { method: 'POST', headers, body: JSON.stringify(result), signal: AbortSignal.timeout(10_000) });
+      if (cmd.type === 'restart-agent') { ps.close(); process.exit(RESTART_CODE); } // a fresh worker also loads updated code
     } catch {
       await sleep(5000); // hc-api down or restarting
     }
@@ -141,6 +145,8 @@ async function execute(cmd: AgentCommand): Promise<CommandResult> {
       case 'cancel-shutdown':
         await run('shutdown.exe', ['/a'], { windowsHide: true });
         return { ok: true, message: 'pending shutdown/reboot cancelled' };
+      case 'restart-agent':
+        return { ok: true, message: 'hc-agent is restarting' };
     }
   } catch (e) {
     return { ok: false, message: String(e).slice(0, 400) };

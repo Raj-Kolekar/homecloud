@@ -19,6 +19,7 @@ import { Table, Td } from './Networks.tsx';
 import { ago } from '../format.ts';
 import { AddToDashboard, CustomDashboards } from './Dashboards.tsx';
 import { CopyButton } from '../components/copy.tsx';
+import { Select } from '../components/select.tsx';
 
 type Go = (k: string) => void;
 export const RANGES = { '15m': 15 * 60_000, '1h': 3600_000, '6h': 6 * 3600_000, '24h': 86_400_000, '7d': 7 * 86_400_000 } as const;
@@ -81,12 +82,12 @@ export function LogsPage() {
       <Card>
         <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); setApplied(q); refresh(); }}>
           <label className="text-[11.5px] text-faint min-w-[200px]">From
-            <select value={resource} onChange={(e) => setResource(e.target.value)} className={`${inputCls} !h-8 block mt-0.5`}>
+            <Select value={resource} onChange={(e) => setResource(e.target.value)} className={`${inputCls} !h-8 block mt-0.5`}>
               <option value="">Everything</option>
               {res?.services.length ? <optgroup label="Services">{res.services.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</optgroup> : null}
               {res?.instances.length ? <optgroup label="Instances">{res.instances.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}</optgroup> : null}
               <optgroup label="HomeCloud itself">{['hc-api', 'hc-lb', 'hc-garage', 'hc-netd', 'hc-console'].map((c) => <option key={c} value={`c:${c}`}>{c}</option>)}</optgroup>
-            </select>
+            </Select>
           </label>
           <label className="text-[11.5px] text-faint flex-1 min-w-[220px]">Contains (words, or LogsQL like <span className="font-mono">error OR timeout</span>)
             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="e.g. error" className={`${inputCls} !h-8 block mt-0.5`} />
@@ -220,9 +221,9 @@ export function MetricsPage({ tab: tabParam, go }: { tab?: string; go: Go }) {
           <Card>
             <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); setQuery(custom.trim()); }}>
               <label className="text-[11.5px] text-faint min-w-[240px]">Metric
-                <select value={metric} onChange={(e) => { setMetric(e.target.value); setQuery(''); setCustom(''); }} className={`${inputCls} !h-8 block mt-0.5`}>
+                <Select value={metric} onChange={(e) => { setMetric(e.target.value); setQuery(''); setCustom(''); }} className={`${inputCls} !h-8 block mt-0.5`}>
                   {METRICS.map((x) => <option key={x.name} value={x.name}>{x.title}</option>)}
-                </select>
+                </Select>
               </label>
               <label className="text-[11.5px] text-faint flex-1 min-w-[260px]">Or a query (MetricsQL, like PromQL)
                 <input value={custom} onChange={(e) => setCustom(e.target.value)} placeholder={`e.g. rate(${metric}[5m])`} className={`${inputCls} !h-8 block mt-0.5 font-mono`} />
@@ -384,26 +385,26 @@ function CreateAlarm({ onClose, onDone }: { onClose: () => void; onDone: () => v
       </div>
       {preset.needs && (
         <Field label={`Watches this ${preset.needs}`}>
-          <select value={target ?? ''} onChange={(e) => setTarget(e.target.value)} className={inputCls}>
+          <Select value={target ?? ''} onChange={(e) => setTarget(e.target.value)} className={inputCls}>
             {options.length === 0 && <option value="">No {preset.needs} yet</option>}
             {options.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
-          </select>
+          </Select>
         </Field>
       )}
       {kind === 'custom' && <Field label="Query (MetricsQL)" hint="Must return one number, e.g. max(...)"><input value={custom} onChange={(e) => setCustom(e.target.value)} className={fieldCls(null, 'font-mono')} /></Field>}
       <div className="flex flex-wrap gap-2 items-end">
         <label className="text-[11.5px] text-faint">Alarm when value
-          <select value={comparison} onChange={(e) => setComparison(e.target.value as Comparison)} className={`${inputCls} !h-9 !w-[80px] block mt-0.5`}>{(['>', '>=', '<', '<='] as Comparison[]).map((c) => <option key={c}>{c}</option>)}</select>
+          <Select value={comparison} onChange={(e) => setComparison(e.target.value as Comparison)} className={`${inputCls} !h-9 !w-[80px] block mt-0.5`}>{(['>', '>=', '<', '<='] as Comparison[]).map((c) => <option key={c}>{c}</option>)}</Select>
         </label>
         <label className="text-[11.5px] text-faint">Threshold<input value={threshold} onChange={(e) => setThreshold(e.target.value)} inputMode="decimal" className={`${inputCls} !w-[110px] block mt-0.5 font-mono`} /></label>
         <label className="text-[11.5px] text-faint">for (minutes)<input value={forMin} onChange={(e) => setForMin(e.target.value.replace(/\D/g, ''))} inputMode="numeric" className={`${inputCls} !w-[90px] block mt-0.5`} /></label>
       </div>
       <Field label="Name" hint={`Default: ${autoName}`}><input value={name} onChange={(e) => setName(e.target.value)} placeholder={autoName} className={inputCls} /></Field>
       <Field label="Also publish to a topic (optional)" hint="Besides your phone: e.g. a queue a script reads, or a web address. AWS: SNS alarm action">
-        <select value={topicId} onChange={(e) => setTopicId(e.target.value)} className={inputCls}>
+        <Select value={topicId} onChange={(e) => setTopicId(e.target.value)} className={inputCls}>
           <option value="">Only my phone</option>
           {topics.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-        </select>
+        </Select>
       </Field>
       {(!preset.needs || target) && (kind !== 'custom' || custom.trim()) && <Chart title="Preview: last hour, with your threshold" query={query} unit="count" range="1h" threshold={Number.isFinite(t) ? t : null} />}
     </SlideOver>

@@ -2,7 +2,7 @@
 // alarm email (ADR-0012). Every account here lives only in the test stack's temporary database.
 import type { Page } from '@playwright/test';
 import { totp } from '../../apps/hc-api/src/auth/crypto.ts';
-import { test, expect, open, uid } from './helpers.ts';
+import { choose, test, expect, open, uid } from './helpers.ts';
 
 const csrf = { 'x-hc-csrf': '1' };
 const main = (page: Page) => page.getByRole('main');
@@ -95,7 +95,7 @@ test('auto scaling: a group for a service brings it to the minimum, shows activi
   await open(page, 'scaling');
   await main(page).getByRole('button', { name: 'Create group' }).first().click();
   const dlg = page.getByRole('dialog', { name: 'Create Auto Scaling group' });
-  await dlg.getByLabel('Service').selectOption(svc.id);
+  await choose(dlg.getByLabel('Service'), svc.id);
   await expect(dlg.getByLabel('Group name')).toHaveValue(`${svcName}-asg`);
   await dlg.getByLabel('Minimum copies').fill('2');
   await dlg.getByLabel('Maximum copies').fill('1');
@@ -133,8 +133,8 @@ test('KMS key choice: a SecureString parameter is encrypted with the key picked 
   const dlg = page.getByRole('dialog', { name: 'Create parameter' });
   await dlg.getByLabel('Name').fill(name);
   await dlg.getByRole('button', { name: 'SecureString' }).click();
-  await expect(dlg.getByLabel('KMS key')).toHaveValue('alias/homecloud-default'); // the default is preselected
-  await dlg.getByLabel('KMS key').selectOption(`alias/${alias}`);
+  await expect(dlg.getByLabel('KMS key')).toHaveAttribute('value', 'alias/homecloud-default'); // the default is preselected
+  await choose(dlg.getByLabel('KMS key'), `alias/${alias}`);
   await expect(dlg.locator("span.font-mono", { hasText: new RegExp(`^alias/${alias}$`) }).first()).toBeVisible(); // in the Summary
   await dlg.getByLabel('Value').fill('not-a-real-token');
   await dlg.getByRole('button', { name: 'Create parameter' }).click();

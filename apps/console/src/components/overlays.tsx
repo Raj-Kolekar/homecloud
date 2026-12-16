@@ -40,7 +40,7 @@ export function OverlayProvider({ children }: { children: ReactNode }) {
   return (
     <Ctx.Provider value={value}>
       {children}
-      {spec && <ConfirmDialog spec={spec} onClose={() => setSpec(null)} toast={toast} />}
+      {spec && <ConfirmDialog spec={spec} onClose={() => setSpec(null)} />}
       <div className="fixed right-4 bottom-[76px] max-[779px]:bottom-[144px] z-50 flex flex-col gap-2" aria-live="polite">
         {toasts.map((t) => {
           const Icon = t.kind === 'ok' ? CheckCircle2 : t.kind === 'warn' ? AlertTriangle : AlertCircle;
@@ -57,9 +57,10 @@ export function OverlayProvider({ children }: { children: ReactNode }) {
   );
 }
 
-function ConfirmDialog({ spec, onClose, toast }: { spec: ConfirmSpec; onClose: () => void; toast: AppCtx['toast'] }) {
+function ConfirmDialog({ spec, onClose }: { spec: ConfirmSpec; onClose: () => void }) {
   const [typed, setTyped] = useState('');
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !busy) onClose(); };
     window.addEventListener('keydown', onKey);
@@ -69,11 +70,12 @@ function ConfirmDialog({ spec, onClose, toast }: { spec: ConfirmSpec; onClose: (
 
   async function go() {
     setBusy(true);
+    setError(null);
     try {
       await spec.onConfirm();
       onClose();
     } catch (e) {
-      toast((e as Error).message, 'error');
+      setError((e as Error).message); // stays in the box: it may say what to do
       setBusy(false);
     }
   }
@@ -103,6 +105,7 @@ function ConfirmDialog({ spec, onClose, toast }: { spec: ConfirmSpec; onClose: (
             <input autoFocus value={typed} onChange={(e) => setTyped(e.target.value)} className="mt-1.5 w-full h-8 rounded-[7px] bg-bg border border-line2 px-2.5 font-mono" />
           </label>
         )}
+        {error && <div role="alert" className="mt-3 rounded-lg bg-red-bg text-red px-3 py-2 text-[12.5px] break-words">{error}</div>}
         <div className="flex justify-end gap-2 mt-5">
           <button onClick={onClose} disabled={busy} className="h-8 px-3 rounded-lg bg-surface border border-line hover:bg-surface2">Cancel</button>
           <button

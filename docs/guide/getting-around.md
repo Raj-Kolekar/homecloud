@@ -72,7 +72,7 @@ RAM, GPU, disk and SSD health, battery, network, uptime. From it you can:
 - turn on **Eco mode** (Windows power mode "Power saver"), or pick Power saver, Balanced or Performance;
 - **Clean up** unused Docker images, stopped platform containers and old build cache. It never touches your instances,
   services or volumes;
-- **restart a platform service**, such as hc-lb, hc-garage or hc-metrics;
+- **restart a platform service**, such as hc-agent (on Windows), hc-lb, hc-garage or hc-metrics;
 - change the **workload limits** (RAM and CPU for all your instances and services);
 - **reboot or shut down** Windows. You type the hostname to confirm, and can cancel for 60 seconds.
 

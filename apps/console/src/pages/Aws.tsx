@@ -11,6 +11,7 @@ import { Panel, PanelGrid, ResetLayout } from '../components/panel.tsx';
 import { BusyIcon, useBusy } from '../components/copy.tsx';
 import { usePoll } from '../poll.ts';
 import { ago } from '../format.ts';
+import { Select } from '../components/select.tsx';
 
 type Go = (k: string) => void;
 const usd = (n: number | null | undefined, digits = 2) => (n === null || n === undefined ? '—' : `$${n.toFixed(digits)}`);
@@ -211,7 +212,7 @@ function DeployAws({ st, onClose, onDone }: { st: AwsStackView; onClose: () => v
         return (
           <Field key={p.name} label={p.name} hint={p.description || undefined} error={values[p.name] ? err : null}>
             {p.allowed
-              ? <select value={values[p.name] ?? ''} onChange={(e) => setValues({ ...values, [p.name]: e.target.value })} className={inputCls}>{p.allowed.map((a) => <option key={a}>{a}</option>)}</select>
+              ? <Select value={values[p.name] ?? ''} onChange={(e) => setValues({ ...values, [p.name]: e.target.value })} className={inputCls}>{p.allowed.map((a) => <option key={a}>{a}</option>)}</Select>
               : <input value={values[p.name] ?? ''} onChange={(e) => setValues({ ...values, [p.name]: e.target.value.trim() })} spellCheck={false} className={fieldCls(values[p.name] ? err : null, 'font-mono')} />}
           </Field>
         );

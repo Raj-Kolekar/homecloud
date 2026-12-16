@@ -2,7 +2,7 @@
 // Validation lives here (zod) so every side agrees on the shape of the data.
 import { z } from 'zod';
 
-export const AGENT_VERSION = '0.2.0';
+export const AGENT_VERSION = '0.3.0';
 
 /**
  * How often hc-agent pushes, decided by hc-api in each push's reply: fast while someone has the Console open,
@@ -65,6 +65,7 @@ export const AgentCommand = z.discriminatedUnion('type', [
   z.object({ id: z.string(), type: z.literal('reboot'), delaySec: z.number().int().min(30).max(600) }),
   z.object({ id: z.string(), type: z.literal('shutdown'), delaySec: z.number().int().min(30).max(600) }),
   z.object({ id: z.string(), type: z.literal('cancel-shutdown') }),
+  z.object({ id: z.string(), type: z.literal('restart-agent') }),
 ]);
 export type AgentCommand = z.infer<typeof AgentCommand>;
 
@@ -109,6 +110,15 @@ export interface CleanupPreview { items: { label: string; bytes: number }[]; tot
 
 // Platform services the Console may restart (container names in stacks/console.yml).
 export const PLATFORM_SERVICES = ['hc-api', 'hc-console', 'hc-docker-proxy', 'hc-netd', 'hc-lb', 'hc-garage', 'hc-metrics', 'hc-logs', 'hc-vector', 'hc-ntfy', 'hc-kms', 'hc-sqs'] as const;
+/** Everything the Hardware page can restart, with what it does. hc-agent runs on Windows; the rest are containers. */
+export const RESTARTABLE = {
+  'hc-agent': 'hardware numbers', 'hc-api': 'runs HomeCloud', 'hc-console': 'this website', 'hc-docker-proxy': 'access to Docker', 'hc-netd': 'firewall rules',
+  'hc-lb': 'load balancer', 'hc-garage': 'buckets', 'hc-metrics': 'metrics', 'hc-logs': 'logs', 'hc-vector': 'collects logs', 'hc-ntfy': 'phone notifications', 'hc-kms': 'encryption keys',
+  'hc-sqs': 'queues', 'hc-ai': 'the Assistant', 'hc-updater': 'updates',
+} as const;
+export type Restartable = keyof typeof RESTARTABLE;
+/** The answer to a restart: `back` = it's confirmed running again; false = it cuts this very connection, so the Console checks. */
+export interface RestartReply { ok: true; back: boolean; message: string }
 
 export const GiB = 1024 ** 3;
 

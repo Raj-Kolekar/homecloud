@@ -18,6 +18,7 @@ import { useWidth } from '../shell/Shell.tsx';
 import { Table, Td } from './Networks.tsx';
 import { ago } from '../format.ts';
 import { Chart, fmtUnit, RANGE_OPTIONS, RANGES, type Range } from './Monitoring.tsx';
+import { Select } from '../components/select.tsx';
 
 type Go = (k: string) => void;
 type WidgetDraft = Omit<DashboardWidget, 'id'>;
@@ -270,9 +271,9 @@ function WidgetForm({ initial, dashboard, onClose, onSave }: { initial: Dashboar
       </Field>
       {mode === 'metric' ? (
         <Field label="Metric" hint={m.help}>
-          <select value={metric} onChange={(e) => setMetric(e.target.value)} className={inputCls}>
+          <Select value={metric} onChange={(e) => setMetric(e.target.value)} className={inputCls}>
             {METRICS.map((x) => <option key={x.name} value={x.name}>{x.title}{x.by ? ` (per ${x.by})` : ''}</option>)}
-          </select>
+          </Select>
         </Field>
       ) : (
         <>
@@ -280,9 +281,9 @@ function WidgetForm({ initial, dashboard, onClose, onSave }: { initial: Dashboar
             <textarea value={query} onChange={(e) => setQuery(e.target.value)} rows={3} spellCheck={false} aria-invalid={!!(query && qErr)} className={`${fieldCls(query ? qErr : null, 'font-mono')} !h-auto py-2`} />
           </Field>
           <Field label="Numbers are">
-            <select value={unit} onChange={(e) => setUnit(e.target.value as WidgetUnit)} className={inputCls}>
+            <Select value={unit} onChange={(e) => setUnit(e.target.value as WidgetUnit)} className={inputCls}>
               {WIDGET_UNITS.map((x) => <option key={x} value={x}>{WIDGET_UNIT_LABEL[x]}</option>)}
-            </select>
+            </Select>
           </Field>
         </>
       )}
@@ -351,10 +352,10 @@ export function AddToDashboard({ widget, onClose, go }: { widget: WidgetDraft; o
       ]}
       footer={<FormFooter problem={problem}><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={busy || !!problem} onClick={submit}>{busy ? 'Adding…' : 'Add to dashboard'}</Button></FormFooter>}>
       <Field label="Dashboard">
-        <select value={pick} onChange={(e) => setPick(e.target.value)} className={inputCls}>
+        <Select value={pick} onChange={(e) => setPick(e.target.value)} className={inputCls}>
           {(list ?? []).map((x) => <option key={x.id} value={x.id}>{x.name} · {x.widgets.length} widget(s)</option>)}
           <option value="new">New dashboard…</option>
-        </select>
+        </Select>
       </Field>
       {pick === 'new' && (
         <Field label="New dashboard name" error={newName ? c.error : null} fix={c.fix} onFix={setNewName}>

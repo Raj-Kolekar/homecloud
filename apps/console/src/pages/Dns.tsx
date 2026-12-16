@@ -10,6 +10,7 @@ import { useApp } from '../components/overlays.tsx';
 import { usePoll } from '../poll.ts';
 import { useWidth } from '../shell/Shell.tsx';
 import { Table, Td } from './Networks.tsx';
+import { Select } from '../components/select.tsx';
 
 export function DnsPage() {
   const { toast, confirm } = useApp();
@@ -99,10 +100,10 @@ function CreateRecord({ names, cnameTargets, onClose, onDone }: { names: string[
         {type === 'ALIAS' && (
           <Field label="Points to">
             {!targets ? <Skeleton className="h-9" /> : targets.length === 0 ? <div className="text-[12.5px] text-muted">No instances or services yet.</div> : (
-              <select className={fieldCls()} value={target} onChange={(e) => setTarget(e.target.value)}>
+              <Select className={fieldCls()} value={target} onChange={(e) => setTarget(e.target.value)}>
                 <option value="">Choose an instance or service…</option>
                 {targets.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
-              </select>
+              </Select>
             )}
           </Field>
         )}
@@ -116,10 +117,10 @@ function CreateRecord({ names, cnameTargets, onClose, onDone }: { names: string[
             <input className={fieldCls(ipErr, 'font-mono')} value={ips} placeholder="192.168.1.20" onChange={(e) => setIps(e.target.value)} />
           </Field>
           <Field label="Answers in">
-            <select className={fieldCls()} value={vpcId} onChange={(e) => setVpcId(e.target.value)}>
+            <Select className={fieldCls()} value={vpcId} onChange={(e) => setVpcId(e.target.value)}>
               <option value="">Every VPC</option>
               {vpcs.map((v) => <option key={v.id} value={v.id}>{v.name} ({v.cidr})</option>)}
-            </select>
+            </Select>
           </Field>
         </>}
       </div>

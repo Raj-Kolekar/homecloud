@@ -5,7 +5,7 @@
 import Fastify, { LogController, type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 import { z, ZodError } from 'zod';
 import {
-  CommandResult, GiB, HostSnapshot, Limits, PLATFORM_SERVICES, PowerProfile,
+  CommandResult, GiB, HostSnapshot, Limits, PLATFORM_SERVICES, PowerProfile, RESTARTABLE, type Restartable, type RestartReply,
   type AuditEntry, type CleanupPreview, type HostView, type PlatformHealthItem, type SessionInfo,
   checkPassword, type AccountView, ENDPOINT_HOSTS, AGENT_CADENCE, type AgentPushReply,
 } from '@homecloud/shared';
@@ -73,7 +73,7 @@ export function buildApp({ config, db, store, docker, aws, awsClock }: Deps): Fa
   const quiet = { logLevel: 'warn' as const };
   // Name slow requests in the log (the default "request completed" line has no route). Long-polls/streams and the
   // reachability check are slow by design.
-  const SLOW_OK = ['/v1/host/stream', '/v1/agent/commands', '/v1/netd/ruleset', '/v1/reachability', '/v1/assistant/chat']; // + streamed answers
+  const SLOW_OK = ['/v1/host/stream', '/v1/agent/commands', '/v1/netd/ruleset', '/v1/reachability', '/v1/assistant/chat', '/v1/platform/services']; // + streamed answers
   app.addHook('onResponse', async (req, reply) => {
     const ms = reply.elapsedTime;
     const route = req.routeOptions.url ?? req.url.split('?')[0];
@@ -523,19 +523,54 @@ export function buildApp({ config, db, store, docker, aws, awsClock }: Deps): Fa
   }, 3000);
   app.get('/v1/platform/health', () => health());
 
+  /** What can be restarted here: the AI and updater containers only exist when they're set up. */
+  const restartable = (Object.keys(RESTARTABLE) as Restartable[]).filter((n) => (n !== 'hc-ai' || config.ai) && (n !== 'hc-updater' || config.updater));
+  app.get('/v1/platform/services', () => restartable.map((name) => ({ name, what: RESTARTABLE[name], where: name === 'hc-agent' ? 'windows' : 'wsl' })));
+
+  /** This request passes through these, so restarting them cuts it off: answer first, the Console checks when it's back. */
+  const CUTS_US_OFF = new Set<Restartable>(['hc-api', 'hc-console', 'hc-docker-proxy']);
   app.post('/v1/platform/services/:name/restart', async (req, reply) => {
-    const { name } = z.object({ name: z.enum(PLATFORM_SERVICES) }).parse(req.params);
-    audit(req, req.user!.username, 'RestartService', name, 'OK', 'requested');
-    // Reply first: restarting hc-api itself would otherwise cut this request off.
-    void reply.send({ ok: true, message: `${name} is restarting` });
-    setTimeout(() => {
-      docker.restart(name).catch((e) => {
-        app.log.error({ err: e }, 'restart failed');
-        audit(null, req.user!.username, 'RestartService', name, 'FAILED', String(e));
-      });
-    }, 200);
-    return reply;
+    const { name } = z.object({ name: z.enum(Object.keys(RESTARTABLE) as [Restartable, ...Restartable[]]) }).parse(req.params);
+    if (!restartable.includes(name)) throw new HttpError(404, `${name} isn't set up on this host.`);
+    const who = req.user!.username;
+    if (name === 'hc-agent') {
+      const r = await restartAgent();
+      audit(req, who, 'RestartService', name, r.ok ? 'OK' : 'FAILED', r.message);
+      return r.ok ? ({ ok: true, back: true, message: r.message } satisfies RestartReply) : reply.code(502).send({ error: r.message });
+    }
+    if (CUTS_US_OFF.has(name)) {
+      audit(req, who, 'RestartService', name, 'OK', 'requested');
+      void reply.send({ ok: true, back: false, message: `${name} is restarting` } satisfies RestartReply);
+      setTimeout(() => {
+        docker.restart(name).catch((e) => {
+          app.log.error({ err: e }, 'restart failed');
+          audit(null, who, 'RestartService', name, 'FAILED', String(e));
+        });
+      }, 200);
+      return reply;
+    }
+    try { await docker.restart(name); } catch (e) {
+      const m = (e as Error).message.slice(0, 200);
+      audit(req, who, 'RestartService', name, 'FAILED', m);
+      return reply.code(502).send({ error: `${name} did not restart: ${m}` });
+    }
+    audit(req, who, 'RestartService', name, 'OK', 'restarted');
+    return { ok: true, back: true, message: `${name} restarted` } satisfies RestartReply;
   });
+
+  /** hc-agent is a Windows program: it's asked to restart itself, and it's back when its next report arrives. */
+  async function restartAgent(): Promise<{ ok: boolean; message: string }> {
+    const byHand = 'On the laptop, in PowerShell: Stop-ScheduledTask HomeCloud-Agent; Start-ScheduledTask HomeCloud-Agent';
+    const asked = await store.send({ type: 'restart-agent' });
+    if (!asked.ok) return { ok: false, message: `hc-agent did not answer, so it can't restart itself. ${byHand}` };
+    const t = Date.now();
+    await new Promise((r) => setTimeout(r, 1000)); // a last report from the old one may still be on its way
+    const back = await new Promise<boolean>((resolve) => {
+      const off = store.subscribe(() => { clearTimeout(timer); off(); resolve(true); });
+      const timer = setTimeout(() => { off(); resolve(false); }, 60_000);
+    });
+    return back ? { ok: true, message: `hc-agent restarted and reported again after ${Math.round((Date.now() - t) / 1000)} s` } : { ok: false, message: `hc-agent stopped but has not reported again for a minute. ${byHand}` };
+  }
 
   // `docker system df` takes seconds; the Hardware page asks on every visit. Kept 5 minutes, dropped after a cleanup.
   const cleanupPreview = cached(async (): Promise<CleanupPreview> => {

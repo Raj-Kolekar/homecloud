@@ -76,6 +76,7 @@ Each phase must end **demoable** (MVP first, grow later).
 - **Playwright only when the owner asks** (2026-12-10: runs were taking too much time). `tests/e2e` is the suite (own
   throwaway stack, laptop + phone sizes, request-storm and overflow checks); CI runs it, allowed to fail. Don't add specs,
   run `npm run e2e` or take Playwright screenshots unless asked; unit tests + typecheck are still expected
+- Dropdowns: `Select` from `components/select.tsx` (same children as `<select>`); never a native `<select>`
 - Layouts: standard and aligned. Settings-style pages = one column of sections (title/description left, controls right)
 - Big boxes, charts and tiles use `Panel` (`components/panel.tsx`): collapse, maximize, and a corner grip to resize like AWS
   Console Home widgets (width snaps to the grid's columns, height free, saved per box id; double-click = default).
