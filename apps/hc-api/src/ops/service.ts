@@ -6,6 +6,7 @@
 // guard). If no follow-up arrives, the sweep's own report goes out FALLBACK_MIN after the sweep (FALLBACK_CLAIMED_MIN
 // when the run said it started), so a closed Claude app never means no email. At most EMAIL_TRIES sends per report;
 // no endless retries. Escalations also push to the phone (ntfy) at once.
+import { savedConsoleUrl } from '../console-url.ts';
 import { getSetting, setSetting, type Db } from '../db.ts';
 import type { OutboundEmail } from '../email.ts';
 import { ESCALATE, FixLog } from './fixlog.ts';
@@ -102,7 +103,7 @@ export function createOps(d: OpsDeps) {
     const { subject, text, html } = renderReport({
       sweep: getSetting<SweepResult | null>(d.db, KEYS.last, null), log7d: fixLog.recent(t - ESCALATE.days * 86_400_000),
       claudeText: kind === 'claude' ? st.claudeText : null, ...(fallbackNote ? { fallbackNote } : {}), timeZone: d.timeZone,
-      consoleUrl: getSetting<string | null>(d.db, 'consoleUrl', null),
+      consoleUrl: savedConsoleUrl(d.db),
     });
     const fresh = report() ?? st;
     try {

@@ -95,10 +95,14 @@ HomeCloud pushes alarms to your phone with the free app **ntfy**, over Tailscale
 
 3. In the Console open **Settings → Alerts**. Copy the address under "Subscribe in the ntfy app".
 4. In ntfy: Subscribe → "Use another server" → paste the address.
-5. Press **Send test push**.
+5. Set the **Console address** there to `https://<laptop>.<tailnet>.ts.net` and press **Save**, so tapping a push opens the
+   Console. If you open Settings on the phone, it fills in by itself.
+6. Press **Send test push**.
 
-Keep the topic name private: anyone who knows it and is on your tailnet can read your alarms. Set the **Console address**
-there too, so a push opens the right page.
+Keep the topic name private: anyone who knows it and is on your tailnet can read your alarms.
+
+If tapping a push shows "127.0.0.1 refused to connect", the Console address was saved as `http://127.0.0.1:3000`. On the
+phone that means the phone itself. Save your Tailscale address instead; pushes you already got keep the old link.
 
 ## Get alarms and the health report by email
 HomeCloud can email alarms and the health report that it makes at 00:00 and 12:00 (India time). It uses Amazon SES in your own AWS

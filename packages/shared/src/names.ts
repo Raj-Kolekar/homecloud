@@ -58,3 +58,16 @@ export function deviceNameProblem(name: string): string | null {
   return null;
 }
 export interface AccountView { username: string; totpEnrolled: boolean; createdAt: number; idleMinutes: number; devices: AccountDevice[] }
+
+// ------------------------------------------------------------------ the Console's address in pushes, emails and links
+/** True for an address that means "this same device": on a phone, 127.0.0.1 is the phone, not the laptop. */
+export function isLoopbackUrl(url: string): boolean {
+  try { const h = new URL(url).hostname; return h === 'localhost' || h.endsWith('.localhost') || /^127\./.test(h) || h === '[::1]' || h === '0.0.0.0'; } catch { return false; }
+}
+/** The problem with an address other devices should open, or null. Same words in the Console and in hc-api. */
+export function consoleUrlProblem(url: string): string | null {
+  if (!/^https?:\/\/[^\s/]+/.test(url)) return 'Start with https://, for example https://<laptop>.<tailnet>.ts.net';
+  try { new URL(url); } catch { return 'That is not a web address.'; }
+  if (isLoopbackUrl(url)) return 'This address only works on the laptop itself: on your phone it means the phone. Use your Tailscale address (https://….ts.net).';
+  return null;
+}

@@ -3,7 +3,8 @@
 import { randomBytes } from 'node:crypto';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
-import { ALARM_PRESETS, type AlarmState, type AlarmView, type LogResult, type MonitoringStatus } from '@homecloud/shared';
+import { ALARM_PRESETS, consoleUrlProblem, type AlarmState, type AlarmView, type LogResult, type MonitoringStatus } from '@homecloud/shared';
+import { savedConsoleUrl } from '../console-url.ts';
 import { getSetting, setSetting, type Db } from '../db.ts';
 import { button, card, code, esc, layout, table, type OutboundEmail } from '../email.ts';
 import { HttpError } from '../net/store.ts';
@@ -42,7 +43,7 @@ export function registerMonitoringRoutes(app: FastifyInstance, d: MonitoringDeps
     if (!t) { t = `homecloud-${randomBytes(6).toString('hex')}`; setSetting(db, 'ntfyTopic', t); } // unguessable, like a private channel
     return t;
   };
-  const consoleUrl = () => getSetting<string | null>(db, 'consoleUrl', null);
+  const consoleUrl = () => savedConsoleUrl(db);
   const alertEmail = () => getSetting<AlertEmail>(db, 'alertEmail', { enabled: false, from: '', to: '' });
 
   // ADR-0012: alarms can also email you (SES). At most 20 an hour, so a flapping alarm can't flood the inbox.
@@ -133,8 +134,9 @@ export function registerMonitoringRoutes(app: FastifyInstance, d: MonitoringDeps
     return { ok: true };
   });
   app.post('/v1/notifications', async (req) => {
-    const b = z.object({ consoleUrl: z.string().url().max(200) }).parse(req.body);
-    if (!/^https?:\/\//.test(b.consoleUrl)) throw new HttpError(400, 'Console address: start with https:// (or http:// for the laptop).');
+    const b = z.object({ consoleUrl: z.string().max(200) }).parse(req.body);
+    const why = consoleUrlProblem(b.consoleUrl);
+    if (why) throw new HttpError(400, `Console address: ${why}`);
     setSetting(db, 'consoleUrl', b.consoleUrl);
     audit(req, who(req), 'SetAlertTarget', null, 'OK', b.consoleUrl);
     return { ok: true };
@@ -143,10 +145,10 @@ export function registerMonitoringRoutes(app: FastifyInstance, d: MonitoringDeps
     if (!d.ntfy) throw new HttpError(503, 'Phone push (ntfy) is not configured on this host.');
     const base = consoleUrl();
     try {
-      await d.ntfy.push(topic(), { title: 'HomeCloud test', message: 'If you can read this on your phone, alarms will reach you.', priority: 'default', tags: ['tada'], click: base ? `${base}/#/alarms` : undefined });
+      await d.ntfy.push(topic(), { title: 'HomeCloud test', message: 'If you can read this on your phone, alarms will reach you.', priority: 'default', tags: ['tada'], click: base ? `${base.replace(/\/$/, '')}/#/alarms` : undefined });
     } catch (e) { throw new HttpError(502, `Couldn't reach ntfy: ${(e as Error).message}`); }
     audit(req, who(req), 'TestPush', null, 'OK');
-    return { ok: true };
+    return { ok: true, link: !!base };
   });
 
   // ------------------------------------------------------------ status

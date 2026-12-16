@@ -1,7 +1,7 @@
 // Settings: profile, password, sessions, API keys, limits, notifications, theme and versions.
 import { useRef, useState } from 'react';
 import { BellRing, KeyRound, LogOut, Mail, Monitor, Palette, Pencil, ShieldCheck, SlidersHorizontal, Smartphone, Tablet, Terminal, Trash2 } from 'lucide-react';
-import { API_SCOPES, checkPassword, DEVICE_KEEP_DAYS, deviceNameProblem, formatMem, type AccountDevice, type AccountView, type ApiKeyView, type HostView, type QuotaView } from '@homecloud/shared';
+import { API_SCOPES, checkPassword, consoleUrlProblem, DEVICE_KEEP_DAYS, deviceNameProblem, formatMem, isLoopbackUrl, type AccountDevice, type AccountView, type ApiKeyView, type HostView, type QuotaView } from '@homecloud/shared';
 import { api } from '../api.ts';
 import { Button, Card, IconTile, PageHeader, Segmented, Skeleton, StatusPill } from '../components/ui.tsx';
 import { CopyButton } from '../components/copy.tsx';
@@ -235,12 +235,12 @@ function Alerts() {
   const [busy, setBusy] = useState(false);
   const reload = usePoll(async (alive) => {
     const x = await api<{ topic: string; consoleUrl: string | null; enabled: boolean }>('/v1/notifications');
-    if (alive()) { setN(x); setUrl((u) => u || x.consoleUrl || window.location.origin); }
+    if (alive()) { setN(x); setUrl((u) => u || x.consoleUrl || (isLoopbackUrl(window.location.origin) ? '' : window.location.origin)); }
   }, 60_000, []);
   const host = window.location.hostname;
   const onTailnet = host !== '127.0.0.1' && host !== 'localhost';
   const subscribe = n ? `https://${onTailnet ? host : '<your laptop>.ts.net'}:10443/${n.topic}` : '';
-  const urlErr = !/^https?:\/\/[^\s/]+/.test(url) ? 'Start with https:// (your Tailscale address) or http://127.0.0.1:3000.' : null;
+  const urlErr = consoleUrlProblem(url);
   return (
     <Section icon={<BellRing size={15} />} title="Alerts" sub="Where alarms are pushed (the ntfy app on your phone), and the address links in pushes open.">
       {!n ? <Skeleton className="h-24" /> : (
@@ -256,20 +256,21 @@ function Alerts() {
             <li>Once, on Windows: <span className="font-mono">tailscale serve --bg --https=10443 http://127.0.0.1:2586</span></li>
             <li>In the app: Subscribe → "Use another server" → paste the address above.</li>
           </ol>
+          {!n.consoleUrl && <div className="text-[12.5px] text-amber">No Console address saved yet, so tapping a push can't open the Console. Enter your Tailscale address below and press Save.</div>}
           <form className="flex flex-wrap items-end gap-2" onSubmit={async (e) => {
             e.preventDefault(); if (urlErr) return; setBusy(true);
             try { await api('/v1/notifications', { method: 'POST', body: { consoleUrl: url.replace(/\/$/, '') } }); toast('Saved'); reload(); }
             catch (er) { toast((er as Error).message, 'error'); } finally { setBusy(false); }
           }}>
             <div className="flex-1 min-w-[240px]">
-              <Field label="Console address in push and share links" hint="Your Tailscale address, so links open on the phone." error={url ? urlErr : null}>
+              <Field label="Console address in push and share links" hint="Your Tailscale address, https://<laptop>.<tailnet>.ts.net. Open this page on your phone and it fills in by itself." error={url ? urlErr : null}>
                 <input value={url} onChange={(e) => setUrl(e.target.value.trim())} aria-invalid={!!urlErr} className={fieldCls(url ? urlErr : null, 'font-mono')} />
               </Field>
             </div>
             <Button type="submit" disabled={busy || !!urlErr}>Save</Button>
             <Button variant="primary" disabled={busy || !n.enabled} onClick={async () => {
               setBusy(true);
-              try { await api('/v1/notifications/test', { method: 'POST' }); toast('Test push sent: check your phone'); } catch (er) { toast((er as Error).message, 'error'); } finally { setBusy(false); }
+              try { const r = await api<{ link: boolean }>('/v1/notifications/test', { method: 'POST' }); toast(r.link ? 'Test push sent: check your phone' : 'Test push sent, but tapping it won\'t open the Console: save the Console address first'); } catch (er) { toast((er as Error).message, 'error'); } finally { setBusy(false); }
             }}>Send test push</Button>
           </form>
         </div>

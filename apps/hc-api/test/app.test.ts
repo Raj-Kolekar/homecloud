@@ -302,6 +302,32 @@ test('describeBrowser: names for common browsers', () => {
   for (const [ua, want] of cases) assert.equal(describeBrowser(ua), want);
 });
 
+test('push links: never 127.0.0.1, which is the phone itself when tapped there (2026-12-17)', async () => {
+  const clicks: (string | undefined)[] = [];
+  const srv = createServer((req, res) => { clicks.push(req.headers.click as string | undefined); req.resume(); res.end('{}'); });
+  await new Promise<void>((r) => srv.listen(0, '127.0.0.1', r));
+  const db = openDb(':memory:');
+  db.prepare('INSERT INTO users (username, pass_hash, created_at) VALUES (?, ?, ?)').run('tester', hashPassword('test-password-123'), Date.now());
+  setSetting(db, 'consoleUrl', 'http://127.0.0.1:3000'); // saved by an older version
+  const app = buildApp({ config: { ...config, ntfyUrl: `http://127.0.0.1:${(srv.address() as { port: number }).port}` }, db, store: new HostStore(), docker: fakeDocker });
+  try {
+    await app.ready();
+    const cookie = cookieOf(await app.inject({ method: 'POST', url: '/v1/auth/login', headers: csrf, payload: { username: 'tester', password: 'test-password-123' } }));
+    db.prepare('UPDATE sessions SET totp_ok = 1').run();
+    const post = (url: string, payload: object = {}) => app.inject({ method: 'POST', url, headers: { cookie, ...csrf }, payload });
+    assert.equal((await app.inject({ url: '/v1/notifications', headers: { cookie } })).json().consoleUrl, null, 'an old laptop-only address counts as not set');
+    assert.equal((await post('/v1/notifications/test')).json().link, false);
+
+    for (const bad of ['http://127.0.0.1:3000', 'http://localhost:3000', 'http://[::1]:3000', 'laptop.ts.net', '']) {
+      assert.equal((await post('/v1/notifications', { consoleUrl: bad })).statusCode, 400, bad);
+    }
+    assert.match((await post('/v1/notifications', { consoleUrl: 'http://127.0.0.1:3000' })).json().error, /only works on the laptop/);
+    assert.equal((await post('/v1/notifications', { consoleUrl: 'https://laptop.example.ts.net' })).statusCode, 200);
+    assert.equal((await post('/v1/notifications/test')).json().link, true);
+    assert.deepEqual(clicks, [undefined, 'https://laptop.example.ts.net/#/alarms']);
+  } finally { await app.close(); srv.close(); }
+});
+
 test('security review 2026-12-12: encoded paths, TOTP reuse, spoofed client address, old sessions', async () => {
   const { app, db } = await setup();
   // H3: the router decodes %76 to "v"; auth must follow the route that runs, not the raw URL.
