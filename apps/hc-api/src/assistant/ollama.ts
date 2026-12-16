@@ -51,10 +51,11 @@ export class Ollama {
 
   /**
    * Loads a model into memory without answering anything. Cold, this takes ~45 s on the laptop (1.8 GiB of weights
-   * from the WSL disk); warm, it returns at once. Up to 3 minutes, or until `signal` fires.
+   * from the WSL disk); warm, it returns at once. When Windows is nearly out of RAM it
+   * takes 2 to 3.5 minutes (measured 2026-12-16), so it gets 5; giving up earlier only throws the work away.
    */
   async load(model: string, signal?: AbortSignal): Promise<void> {
-    const limit = AbortSignal.timeout(180_000);
+    const limit = AbortSignal.timeout(300_000);
     const r = await fetch(`${this.url}/api/generate`, {
       method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ model, keep_alive: KEEP_ALIVE, options: LOAD }),
       signal: signal ? AbortSignal.any([signal, limit]) : limit,
@@ -65,6 +66,17 @@ export class Ollama {
 
   async embed(model: string, input: string[]): Promise<number[][]> {
     return (await this.json<{ embeddings: number[][] }>('/api/embed', { model, input, keep_alive: KEEP_ALIVE, options: LOAD }, 120_000)).embeddings;
+  }
+
+  /** One answer in exactly the shape of `schema` (JSON text). Temperature 0: the same request gives the same form. */
+  async form(o: { model: string; messages: ChatMessage[]; schema: object; maxTokens: number; signal: AbortSignal }): Promise<{ json: string; tokens: number }> {
+    const r = await fetch(`${this.url}/api/chat`, {
+      method: 'POST', headers: { 'content-type': 'application/json' }, signal: o.signal,
+      body: JSON.stringify({ model: o.model, messages: o.messages, format: o.schema, stream: false, keep_alive: KEEP_ALIVE, options: { ...LOAD, temperature: 0, num_predict: o.maxTokens } }),
+    });
+    if (!r.ok) throw new Error(`hc-ai form: HTTP ${r.status} ${(await r.text()).slice(0, 200)}`);
+    const j = (await r.json()) as ChatChunk;
+    return { json: j.message?.content ?? '', tokens: j.eval_count ?? 0 };
   }
 
   /** Streams a chat answer chunk by chunk (tool calls arrive as a chunk with message.tool_calls). */

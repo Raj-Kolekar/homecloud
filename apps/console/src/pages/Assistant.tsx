@@ -1,13 +1,13 @@
 // ADR-0010: the HomeCloud Assistant. Asks a local model on the laptop's GPU about HomeCloud; it answers from
-// HomeCloud's own docs (numbered sources under every answer) and can read live status through read-only tools.
-// Answers are shown as plain text (never HTML), so nothing a model writes can run in the page.
-import { useEffect, useRef, useState } from 'react';
+// HomeCloud's own docs and can read live status through read-only tools. Answers are shown as formatted text (never
+// HTML), so nothing a model writes can run in the page.
+import { useEffect, useState } from 'react';
 import { Cpu, Download, FileText, Loader2, RotateCcw, Sparkles } from 'lucide-react';
 import { ASSISTANT_STARTERS, formatSize, type AssistantStatus } from '@homecloud/shared';
 import { api } from '../api.ts';
 import { Button, Card, IconTile, PageHeader, Skeleton, StatusPill } from '../components/ui.tsx';
 import { useApp } from '../components/overlays.tsx';
-import { ChatBubble, ChatInput, useAssistantChat, warmAssistant } from '../components/assistant-chat.tsx';
+import { ChatBubble, ChatInput, ChatScroll, useAssistantChat, warmAssistant } from '../components/assistant-chat.tsx';
 import { usePoll } from '../poll.ts';
 
 export function AssistantPage() {
@@ -15,10 +15,8 @@ export function AssistantPage() {
   const [st, setSt] = useState<AssistantStatus | null>(null);
   const chat = useAssistantChat();
   const { turns, busy } = chat;
-  const end = useRef<HTMLDivElement>(null);
   const settingUp = !!st?.pull || !!st?.index.indexing;
   const reload = usePoll(async (alive) => { const s = await api<AssistantStatus>('/v1/assistant/status').catch(() => null); if (alive() && s) setSt(s); }, settingUp ? 2000 : 30_000, [settingUp]);
-  useEffect(() => { end.current?.scrollIntoView({ block: 'end', behavior: 'smooth' }); }, [turns]);
   useEffect(() => { if (!busy) reload(); }, [busy, reload]);
   useEffect(() => { if (st?.state === 'ready') warmAssistant(); }, [st?.state]);
   const ask = (q: string) => void chat.ask(q);
@@ -31,7 +29,7 @@ export function AssistantPage() {
   const gpu = st?.loaded.reduce((n, m) => n + m.vramBytes, 0) ?? 0;
   return (
     <>
-      <PageHeader title="Assistant" sub="Ask HomeCloud about itself: why it's built this way, how a feature works, or what's running now. A local model on the laptop's GPU answers from HomeCloud's own docs. AWS: Amazon Q"
+      <PageHeader title="Assistant" sub="Ask how to do something, why it works that way, what's running now, or for a stack template. AWS: Amazon Q"
         actions={turns.length > 0 && <Button onClick={chat.reset}><RotateCcw size={14} />New chat</Button>} />
       {!st ? <Skeleton className="h-40" /> : st.state === 'off' || st.state === 'down' ? (
         <Card className="grid gap-2">
@@ -69,7 +67,7 @@ export function AssistantPage() {
             <span className="inline-flex items-center gap-1.5"><FileText size={13} />{st.index.chunks} passages from {st.index.sources} docs</span>
           </Card>
           <Card className="!p-0 overflow-hidden">
-            <div className="max-h-[calc(100vh-330px)] min-h-[300px] overflow-y-auto p-4 grid gap-4 content-start">
+            <ChatScroll turns={turns} className="max-h-[calc(100vh-390px)] min-h-[300px]"><div className="p-4 grid gap-4 content-start">
               {turns.length === 0 && (
                 <div className="grid gap-3 justify-items-center text-center py-6">
                   <IconTile size={44}><Sparkles size={20} /></IconTile>
@@ -80,8 +78,7 @@ export function AssistantPage() {
                 </div>
               )}
               {turns.map((t, i) => <ChatBubble key={i} t={t} />)}
-              <div ref={end} />
-            </div>
+            </div></ChatScroll>
             <ChatInput busy={busy} onAsk={ask} onStop={chat.stop} placeholder="Ask why HomeCloud does something, how a feature works, or what's running…" />
           </Card>
         </>

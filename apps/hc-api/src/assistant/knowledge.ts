@@ -15,6 +15,11 @@ export function knowledgeFiles(dir: string): { path: string; label: string }[] {
     { path: 'docs/v2/02-phase-plans.md', label: 'Phase plans' },
     { path: 'docs/02-tasks.md', label: 'Tasks and status' },
   ];
+  // The user guide comes first: it answers "how do I…", the rest explains why.
+  let guide: string[] = [];
+  try { guide = readdirSync(join(dir, 'docs/guide')).filter((f) => f.endsWith('.md')).sort(); } catch { /* no guide folder */ }
+  out.unshift(...guide.map((f) => ({ path: `docs/guide/${f}`, label: `Guide: ${f.slice(0, -3).replace(/-/g, ' ')}` })));
+  out.push({ path: 'docs/runbooks/backup-and-recovery.md', label: 'Runbook: backup and recovery' }, { path: 'docs/runbooks/health-sweep.md', label: 'Runbook: health sweep' });
   let adrs: string[] = [];
   try { adrs = readdirSync(join(dir, 'docs/adr')).filter((f) => /^\d{4}-.+\.md$/.test(f) && !f.startsWith('0000')).sort(); } catch { /* no ADR folder */ }
   for (const f of adrs) out.push({ path: `docs/adr/${f}`, label: `ADR-${f.slice(0, 4)}` });
@@ -24,7 +29,22 @@ export function knowledgeFiles(dir: string): { path: string; label: string }[] {
 export interface Chunk { source: string; heading: string; text: string }
 const MAX = 1500;
 
-/** Splits markdown along headings; long sections are cut at paragraph breaks. Tiny pieces are dropped. */
+/** Cuts a too-long paragraph (a table, a long list, a YAML file) at line breaks, then at spaces: nothing is lost. */
+function pieces(para: string): string[] {
+  if (para.length <= MAX) return [para];
+  const out: string[] = [];
+  let cur = '';
+  for (const line of para.split('\n')) {
+    let rest = line;
+    if (cur && cur.length + rest.length + 1 > MAX) { out.push(cur); cur = ''; }
+    while (rest.length > MAX) { const at = rest.lastIndexOf(' ', MAX); const end = at > MAX / 2 ? at : MAX; out.push(rest.slice(0, end)); rest = rest.slice(end).trimStart(); }
+    cur += (cur ? '\n' : '') + rest;
+  }
+  if (cur) out.push(cur);
+  return out;
+}
+
+/** Splits markdown along headings; long sections are cut at paragraph or line breaks. Tiny sections are dropped. */
 export function chunkMarkdown(md: string, source: string): Chunk[] {
   const out: Chunk[] = [];
   const path: string[] = [];
@@ -35,11 +55,11 @@ export function chunkMarkdown(md: string, source: string): Chunk[] {
     if (body.length < 80) return;
     const heading = path.filter(Boolean).join(' › ') || source;
     let piece = '';
-    for (const para of body.split(/\n\s*\n/)) {
+    for (const para of body.split(/\n\s*\n/).flatMap(pieces)) {
       if (piece && piece.length + para.length + 2 > MAX) { out.push({ source, heading, text: piece.trim() }); piece = ''; }
-      piece += (piece ? '\n\n' : '') + (para.length > MAX ? para.slice(0, MAX) : para);
+      piece += (piece ? '\n\n' : '') + para;
     }
-    if (piece.trim().length >= 80) out.push({ source, heading, text: piece.trim() });
+    if (piece.trim()) out.push({ source, heading, text: piece.trim() });
   };
   let fenced = false;
   for (const line of md.split('\n')) {

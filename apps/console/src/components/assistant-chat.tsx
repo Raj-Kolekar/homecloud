@@ -1,12 +1,13 @@
 // The HomeCloud Assistant's chat, shared by the Assistant page and the floating help chat on every page.
-// Answers stream in as Server-Sent Events and are shown as plain text (never HTML), so nothing a model writes can
+// Answers stream in as Server-Sent Events and are shown as formatted text (never HTML), so nothing a model writes can
 // run in the page. One conversation per browser tab (sessionStorage), the same in both places.
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Globe, Loader2, Send, Square, Wrench } from 'lucide-react';
-import { ASSISTANT_LIMITS, type AssistantEvent, type AssistantPageContext, type AssistantSource } from '@homecloud/shared';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { ArrowDown, Globe, Loader2, Send, Square, Wrench } from 'lucide-react';
+import { ASSISTANT_LIMITS, type AssistantEvent, type AssistantPageContext } from '@homecloud/shared';
+import { Markdown } from './markdown.tsx';
 import { Button } from './ui.tsx';
 
-export interface Turn { role: 'user' | 'assistant'; content: string; sources?: AssistantSource[]; tools?: string[]; ms?: number; refused?: boolean; general?: boolean; error?: string; streaming?: boolean; loading?: boolean }
+export interface Turn { role: 'user' | 'assistant'; content: string; tools?: string[]; refused?: boolean; general?: boolean; error?: string; streaming?: boolean; /** What it's doing before the first word arrives. */ step?: 'searching' | 'loading' | 'thinking' | 'building' }
 const KEY = 'hc-assistant-chat';
 const TOOL_WORDS: Record<string, string> = { platform_status: 'checked platform health', list_resources: 'listed your resources', host_summary: 'read the laptop’s stats' };
 const CHANGED = 'hc-assistant-chat-changed';
@@ -69,11 +70,12 @@ export function useAssistantChat(page?: AssistantPageContext) {
           buf = buf.slice(i + 2);
           if (!line.startsWith('data: ')) continue;
           const e = JSON.parse(line.slice(6)) as AssistantEvent;
-          if (e.type === 'sources') patch((t) => ({ ...t, sources: e.sources }));
-          else if (e.type === 'loading') patch((t) => ({ ...t, loading: true }));
-          else if (e.type === 'token') patch((t) => ({ ...t, loading: false, content: t.content + e.text }));
-          else if (e.type === 'tool') patch((t) => ({ ...t, loading: false, tools: [...(t.tools ?? []), TOOL_WORDS[e.name] ?? e.name] }));
-          else if (e.type === 'done') patch((t) => ({ ...t, ms: e.ms, refused: e.refused, general: e.general, streaming: false }));
+          if (e.type === 'sources') patch((t) => ({ ...t, step: 'thinking' }));
+          else if (e.type === 'loading') patch((t) => ({ ...t, step: 'loading' }));
+          else if (e.type === 'building') patch((t) => ({ ...t, step: 'building' }));
+          else if (e.type === 'token') patch((t) => ({ ...t, content: t.content + e.text }));
+          else if (e.type === 'tool') patch((t) => ({ ...t, tools: [...(t.tools ?? []), TOOL_WORDS[e.name] ?? e.name] }));
+          else if (e.type === 'done') patch((t) => ({ ...t, refused: e.refused, general: e.general, streaming: false }));
           else if (e.type === 'error') patch((t) => ({ ...t, error: e.message, streaming: false }));
         }
       }
@@ -89,39 +91,60 @@ export function useAssistantChat(page?: AssistantPageContext) {
   return { turns, busy, ask, stop: () => stop.current?.abort(), reset: () => { stop.current?.abort(); setTurns([]); } };
 }
 
-/** Text with [n] citations shown as small badges. */
-function withCitations(text: string): ReactNode[] {
-  return text.split(/(\[\d+\])/g).map((part, i) => (/^\[\d+\]$/.test(part)
-    ? <sup key={i} className="mx-0.5 px-1 rounded bg-accent-bg text-accent text-[10.5px] font-semibold">{part.slice(1, -1)}</sup>
-    : <span key={i}>{part}</span>));
+const STEP_WORDS = {
+  searching: 'Searching the docs…', loading: 'Loading the model onto the GPU. This can take a few minutes when Windows is low on memory…',
+  thinking: 'Thinking on the GPU…', building: 'Writing and checking the template…',
+} as const;
+
+/**
+ * The scrolling list of messages. It follows a new answer only while you are at the bottom: scroll up and it stays where
+ * you put it; go back down (or ask something new) and it follows again.
+ */
+export function ChatScroll({ turns, className, children }: { turns: Turn[]; className: string; children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null), inner = useRef<HTMLDivElement>(null);
+  const follow = useRef(true), lastTop = useRef(0);
+  const [away, setAway] = useState(false);
+  const toEnd = useCallback(() => { const b = box.current; if (b) { b.scrollTop = b.scrollHeight; lastTop.current = b.scrollTop; } }, []);
+  const onScroll = () => {
+    const b = box.current!;
+    const atEnd = b.scrollHeight - b.scrollTop - b.clientHeight < 24;
+    // Any move up is the reader's (following only ever moves down), however small.
+    if (b.scrollTop < lastTop.current - 1 && !atEnd) follow.current = false; else if (atEnd) follow.current = true;
+    lastTop.current = b.scrollTop;
+    setAway(!follow.current);
+  };
+  // A new question always goes to the end.
+  const asked = turns.filter((t) => t.role === 'user').length;
+  useLayoutEffect(() => { follow.current = true; setAway(false); toEnd(); }, [asked, toEnd]);
+  useEffect(() => {
+    const o = new ResizeObserver(() => { if (follow.current) toEnd(); });
+    if (inner.current) o.observe(inner.current);
+    return () => o.disconnect();
+  }, [toEnd]);
+  return (
+    <div className={`relative flex flex-col min-h-0 ${className}`}>
+      {/* overscroll-contain: reaching the end doesn't start scrolling the page behind the chat */}
+      <div ref={box} onScroll={onScroll} onWheel={(e) => { if (e.deltaY < 0 && box.current!.scrollTop > 0) follow.current = false; }} className="flex-1 min-h-0 overflow-y-auto overscroll-contain" data-testid="chat-scroll">
+        <div ref={inner}>{children}</div>
+      </div>
+      {away && (
+        <button type="button" onClick={() => { follow.current = true; setAway(false); toEnd(); }} aria-label="Go to the latest message" title="Go to the latest message"
+          className="absolute bottom-3 left-1/2 -translate-x-1/2 size-8 grid place-items-center rounded-full bg-surface border border-line2 text-muted hover:text-fg shadow-[var(--shadow)]"><ArrowDown size={15} /></button>
+      )}
+    </div>
+  );
 }
 
 export function ChatBubble({ t, compact }: { t: Turn; compact?: boolean }) {
   if (t.role === 'user') return <div className="justify-self-end max-w-[85%] rounded-2xl rounded-br-md bg-accent text-white px-3.5 py-2 text-[13.5px] whitespace-pre-wrap break-words">{t.content}</div>;
-  const sources = compact ? t.sources?.slice(0, 3) : t.sources;
   return (
-    <div className={`${compact ? 'max-w-full' : 'max-w-[92%]'} grid gap-2`}>
+    <div className={`${compact ? 'max-w-full' : 'max-w-[92%]'} min-w-0 grid gap-2`}>
       {(t.tools?.length ?? 0) > 0 && <div className="flex flex-wrap gap-1.5">{t.tools!.map((x, i) => <span key={i} className="inline-flex items-center gap-1 text-[11.5px] text-muted bg-surface2 border border-line rounded-full px-2 py-0.5"><Wrench size={11} />{x}</span>)}</div>}
-      <div className={`rounded-2xl rounded-bl-md border px-3.5 py-2.5 text-[13.5px] leading-relaxed whitespace-pre-wrap break-words ${t.refused ? 'bg-surface2 border-line text-muted' : 'bg-surface border-line'}`}>
-        {t.content ? (t.general ? t.content : withCitations(t.content)) : t.streaming ? <span className="inline-flex items-center gap-2 text-muted"><Loader2 size={14} className="animate-spin" />{t.loading ? 'Loading the model onto the GPU (about 30 s after a quiet half hour)…' : t.sources ? 'Thinking on the GPU…' : 'Searching the docs…'}</span> : null}
+      <div className={`min-w-0 rounded-2xl rounded-bl-md border px-3.5 py-2.5 text-[13.5px] leading-relaxed ${t.refused ? 'bg-surface2 border-line text-muted' : 'bg-surface border-line'}`}>
+        {t.content ? <Markdown text={t.content} /> : t.streaming ? <span className="inline-flex items-center gap-2 text-muted"><Loader2 size={14} className="animate-spin shrink-0" />{STEP_WORDS[t.step ?? 'searching']}</span> : null}
         {t.error && <div className="text-red text-[12.5px] mt-1">{t.error}</div>}
       </div>
-      {(sources?.length ?? 0) > 0 && !t.streaming && (
-        <div className="grid gap-1">
-          {sources!.map((s) => (
-            <div key={s.n} className="text-[11.5px] text-muted flex items-start gap-1.5">
-              <span className="shrink-0 px-1 rounded bg-accent-bg text-accent font-semibold">{s.n}</span>
-              <span className="break-words">{s.source} › {s.heading.split(' › ').slice(-2).join(' › ')}{!compact && <span className="text-faint"> · match {Math.round(s.score * 100)}%</span>}</span>
-            </div>
-          ))}
-        </div>
-      )}
-      {t.ms !== undefined && (
-        <div className="text-[11px] text-faint flex flex-wrap items-center gap-x-1.5">
-          {t.general && <span className="inline-flex items-center gap-1 rounded-full border border-line px-1.5 py-px"><Globe size={10} />General knowledge · not from HomeCloud's docs</span>}
-          <span>{(t.ms / 1000).toFixed(1)} s{t.refused ? ' · not a HomeCloud question' : ''}</span>
-        </div>
-      )}
+      {t.general && !t.streaming && <div className="text-[11px] text-faint"><span className="inline-flex items-center gap-1 rounded-full border border-line px-1.5 py-px"><Globe size={10} />General knowledge · not from HomeCloud's docs</span></div>}
     </div>
   );
 }
@@ -135,7 +158,7 @@ export function ChatInput({ busy, onAsk, onStop, placeholder, autoFocus }: { bus
         <textarea value={q} autoFocus={autoFocus} onChange={(e) => setQ(e.target.value.slice(0, ASSISTANT_LIMITS.questionChars))} rows={2} placeholder={placeholder} aria-label="Your question"
           onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }}
           className="w-full resize-none rounded-lg bg-surface2 border border-line2 px-3 py-2 text-fg outline-none focus:border-accent text-[13.5px]" />
-        <div className="text-[11px] text-faint flex justify-between gap-2"><span className="truncate">Enter to send · answers can be wrong: check the sources</span><span>{q.length}/{ASSISTANT_LIMITS.questionChars}</span></div>
+        <div className="text-[11px] text-faint flex justify-between gap-2"><span className="truncate">Enter to send · answers can be wrong</span><span>{q.length}/{ASSISTANT_LIMITS.questionChars}</span></div>
       </div>
       {busy ? <Button onClick={onStop}><Square size={14} />Stop</Button>
         : <Button variant="primary" disabled={!q.trim()} type="submit" aria-label="Ask"><Send size={14} /></Button>}

@@ -108,3 +108,32 @@ not *whether* anything does.
   runs before the search. Warm questions: ~4 s. The Console banner says "Hardware numbers are late" and names memory
   pressure as the usual cause instead of pointing at the agent task.
 - The real headroom is outside HomeCloud: other Windows apps (two browsers, IDE) must leave ~3 GB for the VM + GPU.
+
+## Update 2026-12-16: templates written by code, a user guide, no visible sources (owner feedback)
+- Found live: asked for a HomeCloud stack template, the Assistant gave an AWS CloudFormation one, and after "I wanted
+  HomeCloud" a template with AWS properties (`ImageId`, `SecurityGroupIds`) that failed the check. Causes:
+  1. No document listed the `HC::` types, their properties, or the valid sizes and images.
+  2. A follow-up was searched on its own, so "yes" went to the general mode, which has no docs and refuses to write code.
+  3. The history sent to the model cut each message at 2,000 characters, so it was asked to fix a template it could only
+     partly see; 600 answer tokens are too few for a whole template anyway.
+  4. Nothing checked the template before showing it.
+  5. Tables and lists over 1,500 characters without a blank line were cut off when the docs were indexed: 8 % of all text,
+     38 % of `CLAUDE.md`.
+- **Templates:** the model no longer writes YAML. For a template request (`templateRequests` in `stackwriter.ts`) it fills in
+  a small JSON form (Ollama structured output, temperature 0): what to run, how many copies, what to store. Code keeps only
+  what the request really mentions, builds the template, picks a VPC range nobody uses, and runs the Stacks page's own
+  `checkTemplate` before sending it. The text around it is written by code too. Rejected: giving the model the reference
+  and letting it write YAML with a check-and-retry loop. A 3B model at this speed needs a minute per try, with no guarantee.
+- Limits of that: it can build what the form describes (apps, databases, cache, buckets, queues, parameters, secrets,
+  flags, alarms). Anything more special is edited by hand, with `docs/guide/templates.md`.
+- **Knowledge:** a user guide (`docs/guide/*.md`) and two runbooks joined the index. The guide is written for retrieval:
+  every section stands alone, under 1,200 characters. A test fails if the template guide misses a type, property or
+  attribute. Long tables are split at line breaks, so nothing is lost.
+- **Follow-ups:** a message of up to 6 words is searched together with the question before it. History is capped at 3,000
+  characters in total, newest first, so docs, history and answer fit the 4,096-token window.
+- **Sources and times are no longer shown** (owner request), and the model is told not to write `[n]`. The `sources` event
+  is still sent and the evaluation still measures retrieval. General-mode answers keep their label.
+- **Formatting:** answers are shown as Markdown through a small parser to React elements. Still never HTML.
+- **Cold loads:** measured 112 to 146 s with 350 to 500 MB of free Windows RAM. Raising hc-ai from 1 to 4 CPUs removed all
+  throttling but not the wait, so the limit stays at 1; the bottleneck is Windows memory. The load budget is 5 minutes
+  (was 3), because giving up just before the end threw the work away.

@@ -6,6 +6,8 @@ import { ASSISTANT_LIMITS, type AssistantEvent, type AssistantSource, type Assis
 import { HttpError } from '../net/store.ts';
 import { cached } from '../cache.ts';
 import { Knowledge, type Hit } from './knowledge.ts';
+import { FORM_PROMPT, FORM_SCHEMA, buildTemplate, formRequest, freeVpcCidr, readForm, templateAnswer, templateRequests } from './stackwriter.ts';
+import { checkTemplate } from '../stacks/template.ts';
 import { Ollama, type ChatMessage, type ToolCall, type ToolSpec } from './ollama.ts';
 
 type Audit = (req: FastifyRequest | null, actor: string, action: string, resource: string | null, result: 'OK' | 'FAILED', detail?: string) => void;
@@ -33,15 +35,19 @@ const MIN_SOURCE = 0.4;
 const LIVE = /\b(health|healthy|running|status|right now|currently|at the moment|how many|which (instances|services|buckets|vpcs|alarms)|list|cpu|ram|memory|disk|gpu|battery|uptime|alarm)/i;
 
 export const SYSTEM = `You are the HomeCloud Assistant, built into HomeCloud: a self-hosted "mini-AWS" running on one laptop
-(Windows 11 + WSL2 + Docker). You answer questions about HomeCloud: its design, its decisions and why they were made,
-its features, and its current state.
+(Windows 11 + WSL2 + Docker). You answer questions about HomeCloud: how to use it, its design and why it was made that
+way, its features, and its current state.
 Rules:
-- Use ONLY the numbered context below and tool results. If they don't contain the answer, say you don't know that from
+- Use ONLY the context below and tool results. If they don't contain the answer, say you don't know that from
   HomeCloud's docs. Never answer questions that are not about HomeCloud.
-- After each sentence that uses the context, cite it like [1] or [2][3].
+- HomeCloud is not AWS. Give HomeCloud's own pages, commands and HC:: types. Never give AWS CloudFormation, AWS:: types
+  or AWS console steps unless the context itself does.
 - For live state (health, what is running, CPU, RAM, disk, alarms) call a tool instead of guessing.
 - Be concise: short paragraphs or bullets, plain words. Never invent commands, ports, file names or numbers.
-- You can't change anything. If asked to, say which Console page does it.`;
+- Format with Markdown: **bold** for names that matter, and every command, code or config in a fenced code block with
+  its language (\`\`\`bash, \`\`\`yaml). Don't mention the context, passages or source numbers.
+- You can't change anything. If asked to, say which Console page does it. If asked to write a stack template, ask the
+  user to say "build a stack template for ..." with what it should run.`;
 
 /** Greetings and basic general questions (owner request 2026-12-12): short, no tools, no HomeCloud context. */
 export const GENERAL = `You are the HomeCloud Assistant, a friendly helper built into HomeCloud (a self-hosted "mini-AWS" on
@@ -55,6 +61,27 @@ one laptop). This message is small talk or a general question, not something Hom
 - If asked for an essay, story, poem, long list or code, don't write it: reply in one or two sentences that you keep
   general answers short, and offer a two-sentence summary instead.`;
 const GENERAL_TOKENS = 250;
+const FORM_TOKENS = 600;
+/** The model reads 4,096 tokens. Older messages are dropped, newest kept, so the docs and the question always fit. */
+const HISTORY_CHARS = 3000;
+export function recentHistory(messages: { role: 'user' | 'assistant'; content: string }[], max: number, chars = HISTORY_CHARS): ChatMessage[] {
+  const out: ChatMessage[] = [];
+  let left = chars;
+  for (const m of messages.slice(-max).reverse()) {
+    if (left < 100) break;
+    const content = m.content.slice(0, Math.min(1500, left));
+    left -= content.length;
+    out.unshift({ role: m.role, content });
+  }
+  return out;
+}
+const THANKS = /^\s*(thanks?|thank you|thx|ty|hi|hello|hey|bye|good (morning|evening|night)|great|nice|cool|awesome|perfect)\b/i;
+/** "yes", "and the limits?", "why?" mean nothing on their own: search with the question before them too. */
+export function searchText(messages: { role: string; content: string }[]): string {
+  const users = messages.filter((m) => m.role === 'user').map((m) => m.content.trim());
+  const now = users.at(-1)!, before = users.at(-2);
+  return before && !THANKS.test(now) && now.split(/\s+/).length <= 6 ? `${before.slice(0, 600)}\n${now}` : now;
+}
 /** Time to answer once the model is in memory (loading has its own budget). */
 const ANSWER_MS = 90_000;
 
@@ -201,7 +228,7 @@ export function registerAssistantRoutes(app: FastifyInstance, d: AssistantDeps):
   app.post('/v1/assistant/chat', async (req, reply) => {
     const { ai, ollama: o, knowledge: k } = need();
     const body = z.object({
-      messages: z.array(z.object({ role: z.enum(['user', 'assistant']), content: z.string().max(8000) })).min(1).max(40),
+      messages: z.array(z.object({ role: z.enum(['user', 'assistant']), content: z.string().max(16_000) })).min(1).max(40),
       // The floating help chat says which Console page it's on; used for search and as a hint, never as instructions.
       page: z.object({ key: z.string().regex(/^[a-z0-9/-]{1,60}$/), label: z.string().max(60).regex(/^[^\x00-\x1f]*$/), about: z.string().max(240).regex(/^[^\x00-\x1f]*$/).optional() }).optional(),
     }).parse(req.body);
@@ -237,8 +264,28 @@ export function registerAssistantRoutes(app: FastifyInstance, d: AssistantDeps):
         await Promise.race([warm(), gone]);
       }
       if (abort.signal.aborted) throw new Error('stopped');
+      // A stack template: the model only says what to run; HomeCloud writes the template and checks it (stackwriter.ts).
+      const requests = templateRequests(body.messages);
+      if (requests) {
+        timer = setTimeout(() => { timedOut = true; abort.abort(); }, ANSWER_MS);
+        send({ type: 'building' });
+        const r = await o.form({ model: ai.chatModel, schema: FORM_SCHEMA, maxTokens: FORM_TOKENS, signal: abort.signal, messages: [{ role: 'system', content: FORM_PROMPT }, { role: 'user', content: formRequest(requests) }] });
+        tokens += r.tokens;
+        // Live facts make it fit this laptop: a VPC range nobody uses, and the memory still free.
+        const [vpcs, quota] = await Promise.all([
+          d.read(user, '/v1/vpcs').catch(() => []) as Promise<{ name: string; cidr: string }[]>,
+          d.read(user, '/v1/quota').catch(() => null) as Promise<{ free: { memBytes: number } } | null>,
+        ]);
+        const built = buildTemplate(readForm(r.json, requests), { cidr: freeVpcCidr(vpcs), said: requests.join('\n') });
+        const check = checkTemplate(built.yaml);
+        if (!check.ok) throw new Error(`the template did not pass its own check (${check.errors[0]})`);
+        send({ type: 'token', text: templateAnswer(built, quota?.free.memBytes ?? null) });
+        send({ type: 'done', ms: Date.now() - now, tokens, refused: false, general: false });
+        d.audit(req, user, 'AskAssistant', 'hc-ai', 'OK', `template · ${question.content.slice(0, 160)}`);
+        return;
+      }
       // "What does this do?" on the Buckets page means buckets: the page name joins the search, not the question.
-      const hits: Hit[] = await k.search(body.page ? `${body.page.label}: ${question.content}` : question.content, 5);
+      const hits: Hit[] = await k.search(body.page ? `${body.page.label}: ${searchText(body.messages)}` : searchText(body.messages), 5);
       if (abort.signal.aborted) throw new Error('stopped');
       timer = setTimeout(() => { timedOut = true; abort.abort(); }, ANSWER_MS);
       const best = Math.max(0, ...hits.map((h) => h.score)); // the cut-off stays on meaning (measured, ADR-0010)
@@ -246,7 +293,7 @@ export function registerAssistantRoutes(app: FastifyInstance, d: AssistantDeps):
         // Not in the docs: a short general answer (greetings, basic facts). No tools, no HomeCloud context.
         general = true;
         send({ type: 'sources', sources: [] });
-        const history = body.messages.slice(0, -1).slice(-4).map((m) => ({ role: m.role, content: m.content.slice(0, 1000) }));
+        const history = recentHistory(body.messages.slice(0, -1), 4);
         for await (const c of o.chat({ model: ai.chatModel, messages: [{ role: 'system', content: GENERAL }, ...history, { role: 'user', content: question.content }], maxTokens: GENERAL_TOKENS, signal: abort.signal })) {
           if (c.message?.content) send({ type: 'token', text: c.message.content });
           if (c.eval_count) tokens += c.eval_count;
@@ -256,8 +303,8 @@ export function registerAssistantRoutes(app: FastifyInstance, d: AssistantDeps):
         const used = hits.filter((h) => h.score >= Math.min(MIN_SOURCE, ai.gate ?? GATE) || h.keyword >= 0.6);
         const sources: AssistantSource[] = used.map((h, i) => ({ n: i + 1, source: h.source, heading: h.heading, score: h.score }));
         send({ type: 'sources', sources });
-        const context = used.map((h, i) => `[${i + 1}] ${h.source} › ${h.heading}\n${h.text}`).join('\n\n') || '(no matching docs)';
-        const history = body.messages.slice(0, -1).slice(-ASSISTANT_LIMITS.historyMessages).map((m) => ({ role: m.role, content: m.content.slice(0, 2000) }));
+        const context = used.map((h) => `### ${h.heading} (${h.source})\n${h.text}`).join('\n\n') || '(no matching docs)';
+        const history = recentHistory(body.messages.slice(0, -1), ASSISTANT_LIMITS.historyMessages);
         const where = body.page ? `\n\nThe user is looking at the Console page "${body.page.label}"${body.page.about ? ` (${body.page.about})` : ''}. "This page" or "here" means that page.` : '';
         const messages: ChatMessage[] = [{ role: 'system', content: `${SYSTEM}${where}\n\nContext:\n${context}` }, ...history, { role: 'user', content: question.content }];
         for (let round = 0; round <= ASSISTANT_LIMITS.toolCalls; round++) {

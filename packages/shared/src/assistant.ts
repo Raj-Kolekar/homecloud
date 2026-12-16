@@ -2,9 +2,10 @@
 // docs (RAG) and a few read-only tools. Shared so the Console and hc-api use the same limits and words.
 
 export const ASSISTANT_LIMITS = {
-  questionChars: 1000,
+  /** Long enough to paste a template to fix. */
+  questionChars: 4000,
   historyMessages: 6,
-  answerTokens: 600,
+  answerTokens: 700,
   perTenMinutes: 20,
   toolCalls: 3,
 } as const;
@@ -33,6 +34,8 @@ export type AssistantEvent =
   | { type: 'token'; text: string }
   /** The chat model wasn't in memory and is being loaded (~45 s after 10 idle minutes); the answer follows. */
   | { type: 'loading' }
+  /** A template was asked for: the model fills in a form, then HomeCloud writes and checks the template. */
+  | { type: 'building' }
   /** general: answered from the model's own knowledge (greetings, basic facts), not from HomeCloud's docs. */
   | { type: 'done'; ms: number; tokens: number; refused: boolean; general?: boolean }
   | { type: 'error'; message: string };
@@ -43,6 +46,6 @@ export const ASSISTANT_STARTERS = [
   'How do VPCs and security groups work here?',
   'How are backups encrypted, and how would I restore one?',
   'Is everything healthy right now?',
-  'What happens when an instance keeps crashing?',
+  'Build a stack template for a website with a database',
   'How does HomeCloud update itself safely?',
 ] as const;

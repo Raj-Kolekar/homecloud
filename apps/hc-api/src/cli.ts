@@ -143,7 +143,7 @@ Then delete ${r} when you're happy.`);
   const k = new Knowledge(db, ollama, ai.embedModel, ai.knowledgeDir);
   if (!k.size.chunks) throw new Error('The docs are not indexed yet (Console → Assistant → Set up).');
   const gate = ai.gate ?? GATE;
-  const set = JSON.parse((await import('node:fs')).readFileSync(new URL('./assistant/eval-questions.json', import.meta.url), 'utf8')) as { questions: { q: string; source?: string | string[]; facts?: string[]; live?: boolean; offTopic?: boolean }[] };
+  const set = JSON.parse((await import('node:fs')).readFileSync(new URL('./assistant/eval-questions.json', import.meta.url), 'utf8')) as { questions: { q: string; source?: string | string[]; facts?: string[]; live?: boolean; offTopic?: boolean }[]; templates?: { says: string[]; roles: string[]; copies?: number; buckets?: number; queues?: number; alerts?: boolean; has?: string }[] };
   const answers = process.argv.includes('--answers');
   const on: number[] = [], off: number[] = [];
   let hits = 0, withSource = 0, factsOk = 0, asked = 0;
@@ -160,7 +160,7 @@ Then delete ${r} when you're happy.`);
     let note = '';
     if (answers && !x.offTopic && !x.live && x.facts?.length) {
       asked++;
-      const context = found.filter((f) => f.score >= 0.4).map((f, i) => `[${i + 1}] ${f.source} › ${f.heading}\n${f.text}`).join('\n\n');
+      const context = found.filter((f) => f.score >= 0.4).map((f) => `### ${f.heading} (${f.source})\n${f.text}`).join('\n\n');
       let text = '';
       for await (const c of ollama.chat({ model: ai.chatModel, messages: [{ role: 'system', content: `${SYSTEM}\n\nContext:\n${context}` }, { role: 'user', content: x.q }], maxTokens: 400, signal: AbortSignal.timeout(120_000) })) text += c.message?.content ?? '';
       const missing = x.facts.filter((f) => !text.toLowerCase().includes(f.toLowerCase()));
@@ -168,6 +168,32 @@ Then delete ${r} when you're happy.`);
       note = missing.length ? ` · answer missing: ${missing.join(', ')}` : ' · answer has the facts';
     }
     console.log(`${ok ? 'ok  ' : 'MISS'} ${best.toFixed(3)} ${(found[0]?.source ?? '-').padEnd(26).slice(0, 26)} ${x.offTopic ? '(general)' : x.live ? '(live: tools)' : ''} ${x.q}${note}`);
+  }
+  if (answers && set.templates?.length) {
+    const { FORM_PROMPT, FORM_SCHEMA, buildTemplate, formRequest, readForm, templateRequests } = await import('./assistant/stackwriter.ts');
+    const { checkTemplate } = await import('./stacks/template.ts');
+    let good = 0;
+    console.log('\nTemplates');
+    for (const t of set.templates) {
+      const reqs = templateRequests(t.says.flatMap((content, i) => [...(i ? [{ role: 'assistant', content: 'ok' }] : []), { role: 'user', content }]));
+      const wrong: string[] = [];
+      if (!reqs) wrong.push('not seen as a template request');
+      else {
+        const r = await ollama.form({ model: ai.chatModel, schema: FORM_SCHEMA, maxTokens: 600, signal: AbortSignal.timeout(120_000), messages: [{ role: 'system', content: FORM_PROMPT }, { role: 'user', content: formRequest(reqs) }] });
+        const f = readForm(r.json, reqs), b = buildTemplate(f, { said: reqs.join('\n') }), c = checkTemplate(b.yaml);
+        const roles = f.apps.map((a) => (a.role === 'mysql' ? 'postgres' : a.role === 'demo-app' ? 'website' : a.role)).sort();
+        if (!c.ok) wrong.push(c.errors[0]!);
+        if (roles.join() !== [...t.roles].sort().join()) wrong.push(`runs ${roles.join(', ') || 'nothing'}, wanted ${t.roles.join(', ') || 'nothing'}`);
+        if (t.copies && !f.apps.some((a) => a.copies === t.copies)) wrong.push(`no app with ${t.copies} copies`);
+        if (t.buckets !== undefined && f.buckets.length !== t.buckets) wrong.push(`${f.buckets.length} buckets`);
+        if (t.queues !== undefined && f.queues.length !== t.queues) wrong.push(`${f.queues.length} queues`);
+        if (t.alerts && !f.alerts) wrong.push('no alarms');
+        if (t.has && !b.yaml.includes(t.has)) wrong.push(`missing ${t.has}`);
+      }
+      if (!wrong.length) good++;
+      console.log(`${wrong.length ? 'MISS' : 'ok  '} ${t.says.join(' → ').replace(/\s+/g, ' ').slice(0, 110)}${wrong.length ? ` · ${wrong.join('; ')}` : ''}`);
+    }
+    console.log(`Templates right: ${good}/${set.templates.length}`);
   }
   const lowOn = Math.min(...on), highOff = Math.max(...off);
   console.log(`\nRetrieval: right doc in the top 5 for ${hits}/${withSource}`);

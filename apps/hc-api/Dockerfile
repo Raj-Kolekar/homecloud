@@ -32,6 +32,8 @@ COPY aws/cfn ./aws/cfn
 ENV KNOWLEDGE_DIR=/app/knowledge
 COPY README.md CLAUDE.md ./knowledge/
 COPY docs/adr ./knowledge/docs/adr
+COPY docs/guide ./knowledge/docs/guide
+COPY docs/runbooks/backup-and-recovery.md docs/runbooks/health-sweep.md ./knowledge/docs/runbooks/
 COPY docs/02-tasks.md ./knowledge/docs/
 COPY docs/v2/00-v2-plan.md docs/v2/02-phase-plans.md ./knowledge/docs/v2/
 # /lb: the load balancer config hc-api writes for hc-lb (shared volume; owned by node so hc-api can write it)

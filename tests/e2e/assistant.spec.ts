@@ -1,5 +1,5 @@
 // Assistant on the throwaway stack (fake Ollama: word-count embeddings, scripted answers, a cold load takes 4 s).
-// Covers: setup, answers with sources, the "loading the model" notice, general mode, the help chat on every page
+// Covers: setup, formatted answers, the "loading the model" notice, general mode, the help chat on every page
 // (page context, warm-up, maximize), and that closing the chat mid-answer doesn't leave the Assistant busy.
 import { readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -25,7 +25,7 @@ async function ready(page: Page) {
   await expect(isReady).toBeVisible({ timeout: 40_000 });
 }
 
-test('assistant: answers with sources, says when the model is loading, general mode, new chat', async ({ page, api }) => {
+test('assistant: formatted answers, says when the model is loading, general mode, new chat', async ({ page, api }) => {
   await ready(page);
   await page.waitForTimeout(500);
   await unload(); // cold, like the first question after a quiet spell
@@ -33,8 +33,9 @@ test('assistant: answers with sources, says when the model is loading, general m
   await box.fill('Why does HomeCloud run inside WSL2 with Docker Engine?');
   await box.press('Enter');
   await expect(main(page).getByText(/Loading the model onto the GPU/)).toBeVisible();
-  await expect(main(page).getByText(/this is how HomeCloud does it/)).toBeVisible({ timeout: 15_000 });
-  await expect(main(page).getByText(/match \d+%/).first()).toBeVisible(); // numbered sources under the answer
+  await expect(main(page).getByText(/From the docs: this is/)).toBeVisible({ timeout: 15_000 });
+  await expect(main(page).locator('strong', { hasText: 'how HomeCloud does it' })).toBeVisible(); // formatted, not **stars**
+  await expect(main(page).getByText(/match \d+%|\[1\]/)).toHaveCount(0); // no source list (owner request)
   await expect(main(page).getByText(/Stopped/)).toHaveCount(0);
 
   // Warm now: no loading notice. A question the docs don't cover is answered in general mode, marked as such.
@@ -44,7 +45,7 @@ test('assistant: answers with sources, says when the model is loading, general m
   await expect(main(page).getByText(/Loading the model onto the GPU/)).toHaveCount(0);
 
   await main(page).getByRole('button', { name: 'New chat' }).click();
-  await expect(main(page).getByText(/this is how HomeCloud does it/)).toHaveCount(0);
+  await expect(main(page).getByText(/From the docs: this is/)).toHaveCount(0);
   expect(api.errors.filter((e) => !/Failed to load resource/.test(e))).toEqual([]);
 });
 

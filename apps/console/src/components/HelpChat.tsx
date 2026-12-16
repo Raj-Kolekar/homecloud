@@ -1,13 +1,13 @@
 // The floating "Ask HomeCloud" help chat on every Console page (ADR-0010). It sends the page you're on with
 // each question, so "what does this page do?" finds the right docs. Same conversation as the Assistant page.
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Maximize2, RotateCcw, Sparkles, X } from 'lucide-react';
 import type { AssistantStatus } from '@homecloud/shared';
 import { api } from '../api.ts';
 import { findItem } from '../nav.ts';
 import { usePoll } from '../poll.ts';
-import { ChatBubble, ChatInput, useAssistantChat, warmAssistant } from './assistant-chat.tsx';
+import { ChatBubble, ChatInput, ChatScroll, useAssistantChat, warmAssistant } from './assistant-chat.tsx';
 import { Button } from './ui.tsx';
 
 /** Questions that make sense on any page. */
@@ -20,10 +20,8 @@ export function HelpChat({ view, go, mobile }: { view: string; go: (k: string) =
   const label = item?.label ?? 'this page';
   const chat = useAssistantChat(page);
   const [st, setSt] = useState<AssistantStatus | null>(null);
-  const end = useRef<HTMLDivElement>(null);
   // Status only while the panel is open: a closed button costs no requests.
   usePoll(async (alive) => { if (!open) return; const s = await api<AssistantStatus>('/v1/assistant/status').catch(() => null); if (alive() && s) setSt(s); }, 60_000, [open]);
-  useEffect(() => { end.current?.scrollIntoView({ block: 'end' }); }, [chat.turns, open]);
   useEffect(() => {
     if (!open) return;
     warmAssistant();
@@ -58,7 +56,7 @@ export function HelpChat({ view, go, mobile }: { view: string; go: (k: string) =
         </div>
       ) : (
         <>
-          <div className="flex-1 min-h-0 overflow-y-auto p-3 grid gap-3 content-start">
+          <ChatScroll turns={chat.turns} className="flex-1"><div className="p-3 grid gap-3 content-start">
             {chat.turns.length === 0 && (
               <div className="grid gap-2 py-2">
                 <div className="text-[13px] text-muted">Hi! Ask about {label}, why HomeCloud works the way it does, or what's running, or just say hello. A local model on the laptop's GPU answers from HomeCloud's own docs.</div>
@@ -66,8 +64,7 @@ export function HelpChat({ view, go, mobile }: { view: string; go: (k: string) =
               </div>
             )}
             {chat.turns.map((t, i) => <ChatBubble key={i} t={t} compact />)}
-            <div ref={end} />
-          </div>
+          </div></ChatScroll>
           <ChatInput busy={chat.busy} onAsk={(q) => void chat.ask(q)} onStop={chat.stop} placeholder={`Ask about ${label}…`} autoFocus={!mobile} />
         </>
       )}

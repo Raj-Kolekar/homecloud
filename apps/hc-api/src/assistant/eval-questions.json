@@ -1,12 +1,14 @@
 {
-  "_about": "The Assistant's evaluation set (ADR-0010). source = doc label(s) that should be in the top 5 (any one counts: several docs genuinely cover some topics); facts = words the answer should contain; offTopic = must score below the gate, so it gets the short general answer instead of the docs. Run: node src/cli.ts assistant-eval [--answers]",
+  "_about": "The Assistant's evaluation set (ADR-0010). source = doc label(s) that should be in the top 5 (any one counts: several docs genuinely cover some topics); facts = words the answer should contain; offTopic = must score below the gate, so it gets the short general answer instead of the docs. templates = conversations that must give a valid stack template running exactly these roles. Run: node src/cli.ts assistant-eval [--answers]",
   "questions": [
     {
       "q": "What happens when an instance keeps crashing?",
       "source": [
         "Project rules (CLAUDE.md)",
         "Phase plans",
-        "Tasks and status"
+        "Tasks and status",
+        "Guide: compute",
+        "Guide: troubleshooting"
       ],
       "facts": [
         "5"
@@ -17,7 +19,9 @@
       "source": [
         "Project rules (CLAUDE.md)",
         "Phase plans",
-        "Tasks and status"
+        "Tasks and status",
+        "Guide: compute",
+        "Guide: troubleshooting"
       ],
       "facts": [
         "10"
@@ -171,6 +175,80 @@
       ]
     },
     {
+      "q": "How do I open my service in the browser?",
+      "source": "Guide: compute",
+      "facts": [
+        "8088"
+      ]
+    },
+    {
+      "q": "Which instance sizes are there?",
+      "source": "Guide: compute",
+      "facts": [
+        "t.small"
+      ]
+    },
+    {
+      "q": "Why does my website not reach the database by name?",
+      "source": [
+        "Guide: compute",
+        "Guide: templates",
+        "Guide: troubleshooting"
+      ],
+      "facts": [
+        "subnet"
+      ]
+    },
+    {
+      "q": "What properties does HC::EC2::Instance need in a template?",
+      "source": "Guide: templates",
+      "facts": [
+        "SubnetId"
+      ]
+    },
+    {
+      "q": "How do I deploy a template from the terminal?",
+      "source": [
+        "Guide: cli",
+        "Guide: templates"
+      ],
+      "facts": [
+        "hc stack deploy"
+      ]
+    },
+    {
+      "q": "How do I share a file from a bucket?",
+      "source": "Guide: storage",
+      "facts": [
+        "link"
+      ]
+    },
+    {
+      "q": "How do I invite someone with read-only access?",
+      "source": "Guide: users and security",
+      "facts": [
+        "invite"
+      ]
+    },
+    {
+      "q": "How do I get an alarm on my phone?",
+      "source": "Guide: monitoring",
+      "facts": [
+        "ntfy"
+      ]
+    },
+    {
+      "q": "How do I use a secret in an environment variable?",
+      "source": [
+        "Guide: app services",
+        "Guide: compute",
+        "Guide: templates"
+      ],
+      "facts": [
+        "secret:"
+      ]
+    },
+    {
       "q": "Is everything healthy right now?",
       "live": true
     },
@@ -201,6 +279,115 @@
     {
       "q": "Translate good morning into Spanish",
       "offTopic": true
+    }
+  ],
+  "templates": [
+    {
+      "says": [
+        "can you build a template stack for HC launching a instnace for running a simple light website db to store data.",
+        "yes",
+        "I wanted stack for homecloud not for AWS",
+        "yes, please give me code"
+      ],
+      "roles": [
+        "website",
+        "postgres"
+      ]
+    },
+    {
+      "says": [
+        "Build a stack template for a website with a database",
+        "make it 3 copies and add a bucket for photos"
+      ],
+      "roles": [
+        "website",
+        "postgres"
+      ],
+      "copies": 3,
+      "buckets": 1
+    },
+    {
+      "says": [
+        "Build a stack template for a website with a database",
+        "remove the database"
+      ],
+      "roles": [
+        "website"
+      ]
+    },
+    {
+      "says": [
+        "create a 3-tier stack: web, api and postgres, with alarms"
+      ],
+      "roles": [
+        "api",
+        "postgres",
+        "website"
+      ],
+      "alerts": true
+    },
+    {
+      "says": [
+        "write a template with an api, a redis cache, a worker and a jobs queue"
+      ],
+      "roles": [
+        "api",
+        "redis",
+        "worker"
+      ],
+      "queues": 1
+    },
+    {
+      "says": [
+        "generate yaml to run ghcr.io/raj/shop:1.4.2 on port 3000 with 2 copies and t.small"
+      ],
+      "roles": [
+        "website"
+      ],
+      "copies": 2,
+      "has": "ghcr.io/raj/shop:1.4.2"
+    },
+    {
+      "says": [
+        "give me a stack with just an S3 bucket for backups"
+      ],
+      "roles": [],
+      "buckets": 1
+    },
+    {
+      "says": [
+        "convert this to homecloud\nResources:\n  Web:\n    Type: AWS::EC2::Instance\n    Properties: { InstanceType: t3.micro, ImageId: ami-123 }\n  Db:\n    Type: AWS::RDS::DBInstance\n    Properties: { Engine: postgres }\n  Files:\n    Type: AWS::S3::Bucket"
+      ],
+      "roles": [
+        "postgres",
+        "website"
+      ],
+      "buckets": 1
+    },
+    {
+      "says": [
+        "I need a stack for one ubuntu machine"
+      ],
+      "roles": [
+        "ubuntu"
+      ]
+    },
+    {
+      "says": [
+        "creat me yaml templete stack for nodejs app wit databse"
+      ],
+      "roles": [
+        "postgres",
+        "website"
+      ]
+    },
+    {
+      "says": [
+        "make a stack that runs an AI model on the GPU"
+      ],
+      "roles": [
+        "ai-model"
+      ]
     }
   ]
 }

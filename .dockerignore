@@ -4,6 +4,9 @@
 docs
 # The Assistant's knowledge (copied into the hc-api image)
 !docs/adr
+!docs/guide
+!docs/runbooks/backup-and-recovery.md
+!docs/runbooks/health-sweep.md
 !docs/v2/00-v2-plan.md
 !docs/v2/02-phase-plans.md
 !docs/02-tasks.md

@@ -20,7 +20,7 @@ export async function fakeOllama(o: { models?: string[]; loadMs?: number } = {})
   let epoch = 0; // bumped by /__unload, so a load still in flight doesn't mark the model loaded afterwards
   const models = new Set(o.models ?? []);
   const loaded = new Set<string>();
-  const calls = { chat: 0, embed: 0, load: 0, lastChat: null as null | { messages: { role: string; content: string }[]; tools?: unknown[] } };
+  const calls = { chat: 0, embed: 0, load: 0, form: 0, lastChat: null as null | { messages: { role: string; content: string }[]; tools?: unknown[]; format?: unknown } };
   const body = async (req: import('node:http').IncomingMessage) => { let s = ''; for await (const c of req) s += c; return s ? JSON.parse(s) : {}; };
   const server = createServer(async (req, res) => {
     const url = req.url ?? '';
@@ -49,13 +49,18 @@ export async function fakeOllama(o: { models?: string[]; loadMs?: number } = {})
       loaded.add(b.model);
       const msgs = b.messages as { role: string; content: string }[];
       const q = [...msgs].reverse().find((m) => m.role === 'user')?.content ?? '';
+      // A structured answer was asked for: the template form. Like the real model, it gets the role of a website wrong.
+      if (b.format) {
+        calls.form++;
+        return json({ message: { role: 'assistant', content: JSON.stringify({ name: 'template-stack', apps: [{ name: 'web', role: 'api', image: '', port: 0, copies: /3 copies/.test(q) ? 3 : 1, size: 'auto' }, { name: 'db', role: 'postgres', image: '', port: 0, copies: 1, size: 'auto' }], buckets: ['extra'], queues: [], parameters: [], secrets: [], featureFlags: [], alerts: false }) }, done: true, eval_count: 90 });
+      }
       const toolResult = msgs.find((m) => m.role === 'tool');
       res.writeHead(200, { 'content-type': 'application/x-ndjson' });
       if (b.tools && !toolResult && /healthy|running|status/i.test(q)) {
         res.write(`${JSON.stringify({ message: { role: 'assistant', content: '', tool_calls: [{ function: { name: 'platform_status', arguments: {} } }] }, done: true, eval_count: 3 })}\n`);
         return res.end();
       }
-      const text = toolResult ? `Here is what the platform says: ${toolResult.content.slice(0, 60)}` : 'From the docs: this is how HomeCloud does it [1].';
+      const text = toolResult ? `Here is what the platform says: ${toolResult.content.slice(0, 60)}` : 'From the docs: this is **how HomeCloud does it** [1].';
       for (const w of text.split(/(?<= )/)) res.write(`${JSON.stringify({ message: { role: 'assistant', content: w }, done: false })}\n`);
       res.write(`${JSON.stringify({ message: { role: 'assistant', content: '' }, done: true, eval_count: 12 })}\n`);
       return res.end();
