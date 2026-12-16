@@ -1,9 +1,9 @@
 // Pages: Buckets (S3 via Garage) and Volumes (EBS-style disks for instances).
 // Rules from CLAUDE.md: poll only through usePoll, forms explain every problem, phones get cards.
 import { useRef, useState } from 'react';
-import { Database, Download, FolderOpen, HardDrive, History, Images, KeyRound, Link2, List, Plus, RotateCcw, Trash2, Upload } from 'lucide-react';
+import { Database, Download, FolderOpen, FolderPlus, HardDrive, History, Images, KeyRound, Link2, List, Plus, RotateCcw, Trash2, Upload } from 'lucide-react';
 import {
-  checkBucketName, checkMountPath, checkName, formatSize, isHeicName, isImageName, SHARE_EXPIRY, VERSION_KEEP,
+  checkBucketName, checkFolderName, checkMountPath, checkName, formatSize, isHeicName, isImageName, SHARE_EXPIRY, VERSION_KEEP,
   type BucketView, type DeletedObjectView, type InstanceView, type ObjectListView, type ObjectVersionView, type ObjectView, type ShareExpiry, type ShareLinkView, type StorageStatus, type VolumeView,
 } from '@homecloud/shared';
 import { api } from '../api.ts';
@@ -163,6 +163,7 @@ function Objects({ b, onChange }: { b: BucketView; onChange: () => void }) {
   const [share, setShare] = useState<string | null>(null);
   const [versionsOf, setVersionsOf] = useState<string | null>(null);
   const [open, setOpen] = useState<number | null>(null);
+  const [newFolder, setNewFolder] = useState(false);
   const [view, setViewState] = useState<'gallery' | 'list' | null>(() => localStorage.getItem(`hc-bucket-view:${b.name}`) as 'gallery' | 'list' | null);
   const input = useRef<HTMLInputElement>(null);
   const narrow = useWidth() < 640;
@@ -216,6 +217,14 @@ function Objects({ b, onChange }: { b: BucketView; onChange: () => void }) {
     onConfirm: async () => { await api(`/v1/buckets/${b.name}/object?key=${encodeURIComponent(o.key)}`, { method: 'DELETE' }); toast(`Deleted ${o.name}`); after?.(); reload(); onChange(); },
   });
 
+  const removeFolder = () => confirm({
+    title: `Delete the folder ${crumbs.at(-1)}?`, danger: true, confirmLabel: 'Delete folder', body: 'It is empty, so no files are lost.',
+    onConfirm: async () => {
+      await api(`/v1/buckets/${b.name}/folders?prefix=${encodeURIComponent(prefix)}`, { method: 'DELETE' });
+      toast(`Deleted ${crumbs.at(-1)}`); setPrefix(crumbs.slice(0, -1).map((c) => `${c}/`).join('')); onChange();
+    },
+  });
+
   const crumbs = prefix.split('/').filter(Boolean);
   const others = (list?.objects.length ?? 0) - photos.length;
   return (
@@ -228,9 +237,12 @@ function Objects({ b, onChange }: { b: BucketView; onChange: () => void }) {
         </div>
         <Segmented value={shown} onChange={setView} options={[{ value: 'gallery', label: <span className="inline-flex items-center gap-1.5"><Images size={13} />Photos</span> }, { value: 'list', label: <span className="inline-flex items-center gap-1.5"><List size={13} />List</span> }]} />
         <input ref={input} type="file" multiple className="hidden" onChange={(e) => void upload(e.target.files)} />
+        <Button disabled={!list || !!up} onClick={() => setNewFolder(true)}><FolderPlus size={14} />Create folder</Button>
         <Button variant="primary" disabled={!!up} onClick={() => input.current?.click()}><Upload size={14} />{up ? `Uploading ${up.of > 1 ? `${up.n}/${up.of} · ` : ''}${up.pct}%` : 'Upload files'}</Button>
       </Card>
       {up && <Card className="!py-2.5"><div className="text-[12.5px] mb-1.5">Uploading <b>{up.name}</b>{up.of > 1 ? ` (${up.n} of ${up.of})` : ''}: {up.pct}%</div><div className="h-2 rounded-full bg-surface3 overflow-hidden"><div className="h-full bg-accent transition-[width]" style={{ width: `${up.pct}%`, background: 'var(--accent)' }} /></div></Card>}
+      {newFolder && <CreateFolder bucket={b.name} prefix={prefix} taken={list?.prefix === prefix ? list.folders.map((f) => f.slice(prefix.length, -1)) : []}
+        onClose={() => setNewFolder(false)} onDone={(p) => { setNewFolder(false); setPrefix(p); onChange(); }} />}
       {share && <ShareDialog bucket={b.name} objectKey={share} onClose={() => setShare(null)} />}
       {versionsOf && <Versions b={b} objectKey={versionsOf} onClose={() => setVersionsOf(null)} onChange={() => { reload(); onChange(); }} />}
       {open !== null && photos[open] && (
@@ -239,7 +251,12 @@ function Objects({ b, onChange }: { b: BucketView; onChange: () => void }) {
           onVersions={b.versioning ? (o) => { setOpen(null); setVersionsOf(o.key); } : null}
           onDelete={(o) => remove(o, () => setOpen((i) => (i === null ? null : photos.length <= 1 ? null : Math.min(i, photos.length - 2))))} />
       )}
-      {!list ? <Skeleton className="h-32" /> : list.folders.length + list.objects.length === 0 ? (
+      {!list || list.prefix !== prefix ? <Skeleton className="h-32" /> : list.folders.length + list.objects.length === 0 ? prefix ? (
+        <Card className="flex flex-wrap items-center gap-3 text-muted">
+          <span className="flex-1 min-w-[200px]">This folder is empty. Upload files to put them in here.</span>
+          <Button small onClick={removeFolder}><Trash2 size={13} />Delete folder</Button>
+        </Card>
+      ) : (
         <Card className="text-muted">Nothing here yet. Upload photos or files, or use <span className="font-mono">aws s3 cp</span> (Access keys tab).</Card>
       ) : shown === 'gallery' ? (
         <Card>
@@ -282,6 +299,27 @@ function Objects({ b, onChange }: { b: BucketView; onChange: () => void }) {
         </Card>
       )}
     </>
+  );
+}
+
+function CreateFolder({ bucket, prefix, taken, onClose, onDone }: { bucket: string; prefix: string; taken: string[]; onClose: () => void; onDone: (prefix: string) => void }) {
+  const { toast } = useApp();
+  const [name, setName] = useState('');
+  const [busy, setBusy] = useState(false);
+  const c = checkFolderName(name, prefix, taken);
+  async function submit() {
+    setBusy(true);
+    try { const r = await api<{ prefix: string }>(`/v1/buckets/${bucket}/folders`, { method: 'POST', body: { prefix, folder: name } }); toast(`Created ${name}`); onDone(r.prefix); }
+    catch (e) { toast((e as Error).message, 'error'); setBusy(false); }
+  }
+  return (
+    <SlideOver title="Create folder" sub="Keeps files in a bucket together, for example by trip or year." onClose={onClose}
+      footer={<FormFooter problem={c.error && `Name: ${c.error}`}><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={busy || !c.ok} onClick={submit}>{busy ? 'Creating…' : 'Create folder'}</Button></FormFooter>}>
+      <Field label="Name" hint={<>It will be at <span className="font-mono break-all">s3://{bucket}/{prefix}{name || '<name>'}/</span></>} error={name ? c.error : null}>
+        <input autoFocus value={name} placeholder="trip-2026" onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && c.ok && !busy) void submit(); }} aria-invalid={!!(name && c.error)} className={fieldCls(name ? c.error : null)} />
+      </Field>
+      <div className="text-[12px] text-muted">A folder can't be renamed later, like on AWS. AWS: an S3 folder (a key prefix ending in "/")</div>
+    </SlideOver>
   );
 }
 

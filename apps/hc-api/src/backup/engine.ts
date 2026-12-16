@@ -260,6 +260,10 @@ export async function restoreTo(t: Target, passphrase: string, runId: string, ou
     for (const o of list) {
       const file = normalize(join(base, o.k));
       if (!file.startsWith(base + sep)) { log(`  skipped odd object name ${JSON.stringify(o.k)}`); continue; } // no ../ escapes
+      if (o.k.endsWith('/')) { // an empty folder (0-byte object); it can't be opened as a file
+        if (o.size === 0) mkdirSync(file, { recursive: true }); else log(`  skipped ${JSON.stringify(o.k)}: a file can't have a name ending in "/"`);
+        continue;
+      }
       mkdirSync(dirname(file), { recursive: true });
       const r = await getDecrypted(t, objKey(o.id), master, createWriteStream(file));
       if (o.sha && r.sha256 !== o.sha) throw new Error(`${b}/${o.k}: hash differs`);

@@ -6,7 +6,7 @@ import { buildApp } from '../src/app.ts';
 import { openDb } from '../src/db.ts';
 import { HostStore } from '../src/hoststore.ts';
 import { hashPassword, totp } from '../src/auth/crypto.ts';
-import { checkBucketName, checkMountPath } from '@homecloud/shared';
+import { checkBucketName, checkFolderName, checkMountPath } from '@homecloud/shared';
 import type { Config } from '../src/config.ts';
 import { asDocker, fakeDocker } from './fake-docker.ts';
 import { createServer } from 'node:http';
@@ -275,5 +275,48 @@ test('bucket object count: only the user\'s files, not thumbnails, previews or s
     const gone = await drop();
     assert.equal(gone.statusCode, 200, gone.body);
     assert.deepEqual(await get('/v1/buckets'), []);
+  } finally { await g.close(); }
+});
+
+test('folders: create (also nested), not counted as files, only empty ones can be deleted', async () => {
+  const { fakeGarage } = await import('../../../tests/e2e/fake-garage.ts');
+  const g = await fakeGarage();
+  try {
+    const { app, h, post, get } = await stack({ adminUrl: g.adminUrl, s3Url: g.s3Url, adminToken: 'a'.repeat(32), keyId: `GK${'1'.repeat(24)}`, secret: 'b'.repeat(64) });
+    const put = (key: string) => app.inject({ method: 'PUT', url: `/v1/buckets/pics/objects?key=${encodeURIComponent(key)}`, headers: { ...h, 'content-type': 'application/octet-stream', 'content-length': '4' }, payload: 'data' });
+    const make = (folder: string, prefix = '') => post('/v1/buckets/pics/folders', { folder, prefix });
+    const drop = (prefix: string) => app.inject({ method: 'DELETE', url: `/v1/buckets/pics/folders?prefix=${encodeURIComponent(prefix)}`, headers: h });
+    const look = async (prefix = '') => { const r = await get(`/v1/buckets/pics/objects?prefix=${encodeURIComponent(prefix)}`); return [r.folders, r.objects.map((o: { name: string }) => o.name)]; };
+    const count = async () => (await get('/v1/buckets'))[0].objects;
+    await post('/v1/buckets', { name: 'pics' });
+
+    assert.equal((await make('Goa trip')).json().prefix, 'Goa trip/');
+    assert.equal((await make('day 1', 'Goa trip/')).statusCode, 200);
+    assert.deepEqual(await look(), [['Goa trip/'], []]);
+    assert.deepEqual(await look('Goa trip/'), [['Goa trip/day 1/'], []], 'the folder itself is not listed as a file');
+    assert.equal(await count(), 0, 'empty folders are not files');
+
+    await put('notes');
+    await put('Goa trip/day 1/a.txt');
+    assert.equal(await count(), 2);
+    assert.match((await make('Goa trip')).json().error, /already a folder called "Goa trip"/);
+    assert.match((await make('notes')).json().error, /already a file called "notes"/);
+    for (const bad of ['', ' x', 'a/b', '..', '.hc', 'x'.repeat(101)]) assert.equal((await make(bad)).statusCode, 400, bad);
+    for (const bad of ['Goa trip', '/a/', '../', 'a/../', 'a//', '.hc/']) assert.equal((await make('x', bad)).statusCode, 400, bad);
+
+    assert.match((await drop('Goa trip/day 1/')).json().error, /isn't empty/);
+    assert.equal((await drop('')).statusCode, 400);
+    assert.equal((await drop('.hc/')).statusCode, 400);
+    await app.inject({ method: 'DELETE', url: `/v1/buckets/pics/object?key=${encodeURIComponent('Goa trip/day 1/a.txt')}`, headers: h });
+    assert.deepEqual(await look('Goa trip/'), [['Goa trip/day 1/'], []], 'the folder stays when its last file goes');
+    assert.equal((await drop('Goa trip/day 1/')).statusCode, 200);
+    assert.deepEqual(await look('Goa trip/'), [[], []]);
+
+    // An empty folder doesn't keep a bucket from being deleted.
+    await app.inject({ method: 'DELETE', url: '/v1/buckets/pics/object?key=notes', headers: h });
+    assert.equal((await app.inject({ method: 'DELETE', url: '/v1/buckets/pics', headers: h })).statusCode, 200);
+
+    assert.equal(checkFolderName('2026', '', ['2026']).ok, false);
+    assert.equal(checkFolderName('.hc', 'a/').ok, true, 'only reserved at the top');
   } finally { await g.close(); }
 });

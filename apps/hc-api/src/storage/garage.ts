@@ -178,6 +178,12 @@ export class Garage {
     if (!r.ok) throw new GarageError(r.status, 'PutFailed', 'upload failed');
   }
 
+  /** An empty folder, the way S3 consoles make one: a 0-byte object ending in "/". */
+  async putFolder(bucket: string, key: string): Promise<void> {
+    const r = await this.s('PUT', bucket, key, { body: Buffer.alloc(0), headers: { 'content-type': 'application/x-directory' } });
+    if (!r.ok) throw new GarageError(r.status, 'PutFailed', 'could not create the folder');
+  }
+
   /** Streams the object (null if it doesn't exist). */
   async get(bucket: string, key: string): Promise<Response | null> {
     const r = await this.s('GET', bucket, key, { timeoutMs: 30 * 60_000 });

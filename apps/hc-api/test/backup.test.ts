@@ -3,7 +3,7 @@
 process.env.LOG_LEVEL = 'silent';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, existsSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, existsSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Readable, Writable } from 'node:stream';
@@ -56,6 +56,7 @@ function world() {
   const objects = new Map<string, { body: Buffer; lm: string }>([
     ['photos/cat.jpg', { body: Buffer.from('meow'.repeat(100)), lm: '2026-12-01T10:00:00Z' }],
     ['docs/notes.txt', { body: Buffer.from('hello'), lm: '2026-12-02T10:00:00Z' }],
+    ['trips/2026/', { body: Buffer.alloc(0), lm: '2026-12-02T10:00:00Z' }], // an empty folder
     ['../escape.txt', { body: Buffer.from('nope'), lm: '2026-12-02T10:00:00Z' }],
   ]);
   const garage = {
@@ -79,7 +80,7 @@ test('backup run: db + KMS + volume + bucket; second run reuses unchanged object
     const cfg = { volumes: ['vol-0000aaaa', 'vol-gone'], buckets: ['photos'], at: '02:00', keepRuns: 2 };
     const r1 = await runBackup(w.deps, w.t, k.key, k.kdf, cfg, 'manual');
     assert.deepEqual(r1.items.map((i) => i.kind), ['db', 'kms', 'volume', 'bucket']);
-    assert.equal(r1.items[3]!.newObjects, 3);
+    assert.equal(r1.items[3]!.newObjects, 4);
     assert.deepEqual(w.docker.archives.map((a) => a.split(':')[1]), ['/data', '/v']);
     assert.equal(w.docker.helpers.size, 0, 'helper container removed');
     const stored = [...w.cloud.s3.keys()];
@@ -123,6 +124,7 @@ test('backup run: db + KMS + volume + bucket; second run reuses unchanged object
     assert.equal((restored.prepare('SELECT username FROM users').get() as { username: string }).username, 'tester');
     restored.close();
     assert.equal(readFileSync(join(out, 'buckets', 'photos', 'docs', 'new.txt'), 'utf8'), 'fresh');
+    assert.ok(statSync(join(out, 'buckets', 'photos', 'trips', '2026')).isDirectory(), 'an empty folder comes back as a folder');
     assert.ok(existsSync(join(out, 'kms-data.tar')) && existsSync(join(out, 'volumes', 'vol-0000aaaa.tar')));
     assert.ok(!existsSync(join(w.dir, 'restore', 'buckets', 'escape.txt')));
     assert.ok(log.some((l) => l.includes('skipped odd object name')));

@@ -38,6 +38,15 @@ files use the aws CLI. Each file has buttons to download, share and delete it.
 Delete removes the file for good, unless versioning is on for the bucket. With versioning on it moves to **Recently
 deleted** on the Settings tab for 30 days.
 
+## Create a folder in a bucket
+Open a HomeCloud bucket, tab **Objects**, and press **Create folder**. HomeCloud opens the new folder; **Upload files** then
+puts files inside it. Open a folder first to create another one inside it.
+
+- To delete a folder, delete what is in it, open it and press **Delete folder**. HomeCloud never deletes files in bulk.
+- A folder can't be renamed. With the aws CLI you can move its files: `aws s3 mv --recursive s3://photos/old/ s3://photos/new/`.
+- A folder you didn't create with **Create folder** (for example one made by `aws s3 cp`) disappears with its last file, as on AWS.
+
+## Object list and count
 The list shows the first 500 files of a folder. Uploads made with the aws CLI can take up to 30 seconds to change the
 bucket's object count and size. Read-only users see the file names but can't open or download files.
 

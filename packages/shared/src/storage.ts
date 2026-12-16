@@ -35,7 +35,7 @@ export type ShareExpiry = keyof typeof SHARE_EXPIRY;
 
 export interface BucketView {
   name: string; id: string; createdAt: number; quotaBytes: number | null;
-  /** The user's own files. HomeCloud's hidden ones (thumbnails, saved copies) are not counted here. */
+  /** The user's own files. HomeCloud's hidden ones (thumbnails, saved copies) and empty folders are not counted here. */
   objects: number;
   /** Saved copies of replaced or deleted files (versioning). */
   versions: number;
@@ -48,6 +48,22 @@ export interface BucketView {
 
 /** HomeCloud's own files inside a bucket: saved versions and thumbnails. Hidden from listings, never uploadable. */
 export const HIDDEN_PREFIX = '.hc/';
+/** A folder in S3 is only a shared start of file names. An empty one is kept as a 0-byte object ending in "/". */
+export const isFolderMarker = (o: { key: string; size: number }) => o.key.endsWith('/') && o.size === 0;
+/** A new folder inside `prefix` ('' = the top of the bucket). `taken` = folder names already there. */
+export function checkFolderName(name: string, prefix = '', taken: readonly string[] = []): { ok: boolean; error: string | null } {
+  const bad = (error: string) => ({ ok: false, error });
+  if (!name.trim()) return bad('Enter a folder name.');
+  if (name !== name.trim()) return bad('No space at the start or end.');
+  if (name.includes('/')) return bad('No "/" in the name. Create one folder, open it, then create the next inside it.');
+  if (name === '.' || name === '..') return bad('"." and ".." can\'t be folder names.');
+  if (/[\u0000-\u001f\u007f\\]/.test(name)) return bad('Use letters, digits, spaces and normal punctuation (no "\\").');
+  if (name.length > 100) return bad('Keep it to 100 characters or fewer.');
+  if (new TextEncoder().encode(`${prefix}${name}/`).length > 900) return bad('This folder is too deep: the whole path must stay under 900 characters.');
+  if (`${prefix}${name}/` === HIDDEN_PREFIX) return bad(`"${name}" is reserved for HomeCloud's versions and thumbnails.`);
+  if (taken.includes(name)) return bad(`There is already a folder called "${name}" here.`);
+  return { ok: true, error: null };
+}
 /** How many old copies of a file are kept, and for how long. */
 export const VERSION_KEEP = { max: 10, days: 30 } as const;
 export interface ObjectVersionView { id: string; size: number; savedAt: number }

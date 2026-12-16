@@ -2,7 +2,7 @@
 import { Readable } from 'node:stream';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
-import { checkBucketName, formatMem, formatSize, HIDDEN_PREFIX, SHARE_EXPIRY, VERSION_KEEP, type BucketView, type DeletedObjectView, type ObjectListView, type ObjectVersionView, type StorageStatus } from '@homecloud/shared';
+import { checkBucketName, checkFolderName, formatMem, formatSize, HIDDEN_PREFIX, isFolderMarker, SHARE_EXPIRY, VERSION_KEEP, type BucketView, type DeletedObjectView, type ObjectListView, type ObjectVersionView, type StorageStatus } from '@homecloud/shared';
 import type { Docker } from '../docker.ts';
 import { HttpError } from '../net/store.ts';
 import type { ComputeStore } from '../compute/store.ts';
@@ -78,8 +78,11 @@ export function registerStorageRoutes(app: FastifyInstance, d: StorageDeps): { s
     const hit = ownFiles.get(id);
     if (hit && hit.objects === objects && hit.bytes === bytes) return hit;
     const at = gen;
-    const keys = objects ? (await need().listAll(name, HIDDEN_PREFIX)).map((o) => o.key) : [];
-    const own = { objects, bytes, hidden: keys.length, versions: keys.filter((k) => k.startsWith(VERSIONS)).length };
+    // Up to 1000 objects the whole bucket fits in one request, so empty folders can be left out as well. In a bigger
+    // bucket only .hc/ is listed and each empty folder counts as an object, as on AWS.
+    const list = objects === 0 ? [] : await need().listAll(name, objects <= 1000 ? '' : HIDDEN_PREFIX);
+    const hidden = list.filter((o) => o.key.startsWith(HIDDEN_PREFIX) || isFolderMarker(o)).length;
+    const own = { objects, bytes, hidden, versions: list.filter((o) => o.key.startsWith(VERSIONS)).length };
     if (at === gen) ownFiles.set(id, own);
     return own;
   };
@@ -142,12 +145,12 @@ export function registerStorageRoutes(app: FastifyInstance, d: StorageDeps): { s
     const b = await bucket(name);
     // Asked from Garage now, not from the cached list: a file just uploaded with the aws CLI must count.
     const all = await need().listAll(name).catch((e) => { throw friendly(e); });
-    const files = all.filter((o) => !o.key.startsWith(HIDDEN_PREFIX)).length;
+    const files = all.filter((o) => !o.key.startsWith(HIDDEN_PREFIX) && !isFolderMarker(o)).length;
     const saved = all.filter((o) => o.key.startsWith(VERSIONS)).length;
     if (files) throw new HttpError(409, `${name} still has ${files} object(s). Delete them first; HomeCloud never deletes your files in bulk by accident.`);
     if (saved) throw new HttpError(409, `${name} has no files left, but ${saved} saved cop${saved === 1 ? 'y' : 'ies'} of old ones. Remove them first: Settings → Versioning → Remove all saved versions.`);
     try {
-      // Only thumbnails and previews can be left here, of files deleted with the aws CLI. They are no one's originals.
+      // Only empty folders can be left here, and thumbnails of files deleted with the aws CLI. They are no one's originals.
       for (const o of all) await need().del(name, o.key);
       for (const k of b.keys) await need().deleteKey(k.id);
       await need().deleteBucket(b.id);
@@ -172,6 +175,42 @@ export function registerStorageRoutes(app: FastifyInstance, d: StorageDeps): { s
         objects: r.objects.filter((o) => o.key !== q.prefix && !o.key.startsWith(HIDDEN_PREFIX)).map((o) => ({ key: o.key, name: o.key.slice(q.prefix.length), size: o.size, lastModified: Date.parse(o.lastModified) })),
       };
     } catch (e) { throw friendly(e); }
+  });
+
+  // ------------------------------------------------------------ folders
+  const Prefix = z.string().max(1024).refine((p) => p === '' || (p.endsWith('/') && !/^\/|(^|\/)\.\.?\/|\/\//.test(p) && !p.startsWith(HIDDEN_PREFIX)), 'not a folder path');
+  app.post('/v1/buckets/:name/folders', async (req) => {
+    const { name } = z.object({ name: BucketName }).parse(req.params);
+    const b = z.object({ prefix: Prefix.default(''), folder: z.string().max(1024) }).parse(req.body);
+    const c = checkFolderName(b.folder, b.prefix);
+    if (!c.ok) throw new HttpError(400, `Folder name: ${c.error}`);
+    await bucket(name);
+    const key = `${b.prefix}${b.folder}/`;
+    try {
+      const there = await need().list(name, key);
+      if (there.objects.length || there.prefixes.length) throw new HttpError(409, `There is already a folder called "${b.folder}" here.`);
+      // S3 allows a file and a folder with one name, but a disk doesn't: a restored backup couldn't hold both.
+      if (await need().exists(name, key.slice(0, -1))) throw new HttpError(409, `There is already a file called "${b.folder}" here.`);
+      await need().putFolder(name, key);
+    } catch (e) { throw friendly(e); }
+    audit(req, who(req), 'CreateFolder', name, 'OK', key);
+    await fresh();
+    return { ok: true, prefix: key };
+  });
+
+  /** Empty folders only: HomeCloud never deletes files in bulk. */
+  app.delete('/v1/buckets/:name/folders', async (req) => {
+    const { name } = z.object({ name: BucketName }).parse(req.params);
+    const { prefix } = z.object({ prefix: Prefix.refine((p) => p !== '', 'not a folder path') }).parse(req.query);
+    await bucket(name);
+    try {
+      const r = await need().list(name, prefix);
+      if (r.prefixes.length || r.objects.some((o) => o.key !== prefix || o.size > 0)) throw new HttpError(409, `${prefix} isn't empty. Delete what's inside first.`);
+      await need().del(name, prefix);
+    } catch (e) { throw friendly(e); }
+    audit(req, who(req), 'DeleteFolder', name, 'OK', prefix);
+    await fresh();
+    return { ok: true };
   });
 
   app.put('/v1/buckets/:name/objects', { bodyLimit: MAX_UPLOAD + 1 }, async (req) => {
