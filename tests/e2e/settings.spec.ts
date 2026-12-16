@@ -3,7 +3,7 @@ import { test, expect, open } from './helpers.ts';
 
 test('settings: password checks, wrong current password, this device listed', async ({ page }) => {
   await open(page, 'settings');
-  await expect(page.getByText('This device')).toBeVisible();
+  await expect(page.getByText('this device', { exact: true })).toBeVisible();
   const submit = page.getByRole('button', { name: 'Change password' });
   await expect(submit).toBeDisabled();
   await expect(page.getByRole('status').filter({ hasText: 'Current password: Enter your current password.' })).toBeVisible();

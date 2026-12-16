@@ -43,5 +43,18 @@ export function checkPassword(next: string, ctx: { username?: string; current?: 
   return { ok: true, error: null };
 }
 
-export interface AccountSession { id: string; current: boolean; createdAt: number; lastSeen: number }
-export interface AccountView { username: string; totpEnrolled: boolean; createdAt: number; idleMinutes: number; sessions: AccountSession[] }
+/** A browser you signed in with. `known` is false for a sign-in from before devices were recorded. */
+export interface AccountDevice {
+  id: string; label: string; name: string | null; current: boolean; known: boolean;
+  signedIn: boolean; signedInAt: number | null; firstSeen: number; lastSeen: number;
+}
+/** A signed-out device drops off the list after this many days without a sign-in. */
+export const DEVICE_KEEP_DAYS = 30;
+export const DEVICE_NAME_MAX = 40;
+/** The problem with a device name, or null. Empty is fine: the browser's own description is shown again. */
+export function deviceNameProblem(name: string): string | null {
+  if (name.length > DEVICE_NAME_MAX) return `Keep it to ${DEVICE_NAME_MAX} characters or fewer.`;
+  if (/[\u0000-\u001f\u007f]/.test(name)) return 'Use letters, digits and normal punctuation.';
+  return null;
+}
+export interface AccountView { username: string; totpEnrolled: boolean; createdAt: number; idleMinutes: number; devices: AccountDevice[] }

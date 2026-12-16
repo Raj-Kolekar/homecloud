@@ -26,7 +26,7 @@ const VIEWER_NO_READ = new Set(['/v1/buckets/:name/object', '/v1/buckets/:name/t
 // Changes a Read-only user may still make: their own sign-in and account, asking the Assistant, and checks that
 // don't change anything (reachability, template validate/preview).
 const VIEWER_MAY_POST = new Set([
-  '/v1/auth/logout', '/v1/auth/totp', '/v1/account/password', '/v1/account/sessions/sign-out-others', '/v1/account/sessions/:id',
+  '/v1/auth/logout', '/v1/auth/totp', '/v1/account/password', '/v1/account/sessions/sign-out-others', '/v1/account/devices/:id', '/v1/account/devices/:id/sign-out',
   '/v1/assistant/chat', '/v1/assistant/warm', '/v1/reachability', '/v1/stacks/validate', '/v1/stacks/preview',
 ]);
 
@@ -69,7 +69,7 @@ export function registerAccessRoutes(app: FastifyInstance, d: AccessDeps) {
     adminOnly(req);
     const t = d.liveSince();
     const rows = db.prepare(`SELECT u.id, u.username, u.totp_enrolled, u.created_at, COALESCE(a.role, 'admin') AS role, COALESCE(a.disabled, 0) AS disabled,
-      a.invited_by, (SELECT MAX(last_seen) FROM sessions s WHERE s.user_id = u.id) AS last_seen,
+      a.invited_by, (SELECT MAX(t) FROM (SELECT MAX(last_seen) AS t FROM sessions WHERE user_id = u.id UNION ALL SELECT MAX(last_seen) FROM devices WHERE user_id = u.id)) AS last_seen,
       (SELECT COUNT(*) FROM sessions s WHERE s.user_id = u.id AND s.totp_ok = 1 AND s.last_seen >= ? AND s.created_at >= ?) AS n
       FROM users u LEFT JOIN user_access a ON a.user_id = u.id ORDER BY u.created_at`).all(t.seen, t.created) as unknown as
       { id: number; username: string; totp_enrolled: number; created_at: number; role: Role; disabled: number; invited_by: string | null; last_seen: number | null; n: number }[];

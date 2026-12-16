@@ -265,6 +265,18 @@ const MIGRATIONS: string[] = [
      max_count INTEGER NOT NULL, target_cpu INTEGER NOT NULL, enabled INTEGER NOT NULL DEFAULT 1,
      last_scale_at INTEGER, last_reason TEXT, created_by TEXT NOT NULL, created_at INTEGER NOT NULL
    );`,
+  // 11 · Signed-in devices: one row per browser and user (key_hash = hash of its hc_device cookie), and which session
+  // runs on which. New tables only, so the previous version still works on this database after a rollback.
+  `CREATE TABLE devices (
+     id TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, key_hash TEXT NOT NULL,
+     label TEXT NOT NULL, name TEXT, created_at INTEGER NOT NULL, last_seen INTEGER NOT NULL,
+     UNIQUE (user_id, key_hash)
+   );
+   CREATE TABLE session_devices (
+     session_hash TEXT PRIMARY KEY REFERENCES sessions(id_hash) ON DELETE CASCADE,
+     device_id TEXT NOT NULL REFERENCES devices(id) ON DELETE CASCADE
+   );
+   CREATE INDEX session_devices_device ON session_devices (device_id);`,
 ];
 /** How many migrations this version has (CI labels images with it; the updater compares it with the live DB). */
 export const MIGRATION_COUNT = MIGRATIONS.length;

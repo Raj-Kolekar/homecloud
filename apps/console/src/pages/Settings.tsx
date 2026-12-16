@@ -1,7 +1,7 @@
 // Settings: profile, password, sessions, API keys, limits, notifications, theme and versions.
 import { useRef, useState } from 'react';
-import { BellRing, KeyRound, LogOut, Mail, Monitor, Palette, ShieldCheck, SlidersHorizontal, Terminal, Trash2 } from 'lucide-react';
-import { API_SCOPES, checkPassword, formatMem, type AccountView, type ApiKeyView, type HostView, type QuotaView } from '@homecloud/shared';
+import { BellRing, KeyRound, LogOut, Mail, Monitor, Palette, Pencil, ShieldCheck, SlidersHorizontal, Smartphone, Tablet, Terminal, Trash2 } from 'lucide-react';
+import { API_SCOPES, checkPassword, DEVICE_KEEP_DAYS, deviceNameProblem, formatMem, type AccountDevice, type AccountView, type ApiKeyView, type HostView, type QuotaView } from '@homecloud/shared';
 import { api } from '../api.ts';
 import { Button, Card, IconTile, PageHeader, Segmented, Skeleton, StatusPill } from '../components/ui.tsx';
 import { CopyButton } from '../components/copy.tsx';
@@ -25,6 +25,74 @@ function Section({ icon, title, sub, children }: { icon: React.ReactNode; title:
       </div>
       <Card className="min-w-0">{children}</Card>
     </section>
+  );
+}
+
+/** One row per browser. Signing in again on the same browser updates its row instead of adding one. */
+function DevicesSection({ acc, reload }: { acc: AccountView; reload: () => void }) {
+  const { toast, confirm } = useApp();
+  const others = acc.devices.filter((d) => d.signedIn && !d.current).length;
+  return (
+    <Section icon={<Monitor size={15} />} title="Your devices" sub={`Each browser you use is one device. Sign out one you don't recognise. Devices you haven't used for ${DEVICE_KEEP_DAYS} days drop off the list.`}>
+      <div className="grid gap-2">{acc.devices.map((d) => <DeviceRow key={d.id} d={d} reload={reload} />)}</div>
+      <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1 mt-3">
+        {others === 0 && <span className="text-[12px] text-faint">Only this device is signed in.</span>}
+        <Button disabled={others === 0} onClick={() => confirm({
+          title: 'Sign out everywhere else?', confirmLabel: 'Sign out others',
+          body: `The other ${others} signed-in device${others === 1 ? '' : 's'} will need your password and 2FA code again. This device stays signed in.`,
+          onConfirm: async () => { const r = await api<{ signedOut: number }>('/v1/account/sessions/sign-out-others', { method: 'POST' }); toast(`Signed out ${r.signedOut} other device(s)`); reload(); },
+        })}><LogOut size={14} />Sign out everywhere else</Button>
+      </div>
+    </Section>
+  );
+}
+
+function DeviceRow({ d, reload }: { d: AccountDevice; reload: () => void }) {
+  const { toast, confirm } = useApp();
+  const [name, setName] = useState<string | null>(null); // not null = renaming
+  const [busy, setBusy] = useState(false);
+  const problem = name === null ? null : deviceNameProblem(name.trim());
+  const title = d.name ?? d.label;
+  async function run(call: () => Promise<unknown>, done: string) {
+    setBusy(true);
+    try { await call(); toast(done); setName(null); reload(); } catch (e) { toast((e as Error).message, 'error'); } finally { setBusy(false); }
+  }
+  const save = () => void run(() => api(`/v1/account/devices/${d.id}`, { method: 'PUT', body: { name: name!.trim() } }), name!.trim() ? `Renamed to ${name!.trim()}` : 'Name removed');
+  const Icon = /phone/i.test(d.label) ? Smartphone : /tablet|iPad/i.test(d.label) ? Tablet : Monitor;
+  return (
+    <div className="flex flex-wrap items-center gap-2 rounded-lg border border-line bg-surface2 px-3 py-2">
+      <Icon size={16} className={d.signedIn ? 'text-muted' : 'text-faint'} />
+      {name !== null ? (
+        <form className="flex-1 min-w-[200px] flex flex-wrap items-start gap-2" onSubmit={(e) => { e.preventDefault(); if (!problem && !busy) save(); }}>
+          <div className="flex-1 min-w-[160px]">
+            <input autoFocus aria-label="Device name" aria-invalid={!!problem} className={fieldCls(problem)} value={name} placeholder={d.label} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') setName(null); }} />
+            {problem && <div className="text-[12px] text-red mt-1">{problem}</div>}
+          </div>
+          <Button small type="submit" variant="primary" disabled={busy || !!problem}>Save</Button>
+          <Button small type="button" onClick={() => setName(null)}>Cancel</Button>
+        </form>
+      ) : (
+        <>
+          <div className="flex-1 min-w-[180px]">
+            <div className="text-[12.5px] font-medium flex flex-wrap items-center gap-2">
+              <span className="break-words min-w-0">{title}</span>
+              {d.current ? <StatusPill tone="green">this device</StatusPill> : d.signedIn ? <StatusPill tone="green">signed in</StatusPill> : <StatusPill tone="muted">signed out</StatusPill>}
+            </div>
+            <div className="text-[11.5px] text-faint">
+              {d.name && <>{d.label} · </>}{d.signedIn && d.signedInAt !== null && <>signed in {ago(d.signedInAt)} · </>}last active {ago(d.lastSeen)}
+              {!d.known && ' · its name shows after the next sign-in'}
+            </div>
+          </div>
+          {d.known && <Button small aria-label={`Rename ${title}`} onClick={() => setName(d.name ?? '')}><Pencil size={13} />Rename</Button>}
+          {!d.current && d.signedIn && <Button small disabled={busy} onClick={() => void run(() => api(`/v1/account/devices/${d.id}/sign-out`, { method: 'POST' }), `Signed out ${title}`)}><LogOut size={13} />Sign out</Button>}
+          {!d.current && !d.signedIn && <Button small aria-label={`Remove ${title}`} onClick={() => confirm({
+            title: `Remove ${title} from the list?`, confirmLabel: 'Remove',
+            body: 'It is already signed out. If it signs in again, it shows up as a new device.',
+            onConfirm: () => run(() => api(`/v1/account/devices/${d.id}`, { method: 'DELETE' }), `Removed ${title}`),
+          })}><Trash2 size={13} />Remove</Button>}
+        </>
+      )}
+    </div>
   );
 }
 
@@ -55,26 +123,7 @@ export function SettingsPage({ theme, setTheme, go }: { theme: Theme; setTheme: 
 
           <ChangePassword username={acc.username} onDone={reload} />
 
-          <Section icon={<Monitor size={15} />} title="Signed-in devices" sub="Each browser you signed in with. Sign out one you don't recognise.">
-            <div className="grid gap-2">
-              {acc.sessions.map((s) => (
-                <div key={s.id} className="flex flex-wrap items-center gap-2 rounded-lg border border-line bg-surface2 px-3 py-2">
-                  <div className="flex-1 min-w-[180px]">
-                    <div className="text-[12.5px] font-medium flex items-center gap-2">{s.current ? 'This device' : 'Another device'} {s.current && <StatusPill tone="green">you</StatusPill>}</div>
-                    <div className="text-[11.5px] text-faint">signed in {ago(s.createdAt)} · last active {ago(s.lastSeen)} · <span className="font-mono">{s.id}</span></div>
-                  </div>
-                  {!s.current && <Button small onClick={() => api(`/v1/account/sessions/${s.id}`, { method: 'DELETE' }).then(() => { toast('Signed out that device'); reload(); }).catch((e) => toast((e as Error).message, 'error'))}><LogOut size={13} />Sign out</Button>}
-                </div>
-              ))}
-            </div>
-            <div className="flex justify-end mt-3">
-              <Button disabled={acc.sessions.length < 2} title={acc.sessions.length < 2 ? 'Only this device is signed in' : undefined} onClick={() => confirm({
-                title: 'Sign out everywhere else?', confirmLabel: 'Sign out others',
-                body: `The other ${acc.sessions.length - 1} device(s) will need your password and 2FA code again. This device stays signed in.`,
-                onConfirm: async () => { const r = await api<{ signedOut: number }>('/v1/account/sessions/sign-out-others', { method: 'POST' }); toast(`Signed out ${r.signedOut} other device(s)`); reload(); },
-              })}><LogOut size={14} />Sign out everywhere else</Button>
-            </div>
-          </Section>
+          <DevicesSection acc={acc} reload={reload} />
 
           <Section icon={<SlidersHorizontal size={15} />} title="Workload limits" sub="The most RAM and CPU your instances and services may use together.">
             {q ? (

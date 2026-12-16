@@ -7,7 +7,7 @@ import { z, ZodError } from 'zod';
 import {
   CommandResult, GiB, HostSnapshot, Limits, PLATFORM_SERVICES, PowerProfile, RESTARTABLE, type Restartable, type RestartReply,
   type AuditEntry, type CleanupPreview, type HostView, type PlatformHealthItem, type SessionInfo,
-  checkPassword, type AccountView, ENDPOINT_HOSTS, AGENT_CADENCE, type AgentPushReply,
+  checkPassword, deviceNameProblem, type AccountView, ENDPOINT_HOSTS, AGENT_CADENCE, type AgentPushReply,
 } from '@homecloud/shared';
 import { cached } from './cache.ts';
 import type { Config } from './config.ts';
@@ -47,6 +47,7 @@ import { registerUpdateRoutes } from './updates/routes.ts';
 import { registerAssistantRoutes } from './assistant/routes.ts';
 import { volumeName } from './storage/store.ts';
 import { accessOf, registerAccessRoutes, viewerRefusal } from './auth/access.ts';
+import { DEVICE_COOKIE, DEVICE_COOKIE_MAX_AGE, Devices } from './auth/devices.ts';
 import { DnsRecords, type DnsWorld } from './compute/dns.ts';
 import { AutoScaler, registerScalingRoutes } from './compute/autoscaling.ts';
 
@@ -109,17 +110,18 @@ export function buildApp({ config, db, store, docker, aws, awsClock }: Deps): Fa
       .run(Date.now(), actor, action, resource, result, req ? source(req) : null, detail ?? null);
   }
 
-  function cookieValue(req: FastifyRequest): string | null {
+  function cookieValue(req: FastifyRequest, name = COOKIE): string | null {
     const raw = req.headers.cookie ?? '';
     for (const part of raw.split(';')) {
       const [k, ...v] = part.trim().split('=');
-      if (k === COOKIE) return decodeURIComponent(v.join('='));
+      if (k === name) return decodeURIComponent(v.join('='));
     }
     return null;
   }
 
+  const cookieAttrs = ['Path=/', 'HttpOnly', 'SameSite=Strict', config.cookieSecure ? 'Secure' : ''].filter(Boolean).join('; ');
   function setCookie(reply: FastifyReply, token: string | null): void {
-    const attrs = ['Path=/', 'HttpOnly', 'SameSite=Strict', config.cookieSecure ? 'Secure' : ''].filter(Boolean).join('; ');
+    const attrs = cookieAttrs;
     reply.header('set-cookie', token ? `${COOKIE}=${token}; ${attrs}` : `${COOKIE}=; ${attrs}; Max-Age=0`);
   }
 
@@ -133,7 +135,10 @@ export function buildApp({ config, db, store, docker, aws, awsClock }: Deps): Fa
       db.prepare('DELETE FROM sessions WHERE id_hash = ?').run(session.id_hash);
       return null;
     }
-    if (now - session.last_seen > 60_000) db.prepare('UPDATE sessions SET last_seen = ? WHERE id_hash = ?').run(now, session.id_hash);
+    if (now - session.last_seen > 60_000) {
+      db.prepare('UPDATE sessions SET last_seen = ? WHERE id_hash = ?').run(now, session.id_hash);
+      devices.seen(session.id_hash, now);
+    }
     const user = db.prepare('SELECT * FROM users WHERE id = ?').get(session.user_id) as UserRow | undefined;
     if (user && accessOf(db, user.id).disabled) { // disabled by an admin: every session ends (ADR-0011)
       db.prepare('DELETE FROM sessions WHERE user_id = ?').run(user.id);
@@ -144,8 +149,9 @@ export function buildApp({ config, db, store, docker, aws, awsClock }: Deps): Fa
 
   /** Sessions last seen / started before these times have ended, even if their row is still there. */
   const liveSince = () => ({ seen: Date.now() - idleMs, created: Date.now() - SESSION_MAX_MS });
-  /** An ended session's row only went away when the same browser came back with its cookie, which it usually forgets
-   *  on close. Each user's newest row stays, for "last active" on the Users page. */
+  const devices = new Devices(db, liveSince);
+  /** An ended session's row would only go away when the same browser came back with its cookie, which it usually
+   *  forgets on close. Each user's newest row stays: "last active" for someone who signed in before devices existed. */
   function dropEndedSessions(): void {
     const t = liveSince();
     db.prepare(`DELETE FROM sessions WHERE (last_seen < ? OR created_at < ?)
@@ -353,6 +359,8 @@ export function buildApp({ config, db, store, docker, aws, awsClock }: Deps): Fa
     lastTotpStep.set(stepKey, step);
     totpStrikes.delete(stepKey);
     db.prepare('UPDATE sessions SET totp_ok = 1 WHERE id_hash = ?').run(req.session!.id_hash);
+    const device = devices.signedIn(user.id, req.session!.id_hash, cookieValue(req, DEVICE_COOKIE), String(req.headers['user-agent'] ?? ''));
+    reply.header('set-cookie', `${DEVICE_COOKIE}=${device}; ${cookieAttrs}; Max-Age=${DEVICE_COOKIE_MAX_AGE}`);
     failures.delete(key);
     failures.delete(`login:${req.ip}`);
     audit(req, user.username, 'SignIn', null, 'OK');
@@ -374,16 +382,12 @@ export function buildApp({ config, db, store, docker, aws, awsClock }: Deps): Fa
   });
 
   // ------------------------------------------------------------ account (Settings page)
-  // Sessions are shown by a short prefix of their hash; the token itself is never stored or shown.
-  const pubId = (h: string) => h.slice(0, 12);
   app.get('/v1/account', async (req): Promise<AccountView> => {
     const u = req.user!;
     const created = (db.prepare('SELECT created_at FROM users WHERE id = ?').get(u.id) as { created_at: number }).created_at;
-    const t = liveSince();
-    const rows = db.prepare('SELECT * FROM sessions WHERE user_id = ? AND totp_ok = 1 AND last_seen >= ? AND created_at >= ? ORDER BY last_seen DESC').all(u.id, t.seen, t.created) as unknown as SessionRow[];
     return {
       username: u.username, totpEnrolled: !!u.totp_enrolled, createdAt: created, idleMinutes: config.sessionIdleMin,
-      sessions: rows.map((s) => ({ id: pubId(s.id_hash), current: s.id_hash === req.session!.id_hash, createdAt: s.created_at, lastSeen: s.last_seen })),
+      devices: devices.list(u.id, req.session!.id_hash),
     };
   });
 
@@ -415,15 +419,37 @@ export function buildApp({ config, db, store, docker, aws, awsClock }: Deps): Fa
     return { ok: true, signedOut: out };
   });
 
-  app.delete('/v1/account/sessions/:id', async (req, reply) => {
+  // Only the caller's own devices: the row is looked up in their list first.
+  const ownDevice = (req: FastifyRequest) => {
     const { id } = z.object({ id: z.string().regex(/^[0-9a-f]{12}$/) }).parse(req.params);
-    const u = req.user!;
-    if (pubId(req.session!.id_hash) === id) return reply.code(400).send({ error: 'That is this session: use Sign out instead.' });
-    const rows = db.prepare('SELECT id_hash FROM sessions WHERE user_id = ?').all(u.id) as { id_hash: string }[];
-    const hit = rows.find((r) => pubId(r.id_hash) === id);
-    if (!hit) return reply.code(404).send({ error: 'That session has already ended.' });
-    db.prepare('DELETE FROM sessions WHERE id_hash = ?').run(hit.id_hash);
-    audit(req, u.username, 'SignOutSession', id, 'OK');
+    const d = devices.list(req.user!.id, req.session!.id_hash).find((x) => x.id === id);
+    if (!d) throw new HttpError(404, 'That device is no longer in the list.');
+    return d;
+  };
+  app.post('/v1/account/devices/:id/sign-out', async (req) => {
+    const d = ownDevice(req);
+    if (d.current) throw new HttpError(400, 'That is this device: use Sign out instead.');
+    devices.signOut(req.user!.id, d);
+    audit(req, req.user!.username, 'SignOutDevice', d.id, 'OK', d.name ?? d.label);
+    return { ok: true };
+  });
+  app.put('/v1/account/devices/:id', async (req) => {
+    const { name } = z.object({ name: z.string().max(200) }).parse(req.body);
+    const why = deviceNameProblem(name.trim());
+    if (why) throw new HttpError(400, `Name: ${why}`);
+    const d = ownDevice(req);
+    if (!d.known) throw new HttpError(409, 'This device can be named after its next sign-in.');
+    devices.rename(d.id, name.trim() || null);
+    audit(req, req.user!.username, 'RenameDevice', d.id, 'OK', name.trim() || d.label);
+    return { ok: true };
+  });
+  /** Takes a device off the list (and signs it out). It comes back as a new one if it signs in again. */
+  app.delete('/v1/account/devices/:id', async (req) => {
+    const d = ownDevice(req);
+    if (d.current) throw new HttpError(400, 'That is this device.');
+    devices.signOut(req.user!.id, d);
+    if (d.known) devices.forget(d.id);
+    audit(req, req.user!.username, 'ForgetDevice', d.id, 'OK', d.name ?? d.label);
     return { ok: true };
   });
 

@@ -47,7 +47,9 @@ first sign-in.
   an alert, because someone may know the password. A right code clears this.
 - A code works only once.
 
-**Settings → Signed-in devices** lists your sessions. You can sign out one device or all others.
+**Settings → Your devices** lists each browser you use, for example "Chrome on Windows". You can rename a device, sign out
+one, or sign out everywhere else. A browser keeps one row however often you sign in; a private window or cleared cookies
+count as a new device. Devices not used for 30 days drop off the list.
 
 ## Change my password
 In HomeCloud open **Settings → Change password**. The new password needs at least 12 characters, can't contain your

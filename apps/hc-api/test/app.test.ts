@@ -6,6 +6,7 @@ import { buildApp } from '../src/app.ts';
 import { openDb, setSetting } from '../src/db.ts';
 import { HostStore } from '../src/hoststore.ts';
 import { hashPassword, totp } from '../src/auth/crypto.ts';
+import { describeBrowser } from '../src/auth/devices.ts';
 import type { Config } from '../src/config.ts';
 import type { Docker } from '../src/docker.ts';
 import type { HostSnapshot } from '@homecloud/shared';
@@ -185,8 +186,8 @@ test('account: change password (checks + other devices signed out), sign out oth
   const acc = (await app.inject({ url: '/v1/account', headers: { cookie: a } })).json();
   assert.equal(acc.username, 'tester');
   assert.equal(acc.totpEnrolled, true);
-  assert.equal(acc.sessions.length, 2);
-  assert.equal(acc.sessions.filter((s: { current: boolean }) => s.current).length, 1);
+  assert.equal(acc.devices.length, 2);
+  assert.equal(acc.devices.filter((s: { current: boolean }) => s.current).length, 1);
 
   const wrong = await app.inject({ method: 'POST', url: '/v1/account/password', headers: ha, payload: { current: 'nope', next: 'a long enough sentence' } });
   assert.equal(wrong.statusCode, 400);
@@ -208,8 +209,8 @@ test('account: change password (checks + other devices signed out), sign out oth
   void c;
   const others = await app.inject({ method: 'POST', url: '/v1/account/sessions/sign-out-others', headers: ha });
   assert.ok(others.json().signedOut >= 1);
-  const self = (await app.inject({ url: '/v1/account', headers: { cookie: a } })).json().sessions[0].id;
-  assert.equal((await app.inject({ method: 'DELETE', url: `/v1/account/sessions/${self}`, headers: ha })).statusCode, 400);
+  const self = (await app.inject({ url: '/v1/account', headers: { cookie: a } })).json().devices[0].id;
+  assert.equal((await app.inject({ method: 'POST', url: `/v1/account/devices/${self}/sign-out`, headers: ha })).statusCode, 400);
   const actions = (db.prepare("SELECT action || ':' || result AS x FROM audit_log WHERE action IN ('ChangePassword','SignOutOthers') ORDER BY id").all() as { x: string }[]).map((r) => r.x);
   assert.deepEqual(actions, ['ChangePassword:FAILED', 'ChangePassword:OK', 'SignOutOthers:OK']);
 });
@@ -226,13 +227,79 @@ test('ended sessions are not listed as signed-in devices, and go away at the nex
   add('bb', 13 * 60, 1); // active, but signed in more than 12 h ago
   add('cc', 60, 5); // really signed in
   const get = async (url: string) => (await app.inject({ url, headers: { cookie } })).json();
-  assert.deepEqual((await get('/v1/account')).sessions.map((s: { id: string }) => s.id.slice(0, 2)).slice(1), ['cc']);
+  assert.deepEqual((await get('/v1/account')).devices.map((s: { id: string }) => s.id.slice(0, 2)).slice(1), ['cc']);
   assert.equal((await get('/v1/users'))[0].sessions, 2, 'the Users page counts the same ones');
 
   await login();
   const left = (db.prepare('SELECT id_hash FROM sessions').all() as { id_hash: string }[]).map((r) => r.id_hash.slice(0, 2));
   assert.ok(!left.includes('aa') && !left.includes('bb') && left.includes('cc'), 'ended rows are deleted');
   assert.equal((await app.inject({ method: 'POST', url: '/v1/account/sessions/sign-out-others', headers: { cookie, ...csrf } })).json().signedOut, 1);
+});
+
+test('devices: one row per browser; signing in again replaces its session; rename, sign out, remove', async () => {
+  const { app, db } = await setup();
+  const PHONE = 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36';
+  const LAPTOP = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+  type D = { id: string; label: string; name: string | null; current: boolean; signedIn: boolean };
+  let secret = '';
+  // `step` picks the code of the previous, current or next 30 s: each works once.
+  const signIn = async (ua: string, step: number, device = '') => {
+    const s = cookieOf(await app.inject({ method: 'POST', url: '/v1/auth/login', headers: { ...csrf, 'user-agent': ua }, payload: { username: 'tester', password: 'test-password-123' } }));
+    if (!secret) secret = (await app.inject({ url: '/v1/auth/totp/setup', headers: { cookie: s } })).json().secret;
+    const r = await app.inject({ method: 'POST', url: '/v1/auth/totp', headers: { cookie: device ? `${s}; ${device}` : s, ...csrf, 'user-agent': ua }, payload: { code: totp(secret, Date.now() + step * 30_000) } });
+    assert.equal(r.statusCode, 200, r.body);
+    return { session: s, device: cookieOf(r), raw: String(r.headers['set-cookie']) };
+  };
+  const list = async (cookie: string): Promise<D[]> => (await app.inject({ url: '/v1/account', headers: { cookie } })).json().devices;
+
+  const phone = await signIn(PHONE, -1);
+  assert.match(phone.raw, /^hc_device=[\w-]{43}; Path=\/; HttpOnly; SameSite=Strict; Max-Age=31536000$/);
+  assert.equal((await app.inject({ url: '/v1/account', headers: { cookie: phone.device } })).statusCode, 401, 'the device cookie signs nobody in');
+
+  // Someone sends a made-up device cookie: it gets a fresh value, not the one it asked for.
+  const laptop = await signIn(LAPTOP, 0, `hc_device=${'x'.repeat(43)}`);
+  assert.ok(!laptop.device.includes('xxx'));
+  assert.deepEqual((await list(laptop.session)).map((d) => [d.label, d.current, d.signedIn]), [['Chrome on Windows', true, true], ['Chrome on Android phone', false, true]]);
+
+  // Same phone again: still two devices, and its old session has ended.
+  const again = await signIn(PHONE, 1, phone.device);
+  assert.equal(again.device, phone.device);
+  assert.equal((await list(laptop.session)).length, 2);
+  assert.equal((await app.inject({ url: '/v1/account', headers: { cookie: phone.session } })).statusCode, 401);
+
+  const h = { cookie: laptop.session, ...csrf };
+  const [me, other] = await list(laptop.session) as [D, D];
+  const rename = (name: string) => app.inject({ method: 'PUT', url: `/v1/account/devices/${other.id}`, headers: h, payload: { name } });
+  assert.equal((await rename('x'.repeat(41))).statusCode, 400);
+  assert.equal((await rename('  S25 Ultra ')).statusCode, 200);
+  assert.equal((await list(laptop.session))[1]!.name, 'S25 Ultra');
+  const post = (id: string) => app.inject({ method: 'POST', url: `/v1/account/devices/${id}/sign-out`, headers: h });
+  assert.equal((await post(me.id)).statusCode, 400, 'not this one');
+  assert.equal((await post(other.id)).statusCode, 200);
+  assert.equal((await app.inject({ url: '/v1/account', headers: { cookie: again.session } })).statusCode, 401, 'signed out at once');
+  assert.deepEqual((await list(laptop.session)).map((d) => [d.name, d.signedIn]), [[null, true], ['S25 Ultra', false]]);
+
+  // Another user's device can't be touched.
+  db.prepare("INSERT INTO users (username, pass_hash, created_at) VALUES ('mia', 'x', 1)").run();
+  db.prepare("INSERT INTO devices (id, user_id, key_hash, label, created_at, last_seen) SELECT 'aaaaaaaaaaaa', id, 'k', 'Safari on Mac', 1, ? FROM users WHERE username = 'mia'").run(Date.now());
+  assert.equal((await post('aaaaaaaaaaaa')).statusCode, 404);
+  assert.equal((await app.inject({ method: 'DELETE', url: '/v1/account/devices/aaaaaaaaaaaa', headers: h })).statusCode, 404);
+
+  assert.equal((await app.inject({ method: 'DELETE', url: `/v1/account/devices/${other.id}`, headers: h })).statusCode, 200);
+  assert.equal((await list(laptop.session)).length, 1);
+});
+
+test('describeBrowser: names for common browsers', () => {
+  const cases: [string, string][] = [
+    ['Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0.0', 'Edge on Windows'],
+    ['Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36', 'Chrome on Android tablet'],
+    ['Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/27.0 Chrome/125.0.0.0 Mobile Safari/537.36', 'Samsung Internet on Android phone'],
+    ['Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1', 'Safari on iPhone'],
+    ['Mozilla/5.0 (X11; Linux x86_64; rv:132.0) Gecko/20100101 Firefox/132.0', 'Firefox on Linux'],
+    ['<script>alert(1)</script>', 'Unknown browser'],
+    ['', 'Unknown browser'],
+  ];
+  for (const [ua, want] of cases) assert.equal(describeBrowser(ua), want);
 });
 
 test('security review 2026-12-12: encoded paths, TOTP reuse, spoofed client address, old sessions', async () => {
