@@ -142,6 +142,16 @@ export function buildApp({ config, db, store, docker, aws, awsClock }: Deps): Fa
     return user ? { user, session } : null;
   }
 
+  /** Sessions last seen / started before these times have ended, even if their row is still there. */
+  const liveSince = () => ({ seen: Date.now() - idleMs, created: Date.now() - SESSION_MAX_MS });
+  /** An ended session's row only went away when the same browser came back with its cookie, which it usually forgets
+   *  on close. Each user's newest row stays, for "last active" on the Users page. */
+  function dropEndedSessions(): void {
+    const t = liveSince();
+    db.prepare(`DELETE FROM sessions WHERE (last_seen < ? OR created_at < ?)
+      AND last_seen < (SELECT MAX(x.last_seen) FROM sessions x WHERE x.user_id = sessions.user_id)`).run(t.seen, t.created);
+  }
+
   function limited(key: string): boolean {
     const f = failures.get(key);
     return !!f && f.n >= 5 && f.until > Date.now();
@@ -295,6 +305,7 @@ export function buildApp({ config, db, store, docker, aws, awsClock }: Deps): Fa
     const token = newToken();
     const now = Date.now();
     db.prepare('INSERT INTO sessions (id_hash, user_id, totp_ok, created_at, last_seen) VALUES (?, ?, 0, ?, ?)').run(sha256(token), user.id, now, now);
+    dropEndedSessions();
     setCookie(reply, token);
     return { next: user.totp_enrolled ? 'totp' : 'enroll' };
   });
@@ -368,7 +379,8 @@ export function buildApp({ config, db, store, docker, aws, awsClock }: Deps): Fa
   app.get('/v1/account', async (req): Promise<AccountView> => {
     const u = req.user!;
     const created = (db.prepare('SELECT created_at FROM users WHERE id = ?').get(u.id) as { created_at: number }).created_at;
-    const rows = db.prepare('SELECT * FROM sessions WHERE user_id = ? AND totp_ok = 1 ORDER BY last_seen DESC').all(u.id) as unknown as SessionRow[];
+    const t = liveSince();
+    const rows = db.prepare('SELECT * FROM sessions WHERE user_id = ? AND totp_ok = 1 AND last_seen >= ? AND created_at >= ? ORDER BY last_seen DESC').all(u.id, t.seen, t.created) as unknown as SessionRow[];
     return {
       username: u.username, totpEnrolled: !!u.totp_enrolled, createdAt: created, idleMinutes: config.sessionIdleMin,
       sessions: rows.map((s) => ({ id: pubId(s.id_hash), current: s.id_hash === req.session!.id_hash, createdAt: s.created_at, lastSeen: s.last_seen })),
@@ -396,9 +408,11 @@ export function buildApp({ config, db, store, docker, aws, awsClock }: Deps): Fa
 
   app.post('/v1/account/sessions/sign-out-others', async (req) => {
     const u = req.user!;
-    const out = db.prepare('DELETE FROM sessions WHERE user_id = ? AND id_hash != ?').run(u.id, req.session!.id_hash).changes;
+    const t = liveSince(); // only count the ones that were still signed in
+    const out = (db.prepare('SELECT COUNT(*) AS n FROM sessions WHERE user_id = ? AND id_hash != ? AND totp_ok = 1 AND last_seen >= ? AND created_at >= ?').get(u.id, req.session!.id_hash, t.seen, t.created) as { n: number }).n;
+    db.prepare('DELETE FROM sessions WHERE user_id = ? AND id_hash != ?').run(u.id, req.session!.id_hash);
     audit(req, u.username, 'SignOutOthers', null, 'OK', `${out} session(s)`);
-    return { ok: true, signedOut: Number(out) };
+    return { ok: true, signedOut: out };
   });
 
   app.delete('/v1/account/sessions/:id', async (req, reply) => {
@@ -775,7 +789,7 @@ export function buildApp({ config, db, store, docker, aws, awsClock }: Deps): Fa
 
   // ------------------------------------------------------------ custom dashboards (CloudWatch dashboards)
   registerDashboardRoutes(app, { db, audit });
-  registerAccessRoutes(app, { db, audit, limited, fail });
+  registerAccessRoutes(app, { db, audit, limited, fail, liveSince });
 
   // ------------------------------------------------------------ Updates from the Console
   const updates = registerUpdateRoutes(app, {

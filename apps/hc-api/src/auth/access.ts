@@ -42,7 +42,7 @@ export function viewerRefusal(method: string, route: string, query: unknown): st
 
 // ------------------------------------------------------------ routes
 type AuditFn = (req: FastifyRequest | null, actor: string, action: string, resource: string | null, result: AuditEntry['result'], detail?: string) => void;
-export interface AccessDeps { db: Db; audit: AuditFn; limited: (key: string) => boolean; fail: (key: string) => void }
+export interface AccessDeps { db: Db; audit: AuditFn; limited: (key: string) => boolean; fail: (key: string) => void; /** Older sessions than this have ended. */ liveSince: () => { seen: number; created: number } }
 
 const Username = z.string().max(32).superRefine((v, ctx) => { const p = usernameProblem(v); if (p) ctx.addIssue({ code: 'custom', message: p }); });
 const RoleZ = z.enum(['admin', 'viewer']);
@@ -67,10 +67,11 @@ export function registerAccessRoutes(app: FastifyInstance, d: AccessDeps) {
 
   app.get('/v1/users', async (req): Promise<UserView[]> => {
     adminOnly(req);
+    const t = d.liveSince();
     const rows = db.prepare(`SELECT u.id, u.username, u.totp_enrolled, u.created_at, COALESCE(a.role, 'admin') AS role, COALESCE(a.disabled, 0) AS disabled,
       a.invited_by, (SELECT MAX(last_seen) FROM sessions s WHERE s.user_id = u.id) AS last_seen,
-      (SELECT COUNT(*) FROM sessions s WHERE s.user_id = u.id AND s.totp_ok = 1) AS n
-      FROM users u LEFT JOIN user_access a ON a.user_id = u.id ORDER BY u.created_at`).all() as unknown as
+      (SELECT COUNT(*) FROM sessions s WHERE s.user_id = u.id AND s.totp_ok = 1 AND s.last_seen >= ? AND s.created_at >= ?) AS n
+      FROM users u LEFT JOIN user_access a ON a.user_id = u.id ORDER BY u.created_at`).all(t.seen, t.created) as unknown as
       { id: number; username: string; totp_enrolled: number; created_at: number; role: Role; disabled: number; invited_by: string | null; last_seen: number | null; n: number }[];
     return rows.map((r) => ({ username: r.username, role: r.role, disabled: !!r.disabled, totpEnrolled: !!r.totp_enrolled, createdAt: r.created_at, invitedBy: r.invited_by, lastSeen: r.last_seen, sessions: r.n, you: r.id === me(req).id }));
   });

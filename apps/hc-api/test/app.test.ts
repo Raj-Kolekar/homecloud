@@ -214,6 +214,27 @@ test('account: change password (checks + other devices signed out), sign out oth
   assert.deepEqual(actions, ['ChangePassword:FAILED', 'ChangePassword:OK', 'SignOutOthers:OK']);
 });
 
+test('ended sessions are not listed as signed-in devices, and go away at the next sign-in (2026-12-16)', async () => {
+  const { app, db } = await setup();
+  const login = () => app.inject({ method: 'POST', url: '/v1/auth/login', headers: csrf, payload: { username: 'tester', password: 'test-password-123' } });
+  const cookie = cookieOf(await login());
+  db.prepare('UPDATE sessions SET totp_ok = 1').run();
+  const now = Date.now(), min = 60_000;
+  const uid = (db.prepare('SELECT id FROM users').get() as { id: number }).id;
+  const add = (id: string, created: number, seen: number) => db.prepare('INSERT INTO sessions (id_hash, user_id, totp_ok, created_at, last_seen) VALUES (?, ?, 1, ?, ?)').run(id.padEnd(64, '0'), uid, now - created * min, now - seen * min);
+  add('aa', 50, 37); // idle for more than 30 minutes
+  add('bb', 13 * 60, 1); // active, but signed in more than 12 h ago
+  add('cc', 60, 5); // really signed in
+  const get = async (url: string) => (await app.inject({ url, headers: { cookie } })).json();
+  assert.deepEqual((await get('/v1/account')).sessions.map((s: { id: string }) => s.id.slice(0, 2)).slice(1), ['cc']);
+  assert.equal((await get('/v1/users'))[0].sessions, 2, 'the Users page counts the same ones');
+
+  await login();
+  const left = (db.prepare('SELECT id_hash FROM sessions').all() as { id_hash: string }[]).map((r) => r.id_hash.slice(0, 2));
+  assert.ok(!left.includes('aa') && !left.includes('bb') && left.includes('cc'), 'ended rows are deleted');
+  assert.equal((await app.inject({ method: 'POST', url: '/v1/account/sessions/sign-out-others', headers: { cookie, ...csrf } })).json().signedOut, 1);
+});
+
 test('security review 2026-12-12: encoded paths, TOTP reuse, spoofed client address, old sessions', async () => {
   const { app, db } = await setup();
   // H3: the router decodes %76 to "v"; auth must follow the route that runs, not the raw URL.
