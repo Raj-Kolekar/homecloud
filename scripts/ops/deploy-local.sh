@@ -7,6 +7,8 @@
 #   - ~/homecloud must be on dev with no local changes; fast-forward only (never merges or rewrites history)
 #   - a version with new database migrations is never installed (ADR-0009): exit 4, the owner does it
 #   - builds and restarts only the services whose code changed (or the ones you name), `--wait` for healthchecks
+#   - if the live stack runs another version than this checkout (the Updates page installed one), all four are rebuilt
+#   - stamps the images with the commit and its time, so the Updates page knows what runs and never offers an older version
 #   - when a service does not come up healthy: back to the previous commit, rebuilt, exit 5
 # Never pushes anywhere.
 set -euo pipefail
@@ -36,6 +38,11 @@ if [ "$want" -gt "$have" ]; then
   exit 4
 fi
 
+# ---- the version stamp (docker compose passes these as build args)
+stamp() { HC_REVISION=$1; HC_COMMITTED=$(git show -s --format=%cI "$1"); export HC_REVISION HC_COMMITTED; }
+stamp "$new"
+live=$(docker exec hc-api printenv HC_REVISION 2>/dev/null || echo unknown)
+
 # ---- which services
 if [ "$#" -gt 0 ]; then
   services="$*"
@@ -55,6 +62,12 @@ else
     esac
   done <<< "$changed"
   services=$(echo "$services" | xargs)
+  # "dev" = built before the stamp existed: trust the checkout.
+  if [ "$live" != "$old" ] && [ "$live" != dev ]; then
+    say "the live stack runs ${live:0:7}, not ${old:0:7}: rebuilding everything."
+    services="hc-api hc-console hc-netd hc-updater"
+  # hc-api carries the stamp for the whole stack, so it's always rebuilt along.
+  elif [ -n "$services" ]; then add hc-api; services=$(echo "$services" | xargs); fi
   if echo "$changed" | grep -q '^apps/hc-agent/'; then
     say "hc-agent changed: it runs from the Windows repo; restart the Windows task HomeCloud-Agent to load it."
   fi
@@ -70,5 +83,6 @@ if docker compose -f "$STACK" up -d --build --wait --wait-timeout 300 $services;
 fi
 say "FAILED to come up healthy; rolling back to ${old:0:7}"
 git reset -q --hard "$old"
+stamp "$old"
 docker compose -f "$STACK" up -d --build --wait --wait-timeout 300 $services || say "rollback build also failed: needs the owner"
 exit 5

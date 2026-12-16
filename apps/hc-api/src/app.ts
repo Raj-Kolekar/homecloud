@@ -290,7 +290,7 @@ export function buildApp({ config, db, store, docker, aws, awsClock }: Deps): Fa
   // ------------------------------------------------------------ health
   let netdStatus: () => { at: number; ok: boolean; message: string } | null = () => null;
   // The updater reads how far the database is migrated, and which commit runs.
-  app.get('/healthz', quiet, async () => ({ ok: true, migrations: (db.prepare('SELECT v FROM schema_version').get() as { v: number } | undefined)?.v ?? 0, revision: process.env.HC_REVISION ?? 'dev' }));
+  app.get('/healthz', quiet, async () => ({ ok: true, migrations: (db.prepare('SELECT v FROM schema_version').get() as { v: number } | undefined)?.v ?? 0, revision: process.env.HC_REVISION ?? 'dev', committed: process.env.HC_COMMITTED || null }));
 
   // ------------------------------------------------------------ auth
   app.post('/v1/auth/login', async (req, reply) => {

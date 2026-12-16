@@ -57,7 +57,8 @@ Each phase must end **demoable** (MVP first, grow later).
 - Backups (ADR-0008): never overwrite live data from code; restores go to `/data/restore/<run>/` and the owner swaps.
   The backup passphrase is never stored or logged
 - Updates (ADR-0009): after the bootstrap, the live stack runs from `~/homecloud-deploy/<sha>/` (installed by hc-updater);
-  `~/homecloud` stays the git checkout. A version with new migrations is never installed without the owner's click
+  `~/homecloud` stays the git checkout. Deploy from the laptop only with `scripts/ops/deploy-local.sh`: it stamps the version, so the
+  Updates page can't replace it with an older build. A version with new migrations is never installed without the owner's click
 - Every reconcile loop needs a guard: crash-loop limits (instances 5, services 10 per 5 min → `failed`) and no endless
   retries on errors. A failing DB/Docker call must not repeat every few seconds forever
 - `npm test` · `npm run typecheck` · Node 26 runs `.ts` directly: **erasable syntax only** (no enums/parameter properties)

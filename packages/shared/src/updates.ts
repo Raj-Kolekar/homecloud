@@ -7,6 +7,8 @@ export const UPDATE_DEFAULTS: UpdateSettings = { mode: 'notify', channel: 'dev',
 export interface UpdateCheck {
   channel: string; sha: string; date: string | null; migrations: number; changes: string[];
   currentSha: string | null; liveMigrations: number | null; newer: boolean; needsDbOk: boolean; at: number;
+  /** Missing in checks saved before 2026-12-17. older: from before the running version; unsure: that can't be told. */
+  older?: boolean; unsure?: boolean;
 }
 export interface UpdateHistoryEntry { sha: string; from: string | null; at: number; ok: boolean; seconds: number; detail: string; rolledBack: boolean }
 export interface UpdaterState {

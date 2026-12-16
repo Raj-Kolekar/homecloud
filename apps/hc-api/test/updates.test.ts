@@ -16,7 +16,7 @@ const UTOKEN = 'u'.repeat(40);
 const GH = 'ghp_' + 'X'.repeat(36); // test-only, not a real token
 const NEW = 'c'.repeat(40);
 
-async function fakeUpdater(o: { migrations: number; live: number }) {
+async function fakeUpdater(o: { migrations: number; live: number; older?: boolean; unsure?: boolean }) {
   const seen: { path: string; body: Record<string, unknown> }[] = [];
   const state = { current: { sha: null as string | null, dir: '/home/x/homecloud', at: null }, history: [] as unknown[], running: null };
   const server = createServer((req, res) => {
@@ -28,7 +28,7 @@ async function fakeUpdater(o: { migrations: number; live: number }) {
       const send = (code: number, v: unknown) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(v)); };
       if (req.headers['x-updater-token'] !== UTOKEN) return send(401, { error: 'bad updater token' });
       if (req.url === '/status') return send(200, state);
-      if (req.url === '/check') return send(200, { channel: body.channel, sha: NEW, date: '2026-12-10T10:00:00Z', migrations: o.migrations, changes: ['ccccccc 2026-12-10 something'], currentSha: null, liveMigrations: o.live, newer: true, needsDbOk: o.migrations > o.live });
+      if (req.url === '/check') return send(200, { channel: body.channel, sha: NEW, date: '2026-12-10T10:00:00Z', migrations: o.migrations, changes: ['ccccccc 2026-12-10 something'], currentSha: null, liveMigrations: o.live, newer: !o.older, older: !!o.older, unsure: !!o.unsure, needsDbOk: o.migrations > o.live });
       if (req.url === '/apply') return send(202, { started: true });
       send(404, {});
     });
@@ -37,7 +37,7 @@ async function fakeUpdater(o: { migrations: number; live: number }) {
   return { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, server, seen };
 }
 
-async function stack(o: { migrations: number; live: number; clock: () => Date }) {
+async function stack(o: { migrations: number; live: number; older?: boolean; unsure?: boolean; clock: () => Date }) {
   const kms = await fakeKms();
   const upd = await fakeUpdater(o);
   const config: Config = {
@@ -122,4 +122,21 @@ test('nightly window: install mode installs; database changes only notify; once 
     await db2.app.updates.tick();
     assert.equal(db2.upd.seen.filter((x) => x.path === '/check').length, 1, 'off: no checks');
   } finally { await db2.close(); }
+});
+
+test('an older version is refused and never automatic; one that can\'t be compared only notifies (2026-12-17)', async () => {
+  for (const o of [{ older: true }, { unsure: true }]) {
+    const s = await stack({ migrations: 9, live: 9, ...o, clock: () => new Date('2026-12-10T22:05:00Z') }); // 03:35 IST
+    try {
+      const { app, h, upd } = s;
+      await app.inject({ method: 'PUT', url: '/v1/updates/token', headers: h, payload: { token: GH } });
+      await app.inject({ method: 'PUT', url: '/v1/updates/settings', headers: h, payload: { mode: 'install', channel: 'dev', at: '03:30' } });
+      await app.updates.tick();
+      assert.equal(upd.seen.filter((x) => x.path === '/check').length, 1);
+      assert.equal(upd.seen.filter((x) => x.path === '/apply').length, 0, 'not installed at night');
+      const r = await app.inject({ method: 'POST', url: '/v1/updates/apply', headers: h, payload: { sha: NEW } });
+      assert.equal(r.statusCode, o.older ? 409 : 200, 'the owner may install one that can\'t be compared');
+      if (o.older) assert.match(r.json().error, /older than the one running now/);
+    } finally { await s.close(); }
+  }
 });

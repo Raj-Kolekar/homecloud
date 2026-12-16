@@ -349,6 +349,8 @@ v1 phases were: 1 cloudflared/Traefik/Keycloak/Postgres/Valkey/MinIO/NATS · 2 S
   the page reports what really happened instead of "is back" after 6 s
 - [x] Assistant (2026-12-16): invented `hc` commands are taken out of answers, pasted secrets are hidden from the model and the
   audit log; guide + Access keys tab say how to install the AWS CLI on Windows
+- [x] Updates (found live 2026-12-17): an older GitHub build can't replace a newer local deploy any more (version stamps, commit
+  time + migrations compared), hc-updater survives replacing itself; ADR-0009 update
 
 ## Ops: 12-hourly health check (2026-12-14, owner request) · [runbook](runbooks/health-sweep.md)
 - [x] hc-api sweep at 00:00 / 12:00 IST: platform containers (state, healthcheck, crashes since last sweep, OOM),

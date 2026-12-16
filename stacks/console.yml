@@ -46,7 +46,7 @@ services:
 
   hc-api:
     <<: *hardening
-    build: { context: .., dockerfile: apps/hc-api/Dockerfile }
+    build: { context: .., dockerfile: apps/hc-api/Dockerfile, args: { HC_REVISION: "${HC_REVISION:-dev}", HC_COMMITTED: "${HC_COMMITTED:-}" } }
     image: ${HC_REGISTRY:-homecloud}/hc-api:${HC_VERSION:-dev}   # ghcr.io images when the updater deploys
     container_name: hc-api
     env_file:
@@ -125,7 +125,7 @@ services:
   hc-netd:
     <<: *hardening
     # network: host for the build: apk inside BuildKit's default network can hang on IPv6 under WSL mirrored mode.
-    build: { context: .., dockerfile: apps/hc-netd/Dockerfile, network: host }
+    build: { context: .., dockerfile: apps/hc-netd/Dockerfile, network: host, args: { HC_REVISION: "${HC_REVISION:-dev}" } }
     image: ${HC_REGISTRY:-homecloud}/hc-netd:${HC_VERSION:-dev}
     container_name: hc-netd
     env_file: ../secrets/hc.env       # HC_AGENT_TOKEN, shared with hc-agent
@@ -359,7 +359,7 @@ services:
   # as your user with the docker group (HC_UID / HC_DOCKER_GID come from stacks/.env, written by setup-secrets.sh).
   hc-updater:
     <<: *hardening
-    build: { context: .., dockerfile: apps/hc-updater/Dockerfile }
+    build: { context: .., dockerfile: apps/hc-updater/Dockerfile, args: { HC_REVISION: "${HC_REVISION:-dev}" } }
     image: ${HC_REGISTRY:-homecloud}/hc-updater:${HC_VERSION:-dev}
     container_name: hc-updater
     env_file: ../secrets/hc.env       # HC_UPDATER_TOKEN (shared with hc-api)
@@ -386,7 +386,7 @@ services:
 
   hc-console:
     <<: *hardening
-    build: { context: .., dockerfile: apps/console/Dockerfile }
+    build: { context: .., dockerfile: apps/console/Dockerfile, args: { HC_REVISION: "${HC_REVISION:-dev}" } }
     image: ${HC_REGISTRY:-homecloud}/console:${HC_VERSION:-dev}
     container_name: hc-console
     tmpfs: [/tmp]

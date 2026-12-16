@@ -140,6 +140,9 @@ Press **Check now**, then **Update now**. HomeCloud saves a copy of its database
 that it is healthy. If not, it goes back to the old version by itself. The Console may be gone for about a minute; your
 instances and services keep running.
 
+If the page says **older than yours**, GitHub hasn't finished building your newest commits yet (that takes a few minutes after
+a push), or they aren't pushed. HomeCloud never installs an older version over a newer one. Wait, then press **Check now**.
+
 Choose what happens every night at **03:30** India time: **Off**, **Tell me** (default) or **Install automatically**, and
 the channel `dev` or `main`. A version that changes the database is never installed automatically. You must tick
 "Includes database changes" yourself.

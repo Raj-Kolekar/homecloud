@@ -1,7 +1,7 @@
 // hc-updater HTTP API (ADR-0009). Only on the internal hc-control network, only for hc-api (shared token).
 //   GET  /status                         state: current version, history, the running update's steps
 //   POST /check  {channel, token}        what's on the channel (commit, date, migrations, recent commits)
-//   POST /apply  {sha, token, allowMigrations}
+//   POST /apply  {sha, token, allowMigrations, allowOlder}
 //   GET  /healthz
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { execFile } from 'node:child_process';
@@ -56,7 +56,7 @@ createServer(async (req, res) => {
     }
     if (req.method === 'POST' && req.url === '/apply') {
       const b = await read(req);
-      await updater.apply(String(b.sha ?? ''), String(b.token ?? ''), b.allowMigrations === true);
+      await updater.apply(String(b.sha ?? ''), String(b.token ?? ''), b.allowMigrations === true, b.allowOlder === true);
       return json(res, 202, { started: true });
     }
     return json(res, 404, { error: 'not found' });

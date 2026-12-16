@@ -211,6 +211,8 @@ What HomeCloud's AWS messages mean:
 - "Deploy hc-backup on the AWS stacks page first." or "Set a backup passphrase first.": do that, and the Backups page
   becomes ready.
 - "Set the Tailscale auth key first, so burst-1 can join your tailnet.": paste the key on the AWS stacks page.
+- "This version is older than the one running now" (Updates page): push your commits, wait a few minutes for GitHub to build
+  them, then press **Check now**.
 - "hc-updater isn't answering" (Updates page): check the container with `docker logs hc-updater --tail 50`.
 
 ## The Assistant is slow or doesn't answer

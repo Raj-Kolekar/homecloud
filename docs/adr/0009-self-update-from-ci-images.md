@@ -41,3 +41,20 @@ Option 2 (owner's pick).
 - CI needs `packages: write` (GITHUB_TOKEN) to publish; pushing to `dev` publishes `dev` images.
 - The updater is privileged (Docker socket). That's inherent to "deploy from a UI"; it's kept small, unreachable from
   outside, token-guarded and input-checked.
+
+## Update 2026-12-17: never back in time
+- Found live: at 00:06 "Update now" replaced a local deploy (commit from 00:01, 11 migrations) with GitHub's newest finished build,
+  a day older (10 migrations). The Console lost a day of features; the data was fine. Causes:
+  1. "Newer" meant "a different commit", compared with what the updater itself had installed last, six days before. Deploys made
+     from the laptop (`deploy-local.sh`) don't go through the updater, so it didn't know about them.
+  2. Only *more* migrations were checked, never fewer.
+- Now every image carries its commit and commit time (`HC_REVISION`, `HC_COMMITTED`; CI and `deploy-local.sh` set them) and hc-api
+  reports them on `/healthz`. The updater compares with what really runs. A version made from an earlier commit, or that knows
+  fewer migrations than the database has, is not "new", never installed at night, and refused. "Go back" may install an older
+  commit, but never one that is behind the database.
+- A running version without a stamp (a plain `docker compose up --build`) can't be compared: the Console says so, and the nightly
+  window only notifies.
+- A failed update over a local deploy goes back to `~/homecloud`, not to the updater's last own install.
+- hc-updater replaces itself through a short-lived helper container. Before, `compose` ran inside the container it was stopping, so
+  the swap died half-way and no updater was left running.
+- `deploy-local.sh` notices when the live stack runs another version than its checkout, and then rebuilds all four parts.

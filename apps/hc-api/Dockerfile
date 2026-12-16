@@ -17,9 +17,10 @@ FROM ${NODE_IMAGE}
 ENV NODE_ENV=production DATA_DIR=/data PORT=3001 HOST=0.0.0.0
 # Which commit this image is, and how many DB migrations it has (set by CI; the updater reads them)
 ARG HC_REVISION=dev
+ARG HC_COMMITTED=
 ARG HC_MIGRATIONS=0
 LABEL org.opencontainers.image.revision=$HC_REVISION hc.migrations=$HC_MIGRATIONS org.opencontainers.image.source=https://github.com/Raj-Kolekar/homecloud
-ENV HC_REVISION=$HC_REVISION
+ENV HC_REVISION=$HC_REVISION HC_COMMITTED=$HC_COMMITTED
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY package.json ./

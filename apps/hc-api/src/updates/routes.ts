@@ -106,16 +106,20 @@ export function registerUpdateRoutes(app: FastifyInstance, d: UpdatesDeps) {
   };
   app.post('/v1/updates/check', async () => check());
 
+  /** What runs is what this process was built from; the updater's memory misses deploys made from the laptop. */
+  const running = (st: UpdaterState): string | null => { const r = process.env.HC_REVISION ?? ''; return /^[0-9a-f]{40}$/.test(r) ? r : st.current.sha; };
+
   /** Only the version the last check found, or one the updater already ran before (going back). */
   app.post('/v1/updates/apply', async (req) => {
-    const b = z.object({ sha: z.string().regex(/^[0-9a-f]{40}$/), allowMigrations: z.boolean().default(false) }).parse(req.body);
+    const b = z.object({ sha: z.string().regex(/^[0-9a-f]{40}$/), allowMigrations: z.boolean().default(false), goBack: z.boolean().default(false) }).parse(req.body);
     const last = getSetting<UpdateCheck | null>(d.db, 'updatesLastCheck', null);
     const st = await call<UpdaterState>('GET', '/status');
     const known = b.sha === last?.sha || st.history.some((h) => h.sha === b.sha || h.from === b.sha);
     if (!known) throw new HttpError(400, 'Check for updates first: only the version found, or one installed before, can be installed.');
+    if (b.sha === last?.sha && last.older && !b.goBack) throw new HttpError(409, 'This version is older than the one running now. Push your newer commits, wait for GitHub to build them, then check again.');
     if (b.sha === last?.sha && last.needsDbOk && !b.allowMigrations) throw new HttpError(409, 'This version changes the database. Tick "includes database changes" to confirm.');
-    await call('POST', '/apply', { sha: b.sha, token: await githubToken(), allowMigrations: b.allowMigrations });
-    d.audit(req, who(req), 'StartUpdate', b.sha, 'OK', `${shortSha(st.current.sha)} → ${shortSha(b.sha)}${b.allowMigrations ? ' (database changes confirmed)' : ''}`);
+    await call('POST', '/apply', { sha: b.sha, token: await githubToken(), allowMigrations: b.allowMigrations, allowOlder: b.goBack });
+    d.audit(req, who(req), 'StartUpdate', b.sha, 'OK', `${shortSha(running(st))} → ${shortSha(b.sha)}${b.allowMigrations ? ' (database changes confirmed)' : ''}`);
     return { started: true };
   });
 
@@ -130,7 +134,7 @@ export function registerUpdateRoutes(app: FastifyInstance, d: UpdatesDeps) {
     try {
       const c = await check();
       if (!c.newer) return;
-      if (s.mode === 'notify' || c.needsDbOk) {
+      if (s.mode === 'notify' || c.needsDbOk || c.unsure) { // can't tell whether it's really newer: the owner decides
         await d.notify('HomeCloud update available', `${shortSha(c.currentSha)} → ${shortSha(c.sha)}${c.needsDbOk ? ' (changes the database: needs your OK)' : ''}. Open Updates in the Console.`).catch(() => {});
         return;
       }

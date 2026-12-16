@@ -23,13 +23,17 @@ export function UpdatesPage() {
     catch { if (alive() && v?.updater?.running) setLost(true); } // hc-api is restarting during an update
   }, running ? 2_000 : 30_000, [running]);
   const c: UpdateCheck | null = v?.lastCheck ?? null;
-  const current = v?.updater?.current.sha ?? null;
-  const newer = !!c && c.sha !== current;
+  // hc-api knows which commit it was built from; the updater only knows what it installed itself.
+  const stamped = !!v && /^[0-9a-f]{40}$/.test(v.revision);
+  const current = stamped ? v.revision : v?.updater?.current.sha ?? null;
+  const byUpdater = !!v?.updater?.current.at && v.updater.current.sha === current;
+  const older = !!c?.older && c.sha !== current;
+  const newer = !!c && c.sha !== current && !older;
 
-  const install = (sha: string, allowMigrations: boolean, label: string) => confirm({
+  const install = (sha: string, allowMigrations: boolean, label: string, goBack = false) => confirm({
     title: label, confirmLabel: 'Install',
     body: <>HomeCloud saves a copy of the database, switches to <b>{shortSha(sha)}</b>, checks it’s healthy, and goes back by itself if not. The Console may be unreachable for about a minute.</>,
-    onConfirm: async () => { await api('/v1/updates/apply', { method: 'POST', body: { sha, allowMigrations } }); toast('Update started'); reload(); },
+    onConfirm: async () => { await api('/v1/updates/apply', { method: 'POST', body: { sha, allowMigrations, goBack } }); toast('Update started'); reload(); },
   });
 
   return (
@@ -63,7 +67,7 @@ export function UpdatesPage() {
             <Panel id="updates:now" label="This HomeCloud" title={<span className="flex items-center gap-2"><GitCommit size={15} />This HomeCloud</span>}>
               <div className="grid gap-2 text-[12.5px]">
                 <div><span className="label">Running</span><div className="font-mono text-[15px] font-semibold">{shortSha(current ?? (v.revision !== 'dev' ? v.revision : null))}</div></div>
-                <div className="text-faint">{v.updater?.current.at ? `installed ${ago(v.updater.current.at)} by the updater` : 'built on the laptop (before self-update)'}</div>
+                <div className="text-faint">{byUpdater ? `installed ${ago(v.updater!.current.at!)} by the updater` : 'deployed from the laptop'}</div>
                 <div className="text-faint">Channel <b>{v.settings.channel}</b> · {v.settings.mode === 'off' ? 'automatic updates off' : v.settings.mode === 'notify' ? `checks nightly at ${v.settings.at}, tells you` : `installs nightly at ${v.settings.at}`}</div>
               </div>
             </Panel>
@@ -73,13 +77,15 @@ export function UpdatesPage() {
                 <div className="grid gap-2 text-[12.5px]">
                   <div className="flex items-center gap-2 flex-wrap">
                     <span className="font-mono text-[15px] font-semibold">{shortSha(c.sha)}</span>
-                    {newer ? <StatusPill tone="blue">new</StatusPill> : <StatusPill tone="green">you have it</StatusPill>}
+                    {older ? <StatusPill tone="amber">older than yours</StatusPill> : newer ? <StatusPill tone="blue">new</StatusPill> : <StatusPill tone="green">you have it</StatusPill>}
                     {c.needsDbOk && newer && <StatusPill tone="amber">changes the database</StatusPill>}
                     <span className="text-faint">built {c.date ? new Date(c.date).toLocaleString() : '—'} · checked {ago(c.at)}</span>
                   </div>
                   {c.changes.length > 0 && <div className="grid gap-0.5 font-mono text-[11.5px]">{c.changes.slice(0, 8).map((l) => <div key={l} className="truncate">{l}</div>)}</div>}
+                  {older && <div className="text-muted">This is the newest version GitHub has finished building, and it’s older than the one running here, so it isn’t offered. Push your commits, wait for the build (a few minutes), then press Check now.</div>}
                   {newer && (
                     <div className="grid gap-2 mt-1">
+                      {c.unsure && <div className="text-amber">HomeCloud can’t tell whether this is newer than what runs here: the running version has no stamp. Compare the list above with your latest work before you install.</div>}
                       {c.needsDbOk && (
                         <label className="flex items-start gap-2 text-[12px]"><input type="checkbox" className="mt-0.5" checked={dbOk} onChange={(e) => setDbOk(e.target.checked)} />
                           <span>Includes database changes ({c.liveMigrations ?? '?'} → {c.migrations} migrations). A copy of the database is saved first. Never installed automatically.</span></label>
@@ -108,7 +114,7 @@ export function UpdatesPage() {
                     <div className="text-faint text-[11.5px] break-all">{h.detail}</div>
                   </div>
                   {i === 0 && h.ok && h.from && (
-                    <Button small className="ml-auto" disabled={running} onClick={() => install(h.from!, true, `Go back to ${shortSha(h.from)}?`)}><RotateCcw size={13} />Go back</Button>
+                    <Button small className="ml-auto" disabled={running} onClick={() => install(h.from!, true, `Go back to ${shortSha(h.from)}?`, true)}><RotateCcw size={13} />Go back</Button>
                   )}
                 </div>
               ))}</div>
