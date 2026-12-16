@@ -7,6 +7,7 @@ import { HttpError } from '../net/store.ts';
 import { cached } from '../cache.ts';
 import { Knowledge, type Hit } from './knowledge.ts';
 import { FORM_PROMPT, FORM_SCHEMA, WHOLE_TEMPLATE, buildTemplate, formRequest, freeVpcCidr, readForm, templateAnswer, templateRequests } from './stackwriter.ts';
+import { AnswerCheck, HC_COMMANDS, HIDDEN, SECRET_WARNING, hideSecrets } from './answers.ts';
 import { checkTemplate } from '../stacks/template.ts';
 import { Ollama, type ChatMessage, type ToolCall, type ToolSpec } from './ollama.ts';
 
@@ -42,8 +43,11 @@ Rules:
   HomeCloud's docs. Never answer questions that are not about HomeCloud.
 - HomeCloud is not AWS. Give HomeCloud's own pages, commands and HC:: types. Never give AWS CloudFormation, AWS:: types
   or AWS console steps unless the context itself does.
-- For live state (health, what is running, CPU, RAM, disk, alarms) call a tool instead of guessing.
+- For live state (health, what is running, CPU, RAM, disk, alarms) call a tool instead of guessing. Tools are yours, not
+  the user's: never name one or show it as a command. The user sees platform health on the Overview page.
 - Be concise: short paragraphs or bullets, plain words. Never invent commands, ports, file names or numbers.
+- The hc command line has only these commands: ${HC_COMMANDS.map((c) => `hc ${c}`).join(', ')}. It has no --profile.
+- "aws is not recognized" means the AWS CLI isn't installed on Windows yet.
 - Format with Markdown: **bold** for names that matter, and every command, code or config in a fenced code block with
   its language (\`\`\`bash, \`\`\`yaml). Don't mention the context, passages or source numbers.
 - You can't change anything. If asked to, say which Console page does it. If asked to write a stack template, ask the
@@ -233,6 +237,8 @@ export function registerAssistantRoutes(app: FastifyInstance, d: AssistantDeps):
       // The floating help chat says which Console page it's on; used for search and as a hint, never as instructions.
       page: z.object({ key: z.string().regex(/^[a-z0-9/-]{1,60}$/), label: z.string().max(60).regex(/^[^\x00-\x1f]*$/), about: z.string().max(240).regex(/^[^\x00-\x1f]*$/).optional() }).optional(),
     }).parse(req.body);
+    // A pasted terminal often holds a real key. Nothing after this line sees it: not the model, the search or the audit log.
+    body.messages = body.messages.map((m) => ({ ...m, content: hideSecrets(m.content) }));
     const question = body.messages.at(-1)!;
     if (question.role !== 'user' || !question.content.trim()) throw new HttpError(400, 'Ask a question.');
     if (question.content.length > ASSISTANT_LIMITS.questionChars) throw new HttpError(400, `Keep questions under ${ASSISTANT_LIMITS.questionChars} characters.`);
@@ -250,6 +256,7 @@ export function registerAssistantRoutes(app: FastifyInstance, d: AssistantDeps):
     const res = reply.raw;
     res.writeHead(200, { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-cache', 'x-accel-buffering': 'no' });
     const send = (e: AssistantEvent) => { if (!res.writableEnded) res.write(`data: ${JSON.stringify(e)}\n\n`); };
+    const say = (text: string) => { if (text) send({ type: 'token', text }); };
     const abort = new AbortController();
     // The browser went away (Stop, closed tab): stop. A request's own 'close' fires once its body is read, so it's the
     // response that tells us the client disconnected.
@@ -300,14 +307,16 @@ export function registerAssistantRoutes(app: FastifyInstance, d: AssistantDeps):
         send({ type: 'sources', sources: [] });
         const history = recentHistory(body.messages.slice(0, -1), 4);
         let text = '';
+        const check = new AnswerCheck();
         for await (const c of o.chat({ model: ai.chatModel, messages: [{ role: 'system', content: GENERAL }, ...history, { role: 'user', content: question.content }], maxTokens: GENERAL_TOKENS, signal: abort.signal })) {
           if (c.message?.content) {
             text += c.message.content;
             if (WHOLE_TEMPLATE.test(text)) { await writeTemplate([question.content]); return; }
-            send({ type: 'token', text: c.message.content });
+            say(check.push(c.message.content));
           }
           if (c.eval_count) tokens += c.eval_count;
         }
+        say(check.end());
       } else {
         // A passage is used if it's close in meaning, or the strongest keyword match (exact terms the question uses).
         const used = hits.filter((h) => h.score >= Math.min(MIN_SOURCE, ai.gate ?? GATE) || h.keyword >= 0.6);
@@ -320,17 +329,19 @@ export function registerAssistantRoutes(app: FastifyInstance, d: AssistantDeps):
         for (let round = 0; round <= ASSISTANT_LIMITS.toolCalls; round++) {
           const calls: ToolCall[] = [];
           let text = '';
+          const check = new AnswerCheck();
           for await (const c of o.chat({ model: ai.chatModel, messages, tools: round < ASSISTANT_LIMITS.toolCalls ? TOOLS : undefined, maxTokens: ASSISTANT_LIMITS.answerTokens, signal: abort.signal })) {
             if (c.message?.content) {
               text += c.message.content;
               // The model started writing a whole template itself, whatever the question looked like. It gets those wrong,
               // so stop it and let HomeCloud write one ('building' clears what was shown so far).
               if (WHOLE_TEMPLATE.test(text)) { await writeTemplate([question.content]); return; }
-              send({ type: 'token', text: c.message.content });
+              say(check.push(c.message.content));
             }
             if (c.message?.tool_calls?.length) calls.push(...c.message.tool_calls);
             if (c.eval_count) tokens += c.eval_count;
           }
+          say(check.end());
           if (!calls.length) break;
           messages.push({ role: 'assistant', content: '', tool_calls: calls });
           for (const call of calls.slice(0, ASSISTANT_LIMITS.toolCalls)) {
@@ -339,6 +350,7 @@ export function registerAssistantRoutes(app: FastifyInstance, d: AssistantDeps):
           }
         }
       }
+      if (question.content.includes(HIDDEN)) say(`\n\n${SECRET_WARNING}`);
       send({ type: 'done', ms: Date.now() - now, tokens, refused: false, general });
       d.audit(req, user, 'AskAssistant', 'hc-ai', 'OK', `${general ? 'general · ' : ''}${question.content.slice(0, 160)}`);
     } catch (e) {

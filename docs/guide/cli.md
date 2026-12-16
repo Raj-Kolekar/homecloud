@@ -54,7 +54,8 @@ hc help
 The CLI can't launch instances or create services directly. Put them in a template and use `hc stack deploy`.
 
 ## Use the aws CLI with HomeCloud
-The normal `aws` CLI works with three HomeCloud addresses on the laptop. Use region `home-1`.
+The normal `aws` CLI works with three HomeCloud addresses on the laptop. Install it once with
+`winget install -e --id Amazon.AWSCLI` and open a new terminal. Use region `home-1`.
 
 | Service | `--endpoint-url` | Key |
 |---|---|---|

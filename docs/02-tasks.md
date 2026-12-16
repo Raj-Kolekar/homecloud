@@ -347,6 +347,8 @@ v1 phases were: 1 cloudflared/Traefik/Keycloak/Postgres/Valkey/MinIO/NATS · 2 S
 - [x] Console: one HomeCloud dropdown (`components/select.tsx`) instead of the browser's own, in all 21 places (2026-12-16)
 - [x] Hardware → restart: hc-agent (restarts itself on request, counted as back at its next report), hc-ai and hc-updater added;
   the page reports what really happened instead of "is back" after 6 s
+- [x] Assistant (2026-12-16): invented `hc` commands are taken out of answers, pasted secrets are hidden from the model and the
+  audit log; guide + Access keys tab say how to install the AWS CLI on Windows
 
 ## Ops: 12-hourly health check (2026-12-14, owner request) · [runbook](runbooks/health-sweep.md)
 - [x] hc-api sweep at 00:00 / 12:00 IST: platform containers (state, healthcheck, crashes since last sweep, OOM),

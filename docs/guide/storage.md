@@ -74,7 +74,8 @@ old copy is kept each time a file is replaced or deleted in the Console.
 Files replaced or deleted with the aws CLI are **not** versioned, because the storage server (Garage) has no versioning.
 
 ## Use a bucket with the aws CLI
-HomeCloud buckets work with the normal `aws s3` commands on the laptop. Open the bucket, tab **Access keys**, press
+HomeCloud buckets work with the normal `aws s3` commands on the laptop, once the AWS CLI is installed on Windows
+(`winget install -e --id Amazon.AWSCLI`, then open a new terminal). Open the bucket, tab **Access keys**, press
 **Create access key**, and run the lines it shows. The secret is shown only once. They look like this:
 
 ```powershell

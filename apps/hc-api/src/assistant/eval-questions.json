@@ -256,6 +256,17 @@
       ]
     },
     {
+      "q": "C:\\Users\\me>aws configure set region home-1 --profile homecloud\n'aws' is not recognized as an internal or external command,\noperable program or batch file.",
+      "source": [
+        "Guide: troubleshooting",
+        "Guide: storage",
+        "Guide: cli"
+      ],
+      "facts": [
+        "winget"
+      ]
+    },
+    {
       "q": "Is everything healthy right now?",
       "live": true
     },

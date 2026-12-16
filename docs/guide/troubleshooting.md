@@ -1,5 +1,21 @@
 # Troubleshooting HomeCloud: common errors and what to do
 
+## "'aws' is not recognized as an internal or external command"
+The AWS CLI isn't installed on Windows yet. HomeCloud doesn't install it. Install it once in PowerShell:
+
+```powershell
+winget install -e --id Amazon.AWSCLI
+```
+
+Then **close the terminal and open a new one**: an open terminal doesn't see new programs. Check it with `aws --version`
+(not `aws -v`), and run the lines from the bucket's **Access keys** tab again. They work in PowerShell and in Command Prompt;
+WSL isn't needed. If the secret is gone, delete the key in that tab and create a new one: HomeCloud shows it only once.
+
+## "'hc' is not recognized": how to run the hc command
+HomeCloud's `hc` command line isn't a Windows program of its own. Run it in the HomeCloud repository folder as `npx hc`, for
+example `npx hc stack list`. It needs Node 26 and one `npm install` in that folder. It uses an API key from **Settings → API
+keys**, not a bucket's access key, and it has no `--profile` option.
+
 ## "Not enough memory" or "Not enough CPU" when I launch something
 HomeCloud refuses a launch, scale or deploy that doesn't fit the workload limit: "Not enough memory: this needs 512 MB, but
 only 256 MB of your 2.5 GB workload limit is free. Stop or remove something, pick a smaller size, or raise the workload

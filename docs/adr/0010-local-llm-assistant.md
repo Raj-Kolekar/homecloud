@@ -141,3 +141,14 @@ not *whether* anything does.
   an old, wrong template from the chat history. Now: the deciding words tolerate small typos; old templates are left out of the
   history; and if the model starts a whole template in any mode, it's stopped and HomeCloud writes one instead. A request
   that names nothing gets a small demo, and the suggested stack name is never one that exists (that would update it).
+
+## Update 2026-12-16 (later): invented commands and pasted secrets (owner feedback)
+- Found live: for "'aws' is not recognized" the Assistant gave Linux install steps and `hc` commands that don't exist
+  (`hc host summary`, `hc platform status`). The guide said to use the aws CLI but never how to install it, so the model
+  filled the gap from memory. It also repeated the secret key that was in the pasted terminal.
+- Now (`answers.ts`): every `hc` command in an answer is checked against the CLI's real list (a test compares the list with the
+  CLI's help). Wrong ones are taken out of code blocks and named in a note. Code blocks appear once they're complete.
+- Secrets in a question are replaced before the model, the search or the audit log sees them, and the answer says to replace
+  the key. The text stays visible in the browser tab that sent it, until New chat or the tab is closed.
+- The guide and the bucket's Access keys tab now say how to install the AWS CLI. Only `hc` is checked: wrong `aws`, `docker` or
+  PowerShell commands can still appear.

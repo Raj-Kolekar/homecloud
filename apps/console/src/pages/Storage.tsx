@@ -370,6 +370,7 @@ function Shares({ bucket }: { bucket: string }) {
   );
 }
 
+const INSTALL_AWS = 'winget install -e --id Amazon.AWSCLI';
 function Keys({ b, onChange }: { b: BucketView; onChange: () => void }) {
   const { toast, confirm } = useApp();
   const [label, setLabel] = useState('laptop');
@@ -392,7 +393,11 @@ function Keys({ b, onChange }: { b: BucketView; onChange: () => void }) {
     <>
       <Card>
         <div className="font-semibold mb-1">Use this bucket from the aws command line</div>
-        <div className="text-[12.5px] text-muted mb-3">Create a key, run the lines below once in PowerShell on the laptop, then any <span className="font-mono">aws s3</span> command works against HomeCloud. AWS: IAM access key</div>
+        <div className="text-[12.5px] text-muted mb-3">Create a key, run the lines below once in a terminal on the laptop, then any <span className="font-mono">aws s3</span> command works against HomeCloud. AWS: IAM access key</div>
+        <div className="text-[12.5px] text-muted mb-3 flex flex-wrap items-center gap-x-2 gap-y-1">
+          <span>First time? Install the AWS CLI, then open a <b>new</b> terminal:</span>
+          <span className="inline-flex items-center gap-1"><code className="font-mono text-[11.5px] bg-surface2 border border-line rounded px-1.5 py-0.5">{INSTALL_AWS}</code><CopyButton small text={INSTALL_AWS} what="install command" /></span>
+        </div>
         {!made && (
           <div className="flex flex-wrap items-end gap-2">
             <Field label="Label" error={labelErr}><input value={label} onChange={(e) => setLabel(e.target.value)} className={fieldCls(labelErr, '!w-[200px]')} /></Field>
