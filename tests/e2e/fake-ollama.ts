@@ -60,7 +60,8 @@ export async function fakeOllama(o: { models?: string[]; loadMs?: number } = {})
         res.write(`${JSON.stringify({ message: { role: 'assistant', content: '', tool_calls: [{ function: { name: 'platform_status', arguments: {} } }] }, done: true, eval_count: 3 })}\n`);
         return res.end();
       }
-      const text = toolResult ? `Here is what the platform says: ${toolResult.content.slice(0, 60)}` : 'From the docs: this is **how HomeCloud does it** [1].';
+      // Like the real model on 2026-12-16: asked something near it, it writes an AWS template from memory.
+      const text = /blueprint/i.test(q) ? 'Sure! Here it is:\n\nAWSTemplateFormatVersion: 2010-09-09\nResources:\n  Web:\n    Type: AWS::EC2::Instance\n' : toolResult ? `Here is what the platform says: ${toolResult.content.slice(0, 60)}` : 'From the docs: this is **how HomeCloud does it** [1].';
       for (const w of text.split(/(?<= )/)) res.write(`${JSON.stringify({ message: { role: 'assistant', content: w }, done: false })}\n`);
       res.write(`${JSON.stringify({ message: { role: 'assistant', content: '' }, done: true, eval_count: 12 })}\n`);
       return res.end();

@@ -249,6 +249,13 @@
       ]
     },
     {
+      "q": "Can I create a bucket with the aws CLI?",
+      "source": "Guide: storage",
+      "facts": [
+        "Console"
+      ]
+    },
+    {
       "q": "Is everything healthy right now?",
       "live": true
     },
@@ -282,6 +289,24 @@
     }
   ],
   "templates": [
+    {
+      "says": [
+        "can you give me a demo HC stck templeate"
+      ],
+      "roles": [
+        "website"
+      ],
+      "copies": 2
+    },
+    {
+      "says": [
+        "can you write the HC code to launch a website and a mysql database"
+      ],
+      "roles": [
+        "website",
+        "postgres"
+      ]
+    },
     {
       "says": [
         "can you build a template stack for HC launching a instnace for running a simple light website db to store data.",

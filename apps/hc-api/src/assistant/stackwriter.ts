@@ -5,8 +5,36 @@
 import { IMAGE_CATALOG, SIZES, SIZE_NAMES, checkBucketName, checkImageRef, checkVpc, suggestName, type NamedCidr, type SizeName } from '@homecloud/shared';
 import { z } from 'zod';
 
+// ------------------------------------------------------------------ typos
+// Found live 2026-12-16: "can you give me a demo HC stck templeate" wasn't seen as a template request. People type fast, so
+// the words that decide are matched with a small spelling tolerance. Only for deciding: the model gets the original text.
+const WORDS = 'template templates stack stacks yaml cloudformation build create write generate give need want make deploy launch convert remove delete without website database postgres instance service server bucket queue worker backend redis cache alarm alarms alert alerts parameter secret password copies homecloud ubuntu container'.split(' ');
+/** Real words that happen to be close to one of those. */
+const REAL_WORDS = new Set('slack stock stick stuck snack shack stark stay staff start temple temples temperate text needs needed wants wanted made male take wake mark gave live five wrote white while bracket basket racket worked working works services serves severe serve sever cash coach copied copier alarmed alert later alter built guild build quite built lunch write wire server never bucket'.split(' '));
+function near(a: string, b: string, max: number): boolean {
+  if (Math.abs(a.length - b.length) > max) return false;
+  // Edit distance where swapping two neighbours ("tempalte") counts as one slip.
+  const d: number[][] = Array.from({ length: a.length + 1 }, (_, i) => [i]);
+  for (let j = 1; j <= b.length; j++) d[0]![j] = j;
+  for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) {
+    const same = a[i - 1] === b[j - 1] ? 0 : 1;
+    d[i]![j] = Math.min(d[i - 1]![j]! + 1, d[i]![j - 1]! + 1, d[i - 1]![j - 1]! + same);
+    if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i]![j] = Math.min(d[i]![j]!, d[i - 2]![j - 2]! + 1);
+  }
+  return d[a.length]![b.length]! <= max;
+}
+export function fixTypos(text: string): string {
+  const known = new Set(WORDS);
+  // Not inside image names, paths or identifiers (ghcr.io/me/shop:1.2, DB_HOST, WebSubnet).
+  return text.replace(/(?<![\w./:@-])[A-Za-z]{4,16}(?![\w/:@]|[.-]\w)/g, (w) => {
+    const l = w.toLowerCase();
+    if (known.has(l) || REAL_WORDS.has(l)) return w;
+    return WORDS.find((k) => k[0] === l[0] && near(l, k, k.length >= 7 ? 2 : 1)) ?? w;
+  });
+}
+
 // ------------------------------------------------------------------ is this a template request?
-const THING = /\b(templates?|stacks?|ya?ml|cloud ?formation|cfn|cft|infrastructure as code|iac)\b/i;
+const THING = /\b(templates?|stacks?|ya?ml|cloud ?formation|cfn|cft|infrastructure as code|iac)\b|\b(hc|home ?cloud)\b.*\bcode\b|\bcode\b.*\b(hc|home ?cloud)\b/i;
 const MAKE = /\b(build|creat\w*|mak\w+|writ\w+|generat\w+|giv\w+|need|want\w*|design|draft|prepar\w+|provid\w+|launch\w*|deploy\w*|set ?up|convert\w*|fix\w*|correct\w*|code|show me|send)\b/i;
 /** "How do stacks work?" is a question for the docs, not a request to write one. */
 const ASKS_ABOUT = /^\s*(how|what|what's|why|when|where|which|who|does|do|did|is|are|was|explain|describe|list|tell me)\b/i;
@@ -15,13 +43,21 @@ const YES = /^\s*(yes|yeah|yep|yup|ok(ay)?|sure|please|go ahead|do it|correct|ri
 /** What the Stacks page prints when a template fails its check. */
 const CHECKER = /Fix these first|Not valid YAML|\bis required\.|unknown (property|Type)|which is not a resource or parameter|has no attribute/i;
 const PASTED = /^\s*Resources:\s*$/m;
+/** "My stack failed to create the database" is a problem to explain, not a template to write. */
+const TROUBLE = /\b(fail(s|ed|ing|ure)?|stuck|roll(ed|ing)? ?back|rollback|events?|status|doesn'?t|does not|not working|won'?t|can'?t|cannot)\b/i;
 /** Asking for real AWS on purpose is not a HomeCloud template. */
 const REAL_AWS = /\b(real aws|for aws|on aws|in aws|aws account)\b/i, NOT_AWS = /\b(home ?cloud|hc)\b|\bnot (for |on |in |an? )*aws\b/i;
+
+/** "Give me a demo template" starts over; it doesn't change the one before. */
+const FRESH = /\b(demo|sample|example|another|new|different|simple|basic)\b/i;
+/** A whole template in someone's text. */
+export const WHOLE_TEMPLATE = /AWSTemplateFormatVersion|^\s*Resources:\s*$/m;
 
 const asksForTemplate = (t: string): boolean => {
   if (REAL_AWS.test(t) && !NOT_AWS.test(t)) return false;
   if (PASTED.test(t)) return true;
-  return THING.test(t) && MAKE.test(t) && !ASKS_ABOUT.test(t);
+  // "demo stack" or "template for a website with a db" needs no verb.
+  return THING.test(t) && (MAKE.test(t) || FRESH.test(t) || NAMES_WORK.test(t)) && !ASKS_ABOUT.test(t) && !TROUBLE.test(t);
 };
 
 /**
@@ -29,16 +65,18 @@ const asksForTemplate = (t: string): boolean => {
  * "yes", "I meant HomeCloud, not AWS", "add a bucket" and a pasted error all belong to the request before them.
  */
 export function templateRequests(messages: { role: string; content: string }[]): string[] | null {
-  const users = messages.filter((m) => m.role === 'user').map((m) => m.content);
+  // Each request, and whether the answer just before it was a template (then "a database and a bucket" means: add them).
+  const users = messages.flatMap((m, i) => (m.role === 'user' ? [{ original: m.content, after: messages[i - 1]?.role === 'assistant' && /Type: HC::/.test(messages[i - 1]!.content) }] : []));
   const thread: string[] = [];
-  for (const u of [...users].reverse()) {
-    const asks = asksForTemplate(u), complete = asks && (u.length >= 80 || PASTED.test(u) || NAMES_WORK.test(u));
-    const refines = asks || CHECKER.test(u) || YES.test(u) || (!ASKS_ABOUT.test(u) && CHANGE.test(u));
+  for (const { original, after } of [...users].reverse()) {
+    const u = fixTypos(original);
+    const asks = asksForTemplate(u), complete = asks && (u.length >= 80 || PASTED.test(u) || FRESH.test(u) || NAMES_WORK.test(u));
+    const refines = asks || CHECKER.test(u) || YES.test(u) || (!ASKS_ABOUT.test(u) && (CHANGE.test(u) || (after && !TROUBLE.test(u) && (NAMES_WORK.test(u) || wanted([u]).size > 0))));
     if (!complete && !refines) break;
-    thread.unshift(u);
+    thread.unshift(original);
     if (complete) break;
   }
-  if (!thread.some(asksForTemplate)) return null;
+  if (!thread.some((u) => asksForTemplate(fixTypos(u)))) return null;
   // A pasted error list describes a template this replaces, not something to run.
   const useful = thread.filter((u) => PASTED.test(u) || !CHECKER.test(u));
   return useful.length ? useful : null;
@@ -143,17 +181,19 @@ export function readForm(json: string, requests: string[]): StackForm {
   let raw: unknown = {};
   try { raw = JSON.parse(json); } catch { /* an unusable form: the words in the request decide */ }
   const f = Form.parse(raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {});
-  const said = requests.join('\n'), want = wanted(requests);
+  const said = requests.join('\n'), want = wanted(requests.map(fixTypos));
   f.apps = f.apps.filter((a) => { const p = ROLE_PART[a.role]; return !p || want.has(p); }).map((a) => ({
     ...a,
     // No API was mentioned, so it's the thing people open in the browser.
     role: a.role === 'api' && !want.has('api') ? 'website' : a.role,
     image: a.image && said.includes(a.image) && checkImageRef(a.image).ok ? a.image : '', port: a.port && new RegExp(`\\b${a.port}\\b`).test(said) ? a.port : 0,
   }));
+  // "Give me a demo": nothing says what to run, so show what HomeCloud does well: copies behind the load balancer.
+  if (!want.size && !NAMES_WORK.test(fixTypos(said)) && !/\w:\d/.test(said)) { f.apps = [{ name: 'web', role: 'demo-app', image: '', port: 0, copies: 2, size: 'auto' }]; f.name = 'demo'; }
   // The database is what people ask for most; don't lose it if the model left it out.
   if (want.has('db') && !f.apps.some((a) => a.role === 'postgres' || a.role === 'mysql')) f.apps.push({ name: 'db', role: 'postgres', image: '', port: 0, copies: 1, size: 'auto' });
   // "make it 3 copies": the last number said wins, on the app people use, unless the model already put it somewhere.
-  const copies = copiesSaid(requests), many = f.apps.filter((a) => a.copies > 1);
+  const copies = copiesSaid(requests.map(fixTypos)), many = f.apps.filter((a) => a.copies > 1);
   if (copies !== null && !f.apps.some((a) => a.copies === copies)) {
     const target = many[0] ?? f.apps.find((a) => a.role === 'website' || a.role === 'demo-app') ?? f.apps.find((a) => a.role === 'api' || a.role === 'worker');
     if (target) target.copies = copies;
@@ -203,9 +243,14 @@ const pascal = (s: string): string => s.split(/[^A-Za-z0-9]+/).filter(Boolean).m
 
 export interface Built { name: string; yaml: string; makes: string[]; notes: string[]; memBytes: number; hasUrl: boolean }
 
-export function buildTemplate(f: StackForm, o: { cidr?: string; said?: string } = {}): Built {
+/** `taken`: stacks that exist. Deploying under one of their names would update that stack, so another name is suggested. */
+export function buildTemplate(f: StackForm, o: { cidr?: string; said?: string; taken?: string[] } = {}): Built {
   const cidr = o.cidr ?? '10.50.0.0/16', net = cidr.split('.').slice(0, 2).join('.'), said = o.said ?? '';
-  const name = suggestName(f.name).slice(0, 18).replace(/-+$/, '') || 'my-stack';
+  let base = suggestName(f.name) || 'my-stack';
+  while (base.length > 16 && base.includes('-')) base = base.slice(0, base.lastIndexOf('-')); // whole words only
+  base = base.slice(0, 16);
+  let name = base;
+  for (let i = 2; o.taken?.includes(name); i++) name = `${base.slice(0, 15)}-${i}`;
   const out: string[] = [], makes: string[] = [], notes: string[] = [];
   const ids = new Set<string>(['Vpc', 'PublicSubnet', 'AppSubnet', 'DataSubnet', 'Copies', 'DbPassword', 'DbData', 'Alerts']);
   const unique = (want: string, taken: Set<string>, sep = '') => { let n = want, i = 2; while (taken.has(n)) n = `${want}${sep}${i++}`; taken.add(n); return n; };
@@ -338,9 +383,11 @@ export function buildTemplate(f: StackForm, o: { cidr?: string; said?: string } 
   // ---- what the user should know
   if (dbs.length && out.some((l) => /DB_HOST: .*PrivateIp/.test(l))) notes.push("`DB_HOST` is the database's private address. It can change if the database is stopped and started.");
   if (front.some((a) => a.role === 'website' && !a.custom)) notes.push(`\`${PRESETS.website.image}\` only shows a welcome page. Put your own site's image in \`Image\` and its port in \`Port\`.${db && !apis.length ? ' It already gets `DB_HOST`, `DB_NAME`, `DB_USER` and `DB_PASSWORD`.' : ''}`);
+  if (front.some((a) => a.role === 'demo-app')) notes.push(`Open it and reload a few times: the page shows which copy answered.${apps.length === 1 ? ' Ask me to add a database, a bucket or alarms to see more.' : ''}`);
   if (apps.some((a) => (a.role === 'api' || a.role === 'worker') && !a.custom)) notes.push(`The ${apps.filter((a) => (a.role === 'api' || a.role === 'worker') && !a.custom).map((a) => a.part).join(' and ')} image is a stand-in. Replace \`Image\` with your own app.`);
   if (apps.some((a) => a.role === 'mysql')) notes.push("HomeCloud's ready-made database is PostgreSQL, so I used that instead of MySQL.");
   if (front.length && /\binst(an|na)\w*/i.test(said)) notes.push('The website is a **service**, not an instance, because only services get an address you can open in the browser.');
+  if (name !== base) notes.push(`You already have a stack called \`${base}\`. Keep the name \`${name}\`: deploying under the old name would change that stack.`);
   for (const [re, text] of GAPS) if (re.test(said)) notes.push(text);
   return { name, yaml: out.join('\n').trimEnd(), makes, notes, memBytes: apps.reduce((n, a) => n + SIZES[a.size].memBytes * a.copies, 0), hasUrl: front.length > 0 };
 }

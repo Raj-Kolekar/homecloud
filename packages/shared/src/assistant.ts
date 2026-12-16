@@ -34,7 +34,8 @@ export type AssistantEvent =
   | { type: 'token'; text: string }
   /** The chat model wasn't in memory and is being loaded (~45 s after 10 idle minutes); the answer follows. */
   | { type: 'loading' }
-  /** A template was asked for: the model fills in a form, then HomeCloud writes and checks the template. */
+  /** A template was asked for: the model fills in a form, then HomeCloud writes and checks the template.
+   *  Replaces any text of this answer sent before it. */
   | { type: 'building' }
   /** general: answered from the model's own knowledge (greetings, basic facts), not from HomeCloud's docs. */
   | { type: 'done'; ms: number; tokens: number; refused: boolean; general?: boolean }

@@ -6,7 +6,7 @@ import { ASSISTANT_LIMITS, type AssistantEvent, type AssistantSource, type Assis
 import { HttpError } from '../net/store.ts';
 import { cached } from '../cache.ts';
 import { Knowledge, type Hit } from './knowledge.ts';
-import { FORM_PROMPT, FORM_SCHEMA, buildTemplate, formRequest, freeVpcCidr, readForm, templateAnswer, templateRequests } from './stackwriter.ts';
+import { FORM_PROMPT, FORM_SCHEMA, WHOLE_TEMPLATE, buildTemplate, formRequest, freeVpcCidr, readForm, templateAnswer, templateRequests } from './stackwriter.ts';
 import { checkTemplate } from '../stacks/template.ts';
 import { Ollama, type ChatMessage, type ToolCall, type ToolSpec } from './ollama.ts';
 
@@ -69,7 +69,8 @@ export function recentHistory(messages: { role: 'user' | 'assistant'; content: s
   let left = chars;
   for (const m of messages.slice(-max).reverse()) {
     if (left < 100) break;
-    const content = m.content.slice(0, Math.min(1500, left));
+    // Never hand an old template back to the model: it copies it, mistakes included (found live 2026-12-16).
+    const content = m.role === 'assistant' && WHOLE_TEMPLATE.test(m.content) ? '(a stack template)' : m.content.slice(0, Math.min(1500, left));
     left -= content.length;
     out.unshift({ role: m.role, content });
   }
@@ -265,23 +266,27 @@ export function registerAssistantRoutes(app: FastifyInstance, d: AssistantDeps):
       }
       if (abort.signal.aborted) throw new Error('stopped');
       // A stack template: the model only says what to run; HomeCloud writes the template and checks it (stackwriter.ts).
-      const requests = templateRequests(body.messages);
-      if (requests) {
-        timer = setTimeout(() => { timedOut = true; abort.abort(); }, ANSWER_MS);
+      const writeTemplate = async (requests: string[]) => {
         send({ type: 'building' });
         const r = await o.form({ model: ai.chatModel, schema: FORM_SCHEMA, maxTokens: FORM_TOKENS, signal: abort.signal, messages: [{ role: 'system', content: FORM_PROMPT }, { role: 'user', content: formRequest(requests) }] });
         tokens += r.tokens;
-        // Live facts make it fit this laptop: a VPC range nobody uses, and the memory still free.
-        const [vpcs, quota] = await Promise.all([
+        // Live facts make it fit this laptop: a VPC range and a stack name nobody uses, and the memory still free.
+        const [vpcs, quota, stacks] = await Promise.all([
           d.read(user, '/v1/vpcs').catch(() => []) as Promise<{ name: string; cidr: string }[]>,
           d.read(user, '/v1/quota').catch(() => null) as Promise<{ free: { memBytes: number } } | null>,
+          d.read(user, '/v1/stacks').catch(() => []) as Promise<{ name: string }[]>,
         ]);
-        const built = buildTemplate(readForm(r.json, requests), { cidr: freeVpcCidr(vpcs), said: requests.join('\n') });
+        const built = buildTemplate(readForm(r.json, requests), { cidr: freeVpcCidr(vpcs), said: requests.join('\n'), taken: stacks.map((s) => s.name) });
         const check = checkTemplate(built.yaml);
         if (!check.ok) throw new Error(`the template did not pass its own check (${check.errors[0]})`);
         send({ type: 'token', text: templateAnswer(built, quota?.free.memBytes ?? null) });
         send({ type: 'done', ms: Date.now() - now, tokens, refused: false, general: false });
         d.audit(req, user, 'AskAssistant', 'hc-ai', 'OK', `template · ${question.content.slice(0, 160)}`);
+      };
+      const requests = templateRequests(body.messages);
+      if (requests) {
+        timer = setTimeout(() => { timedOut = true; abort.abort(); }, ANSWER_MS);
+        await writeTemplate(requests);
         return;
       }
       // "What does this do?" on the Buckets page means buckets: the page name joins the search, not the question.
@@ -294,8 +299,13 @@ export function registerAssistantRoutes(app: FastifyInstance, d: AssistantDeps):
         general = true;
         send({ type: 'sources', sources: [] });
         const history = recentHistory(body.messages.slice(0, -1), 4);
+        let text = '';
         for await (const c of o.chat({ model: ai.chatModel, messages: [{ role: 'system', content: GENERAL }, ...history, { role: 'user', content: question.content }], maxTokens: GENERAL_TOKENS, signal: abort.signal })) {
-          if (c.message?.content) send({ type: 'token', text: c.message.content });
+          if (c.message?.content) {
+            text += c.message.content;
+            if (WHOLE_TEMPLATE.test(text)) { await writeTemplate([question.content]); return; }
+            send({ type: 'token', text: c.message.content });
+          }
           if (c.eval_count) tokens += c.eval_count;
         }
       } else {
@@ -309,8 +319,15 @@ export function registerAssistantRoutes(app: FastifyInstance, d: AssistantDeps):
         const messages: ChatMessage[] = [{ role: 'system', content: `${SYSTEM}${where}\n\nContext:\n${context}` }, ...history, { role: 'user', content: question.content }];
         for (let round = 0; round <= ASSISTANT_LIMITS.toolCalls; round++) {
           const calls: ToolCall[] = [];
+          let text = '';
           for await (const c of o.chat({ model: ai.chatModel, messages, tools: round < ASSISTANT_LIMITS.toolCalls ? TOOLS : undefined, maxTokens: ASSISTANT_LIMITS.answerTokens, signal: abort.signal })) {
-            if (c.message?.content) send({ type: 'token', text: c.message.content });
+            if (c.message?.content) {
+              text += c.message.content;
+              // The model started writing a whole template itself, whatever the question looked like. It gets those wrong,
+              // so stop it and let HomeCloud write one ('building' clears what was shown so far).
+              if (WHOLE_TEMPLATE.test(text)) { await writeTemplate([question.content]); return; }
+              send({ type: 'token', text: c.message.content });
+            }
             if (c.message?.tool_calls?.length) calls.push(...c.message.tool_calls);
             if (c.eval_count) tokens += c.eval_count;
           }

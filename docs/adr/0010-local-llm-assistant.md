@@ -137,3 +137,7 @@ not *whether* anything does.
 - **Cold loads:** measured 112 to 146 s with 350 to 500 MB of free Windows RAM. Raising hc-ai from 1 to 4 CPUs removed all
   throttling but not the wait, so the limit stays at 1; the bottleneck is Windows memory. The load budget is 5 minutes
   (was 3), because giving up just before the end threw the work away.
+- **Follow-up, same day:** "can you give me a demo HC stck templeate" missed the template path (two typos) and the model copied
+  an old, wrong template from the chat history. Now: the deciding words tolerate small typos; old templates are left out of the
+  history; and if the model starts a whole template in any mode, it's stopped and HomeCloud writes one instead. A request
+  that names nothing gets a small demo, and the suggested stack name is never one that exists (that would update it).

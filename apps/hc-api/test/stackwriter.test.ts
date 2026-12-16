@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { RESOURCE_TYPE_LIST } from '@homecloud/shared';
 import { checkTemplate } from '../src/stacks/template.ts';
-import { ROLES, buildTemplate, freeVpcCidr, readForm, templateAnswer, templateRequests, type StackForm } from '../src/assistant/stackwriter.ts';
+import { ROLES, buildTemplate, fixTypos, freeVpcCidr, readForm, templateAnswer, templateRequests, type StackForm } from '../src/assistant/stackwriter.ts';
 
 const chat = (...users: string[]) => users.flatMap((content, i) => (i < users.length - 1 ? [{ role: 'user', content }, { role: 'assistant', content: 'ok' }] : [{ role: 'user', content }]));
 const FIRST = 'can you build a template stack for HC launching a instnace for running a simple light website db to store data.';
@@ -23,6 +23,20 @@ test('template requests: the owner\'s real conversation stays one request; quest
   assert.deepEqual(templateRequests(chat('Build a stack for a blog website', 'Create another template for a redis cache')), ['Create another template for a redis cache'], 'a new complete request starts over');
   for (const q of ['How do stacks work?', 'What is a template?', 'List all buckets', 'hi', 'yes', 'add a user', 'How do I fix a template error?', 'Build a CloudFormation template for real AWS']) assert.equal(templateRequests(chat(q)), null, q);
   assert.equal(templateRequests(chat(FIRST, 'thanks', 'yes')), null, 'another subject in between ends it');
+});
+
+test('typos: the owner\'s real "demo HC stck templeate" and friends reach the builder; ordinary words don\'t', () => {
+  for (const q of ['can you give me a demo HC stck templeate', 'give me a satck tempalte', 'creat a yml templet', 'wriet a stak for a webiste wit databse', 'gimme a template pls, give stack', 'I need homeclud stack', 'can you write the HC code to launch a website and a mysql database', 'cloudfarmation for ec2 and rds in homecloud pls', 'demo stack']) assert.ok(templateRequests(chat(q)), q);
+  for (const q of ['send a slack message', 'give me the stock price', 'I need to start my instance', 'show me the temple', 'create a bucket', 'what is a stck', 'my stack failed to create the database', 'the demo stack is stuck', 'give me the code for python hello world']) assert.equal(templateRequests(chat(q)), null, q);
+  assert.equal(fixTypos('run ghcr.io/me/stck:1.2 with DB_HOST and WebSubnet'), 'run ghcr.io/me/stck:1.2 with DB_HOST and WebSubnet', 'names are left alone');
+  // Right after a template, naming a part is enough; after anything else it isn't.
+  const after = (answer: string, q: string) => templateRequests([{ role: 'user', content: 'demo stack' }, { role: 'assistant', content: answer }, { role: 'user', content: q }]);
+  assert.deepEqual(after('```yaml\n    Type: HC::EC2::VPC', 'ad a databse and a bucket for photos'), ['demo stack', 'ad a databse and a bucket for photos']);
+  for (const q of ['thanks', 'how do I open the website?', 'the website is not working']) assert.equal(after('Type: HC::EC2::VPC', q), null, q);
+  // A demo starts over, even right after another template, and shows something that runs.
+  assert.deepEqual(templateRequests(chat(FIRST, 'can you give me a demo HC stck templeate'))!.length, 1);
+  const demo = readForm(JSON.stringify(form({ apps: [app('postgres'), app('website')] })), ['can you give me a demo HC stck templeate']);
+  assert.deepEqual([demo.name, demo.apps.map((a) => `${a.role} x${a.copies}`)], ['demo', ['demo-app x2']]);
 });
 
 test('the form: nothing that was not asked for, no invented images or ports; unusable JSON still works', () => {
@@ -44,7 +58,7 @@ test('the form: nothing that was not asked for, no invented images or ports; unu
   const only = readForm(JSON.stringify(form({ name: 'backup-bucket', apps: [app('toolbox')], buckets: ['backups'] })), ['give me a stack with just an S3 bucket for backups']);
   assert.deepEqual([only.apps, only.buckets], [[], ['backups']]);
   assert.equal(readForm(JSON.stringify(form({ name: 'template-stack', apps: [app('website')] })), [FIRST]).name, 'my-website');
-  assert.equal(readForm(JSON.stringify(form({ name: 'web-api-postgres-stack' })), ['a']).name, 'web-api-postgres');
+  assert.equal(readForm(JSON.stringify(form({ name: 'web-api-postgres-stack' })), ['web, api and postgres']).name, 'web-api-postgres');
   const copies = (...said: string[]) => readForm(JSON.stringify(form({ apps: [app('website'), app('postgres')] })), said).apps.map((a) => a.copies);
   assert.deepEqual(copies('a website with a database', 'make it 3 copies'), [3, 1]);
   assert.deepEqual(copies('a website with a database and three copies', 'use two copies instead'), [2, 1]);
@@ -85,6 +99,15 @@ test('website + database: least privilege, private address across subnets, gener
   assert.match(three, /Port: 5432, Source: 10\.50\.2\.0\/24/);
   assert.doesNotMatch(three, /Port: 5432, Source: 10\.50\.1\.0\/24/);
   assert.match(buildTemplate(form({ apps: [app('website'), app('api', { copies: 3 }), app('postgres')] })).yaml, /API_URL: !Sub "http:\/\/\$\{Api\.DnsName\}:80"/);
+});
+
+test('a stack name that exists is never suggested: deploying under it would change that stack', () => {
+  const f = form({ name: 'demo', apps: [app('demo-app')] });
+  const b = buildTemplate(f, { taken: ['demo', 'demo-2'] });
+  assert.equal(b.name, 'demo-3');
+  assert.match(templateAnswer(b, null), /already have a stack called `demo`/);
+  assert.equal(buildTemplate(f, { taken: ['shop'] }).name, 'demo');
+  assert.equal(buildTemplate(form({ name: 'bucket-management' })).name, 'bucket');
 });
 
 test('a VPC range that nothing uses yet', () => {

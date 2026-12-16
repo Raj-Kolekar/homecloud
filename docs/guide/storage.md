@@ -10,6 +10,27 @@ A HomeCloud bucket stores files on the laptop's SSD and speaks the S3 protocol (
 You can change the limit later on the bucket's **Settings** tab, but not below what the bucket already holds. Buckets are
 not public: people get files through the Console, a share link, or an access key.
 
+## Create a bucket from the terminal
+HomeCloud buckets are created in the Console (**Buckets → Create bucket**) or with a stack template. The aws CLI can't create
+one: `aws s3 mb` and `aws s3api create-bucket` are refused, because each access key belongs to one existing bucket. The `hc`
+CLI has `hc bucket ls` to list buckets, but no command to create one directly.
+
+From a terminal, put the bucket in a template file, for example `files.yaml`, with this resource under `Resources`:
+
+```yaml
+  Files:
+    Type: HC::S3::Bucket
+    Properties: { BucketName: my-files, QuotaGiB: 5 }
+```
+
+Then deploy it:
+
+```bash
+hc stack deploy my-files -f files.yaml
+```
+
+Deleting the stack deletes the bucket, if it is empty.
+
 ## Upload, download and delete files
 Open a HomeCloud bucket, tab **Objects**. **Upload files** takes one or more files of up to **1 GB each**; for bigger
 files use the aws CLI. Each file has buttons to download, share and delete it.

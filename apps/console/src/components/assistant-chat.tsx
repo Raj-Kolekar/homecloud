@@ -72,7 +72,7 @@ export function useAssistantChat(page?: AssistantPageContext) {
           const e = JSON.parse(line.slice(6)) as AssistantEvent;
           if (e.type === 'sources') patch((t) => ({ ...t, step: 'thinking' }));
           else if (e.type === 'loading') patch((t) => ({ ...t, step: 'loading' }));
-          else if (e.type === 'building') patch((t) => ({ ...t, step: 'building' }));
+          else if (e.type === 'building') patch((t) => ({ ...t, content: '', step: 'building' }));
           else if (e.type === 'token') patch((t) => ({ ...t, content: t.content + e.text }));
           else if (e.type === 'tool') patch((t) => ({ ...t, tools: [...(t.tools ?? []), TOOL_WORDS[e.name] ?? e.name] }));
           else if (e.type === 'done') patch((t) => ({ ...t, refused: e.refused, general: e.general, streaming: false }));

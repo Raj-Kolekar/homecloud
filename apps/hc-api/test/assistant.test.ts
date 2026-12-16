@@ -165,6 +165,15 @@ test('assistant: setup pulls the models and reads the docs; answers cite sources
     const yes = await ask('yes', [{ role: 'user', content: want }, { role: 'assistant', content: 'Shall I?' }]);
     assert.ok(yes.events.some((e) => e.type === 'building'), '"yes" is not small talk here');
 
+    // Not recognised as a template request, but the model starts writing one: HomeCloud replaces it with a checked one.
+    const bp = await ask('HomeCloud WSL2 Docker Engine blueprint please');
+    const at = bp.events.findIndex((e) => e.type === 'building');
+    assert.ok(at > 0, 'stopped and rebuilt');
+    const after = bp.events.slice(at).filter((e) => e.type === 'token').map((e) => (e as { text: string }).text).join('');
+    assert.doesNotMatch(after, /AWS/);
+    assert.deepEqual(checkTemplate(/```yaml\n([\s\S]*?)\n```/.exec(after)![1]!).errors, []);
+    assert.equal(recentHistory([{ role: 'assistant', content: 'Here:\nResources:\n  Web: {}' }], 6)[0]!.content, '(a stack template)', 'old templates are not given back to copy');
+
     // Limits: long questions refused with the reason.
     const long = await ask('x'.repeat(4001));
     assert.equal(long.status, 400);
