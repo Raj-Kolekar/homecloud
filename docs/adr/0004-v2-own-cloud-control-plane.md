@@ -99,8 +99,9 @@ Recorded here so this ADR and the code agree:
 - **Reconcile loops:** network every 5 s; compute every 3 s while something is changing and every 12 s when settled,
   plus an immediate run after every API change (performance review 2026-12-12).
 - **IDs:** AWS-style prefixes `vpc-`, `subnet-`, `sg-`, `i-`, `svc-`, `vol-`, `stack-`; buckets are identified by name.
-  Tags exist on VPCs and subnets. HRNs were planned and not built.
+  Only VPCs take tags. HRNs were planned and not built.
 - **Retention:** VictoriaMetrics keeps 30 days, VictoriaLogs 7 days.
+- **Secrets files:** SOPS + age was never set up; `secrets/*.env` are gitignored files with mode 600 (ADR-0006 update).
 - **Bucket versioning:** Garage has none, so hc-api keeps its own saved versions under the reserved `.hc/` prefix
   (10 versions, 30 days, "Recently deleted"; Phase 8.3).
 - **Docker access exceptions:** Vector also reads through the socket proxy (logs), and hc-updater mounts the raw socket

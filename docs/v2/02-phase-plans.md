@@ -2,9 +2,10 @@
 
 > **Plan vs. built:** these plans were written before each phase was built. The tables were updated where the build
 > differed (marked), but [../02-tasks.md](../02-tasks.md) and the ADRs are the record of what exists. Phase 8.3 (photos,
-> versioning) and Phase 9 (the Assistant) are described in 02-tasks.md and [ADR-0010](../adr/0010-local-llm-assistant.md).
+> versioning), Phase 9 (the Assistant) and Phase 10 (users, DNS records, Auto Scaling, log archive, alarm email) are
+> described in 02-tasks.md, [ADR-0010](../adr/0010-local-llm-assistant.md), ADR-0011 and ADR-0012.
 
-How each phase gets built. The **why** is in [00-v2-plan.md](00-v2-plan.md), the decisions are in ADR-0004…0006, and the
+How each phase gets built. The **why** is in [00-v2-plan.md](00-v2-plan.md), the decisions are in ADR-0004…0012, and the
 **checklist with status** is in [../02-tasks.md](../02-tasks.md).
 
 Every phase follows the same loop: **plan → build → demo → tick the boxes in `02-tasks.md`**. A phase is done only
@@ -22,7 +23,8 @@ outlined for the rest on purpose).
 | 6 | App services (KMS, Parameter Store, Secrets, SQS, SNS, AppConfig) + templates (stacks) + `hc` CLI | Batch 4 (Templates) | ~0.18 GB (hc-kms + hc-sqs) |
 | 7 | Hybrid AWS: CFN stacks, costs, budgets | Batch 5 | ~0 |
 | 8 | Extras: 8.1 backups · 8.2 updates · 8.3 photos + versioning | as needed | ~0 (inside hc-api / hc-updater) |
-| 9 | AI Assistant: hc-ai (Ollama on the GPU), RAG over the docs | none | up to 1.8 GB while a model is loaded (ADR-0010) |
+| 9 | AI Assistant: hc-ai (Ollama on the GPU), RAG over the docs | none | about 0.5 GB of real memory while a model is loaded, capped at 3 GB (ADR-0010) |
+| 10 | Users and roles, DNS records, Auto Scaling groups, log archive, alarm email | none | ~0 (inside hc-api) |
 
 > **Design tip:** ask Claude Design for the next batch *before* the phase that needs it. Tell it that the host is
 > **Windows 11 + WSL2** (see "Design changes" in Phase 1) so the copy matches.
@@ -80,10 +82,10 @@ stacks/console.yml  hc-api + console + docker-socket-proxy (Compose, pinned tags
 Published to your devices: `tailscale serve --bg --https=443 http://127.0.0.1:3000`.
 
 ### hc-agent (Windows)
-- Snapshot (POSTed to hc-api every 2 s): OS + build, uptime, CPU (% per core, model, clock), RAM (Windows total/used + WSL VM usage),
+- Snapshot (POSTed to hc-api every 2 s while the Console is open, every 10 s otherwise): OS + build, uptime, CPU (% per core, model, clock), RAM (Windows total/used + WSL VM usage),
   disks (C: used/free, size of the WSL `ext4.vhdx`), SSD health (`Get-PhysicalDisk`), battery (%, charging/on battery,
   minutes left), network (in/out rate, Tailscale IP), GPU (`nvidia-smi.exe --query-gpu=utilization.gpu,memory.used,memory.total,temperature.gpu`),
-  CPU temperature only if LibreHardwareMonitor is present, power plan.
+  power mode (CPU temperature is not collected).
 - Commands, long-polled from hc-api (`set-power-profile`, `reboot`, `shutdown`, `cancel-shutdown`), with the shared bearer token. Reboot/shutdown use a 60 s delay so they can be cancelled.
 - Runs from the Task Scheduler at startup. Logs as JSON to `%ProgramData%\HomeCloud\logs`.
 
@@ -114,12 +116,12 @@ show the design's empty state with "Arrives in Phase N".
 | "Ubuntu 24.04 · … " header, Kernel row | "Windows 11 + WSL2 (Ubuntu 24.04)", plus WSL kernel and Windows build |
 | Lid "closed · ignored" | Lid action from the power plan ("do nothing") |
 | RAM tile vs 7.4 GB | Two lines: Windows total RAM, and the WSL VM 4.5 GB with workloads / platform / free |
-| Workload limit default 5.5 GB, slider to 6.6 | Default **2.5 GB**, slider 1–3.7 GB (the WSL limit minus the platform) |
+| Workload limit default 5.5 GB, slider to 6.6 | Default **2.5 GB**, slider from 1 GB to the WSL VM's RAM minus 0.6 GB (≈ 3.8 GB) |
 | Battery charge-limit marker | Read-only "set in HP BIOS" |
 | CPU profile Power saver / Balanced / Performance | Windows power plans (`powercfg /setactive`) |
 | "Sign in with HomeCloud SSO · OIDC + PKCE" | "Sign in" (password + TOTP). SSO is a Phase 8 extra |
-| Eco mode | Phase 1: switches to Power saver + pauses nothing else. Full behaviour in Phase 5 |
-| OS updates "Schedule for 03:00" | Shows the Windows Update status only. Scheduling comes later |
+| Eco mode | Switches Windows to Power saver and pauses nothing else (the "full" eco mode was skipped, see Phase 5) |
+| OS updates "Schedule for 03:00" | Not built: Windows Update looks after the OS. The Updates page (Phase 8.2) is for HomeCloud itself |
 | Overview AWS cards | Empty state until Phase 7 |
 
 ### Exit demo
@@ -181,11 +183,11 @@ Claude Design Batch 2 (VPCs / Subnets / Security groups) is optional: the pages 
 palette v2 tokens. A ready-made prompt is in [03-claude-design-batch2-prompt.md](03-claude-design-batch2-prompt.md).
 
 ## Phase 3: Compute (instances, services, load balancer)
-- **Sizes:** `t.nano … t.medium` (+ `g.small` in Phase 8) → `--cpus/--memory`. The **quota check** refuses a launch that would pass the workload limit.
+- **Sizes:** `t.nano … t.medium` (+ `g.small`, added in Phase 6) → `--cpus/--memory`. The **quota check** refuses a launch that would pass the workload limit.
 - **Images ("AMIs"):** a curated, pinned list (e.g. `nginx:1.27-alpine`, `ubuntu:24.04`, `postgres:17-alpine`) + custom images.
-- **Instances:** launch, start, stop, reboot, terminate, labels `hc.*`, events tab (desired vs actual). Optional "Connect" web terminal (`docker exec` over WebSocket, admin only, audited).
+- **Instances:** launch, start, stop, reboot, terminate, labels `hc.*`, events tab (desired vs actual). (A "Connect" web terminal was planned and not built.)
 - **Services:** desired count, health check, self-heal, rolling update (one copy at a time), rollback.
-- **Traefik v3** (Docker provider, labels): `svc-web.home.internal` (via `tailscale serve` path or a local DNS name).
+- **Traefik v3** (built with the file provider, not Docker labels): `/svc/<name>/` on the load balancer, and `<name>.home.internal` inside the subnet.
 - **Demo:** launch `web-1` t.micro. Kill its container → back within 10 s. Scale `svc-web` 1 → 3 behind Traefik. A launch over the limit is refused with a clear message.
 
 ### Phase 3 design (detailed 2026-12-09)
@@ -193,14 +195,14 @@ palette v2 tokens. A ready-made prompt is in [03-claude-design-batch2-prompt.md]
 |---|---|
 | Sizes | `packages/shared`: t.nano 0.25 CPU/128 MB · t.micro 0.5/256 · t.small 1/512 · t.medium 2/1024 → `NanoCpus`, `Memory` (= `MemorySwap`, no swap) |
 | Quota | Σ memory and CPU of everything that should run (instances wanted running + service copies) must fit the workload limit (Hardware page). Refused with numbers: "needs 256 MB, 128 MB of 2.5 GB free" |
-| Images | Curated pinned catalog (`nginx:1.27-alpine`, `traefik/whoami:v1.10.3`, `redis:7.4-alpine`, `busybox:1.37`, `ubuntu:24.04`) with port + default command; custom `repo:tag` allowed (explicit tag, never `latest`). Pulled on first use. Postgres waits for volumes (Phase 4) |
+| Images | Curated pinned catalog (`nginx:1.27-alpine`, `traefik/whoami:v1.10.3`, `redis:7.4-alpine`, `busybox:1.37`, `ubuntu:24.04`) with port + default command; custom `repo:tag` allowed (explicit tag, never `latest`). Pulled on first use. Added in Phase 6: `postgres:17.6-alpine`, `ollama/ollama:0.13.0` (GPU) and a GPU check |
 | Instance | Container `hc-<i-id>` on its subnet's network, labels `hc.kind=instance hc.id hc.subnet hc.vpc`, aliases `<name>` and `<name>.home.internal`. No published ports, `no-new-privileges`, `NET_RAW` dropped, pids 256, logs capped 2×5 MB. Desired state `running/stopped/terminated` |
-| Reconciler | Every 3 s (and right after a change): start/recreate what should run, stop what shouldn't, remove terminated. Every fix is an audited event ("Restarted: container had exited (code 137)"). **Crash-loop guard:** 5 restarts in 5 min → `failed`, no more retries until you press Start |
+| Reconciler | Every 3 s while something is changing, every 12 s when all is settled (and right after a change): start/recreate what should run, stop what shouldn't, remove terminated. Every fix is an audited event ("Restarted: container had exited (code 137)"). **Crash-loop guard:** 5 restarts in 5 min → `failed`, no more retries until you press Start |
 | Service | N copies (`hc.kind=task`, `hc.service`, `hc.rev`) of one revision (image + size). Alias `<name>` in its subnet (Docker DNS round-robin). Replace exited copies; replace a copy the load balancer has seen DOWN for 30 s. Guard: 10 replacements in 5 min → `failed` |
 | Rolling update | New revision: start one new copy (surge +1 if the quota allows, else stop one old first), wait until healthy, remove one old, repeat. Rollback = deploy the previous revision again |
 | Load balancer | `hc-lb` = Traefik v3.6.25 (read-only, non-root, 96 MB). File provider: hc-api writes `/lb/dynamic.yml` into a shared volume; no Docker socket for Traefik. Router per service on a **public** subnet: `Host(<name>.home.internal) \|\| PathPrefix(/svc/<name>)`, HTTP health check. The reconciler connects `hc-lb` to public subnets that have services. Published on `127.0.0.1:8088`; the phone gets it via `tailscale serve --https=8443` |
 | LB health API | Traefik's API on an internal entrypoint, allowed only from HomeCloud's Docker pool (`ipAllowList`), so workloads in subnets can't read it. hc-api reads server UP/DOWN from it |
-| DNS (lite) | Docker network aliases inside a subnet + a Console page listing `<name>.home.internal` records. Cross-subnet names come later (honest limit) |
+| DNS (lite) | Docker network aliases inside a subnet + a Console page listing `<name>.home.internal` records. Names answer only inside the target's subnet (honest limit). Phase 10 added Alias, CNAME and A records |
 | Console | Instances (launch wizard with image and size cards + quota meter, detail with actions, events, logs tail), Services (copies with health, scale slider, deploy, rollback, URL), Images, DNS. Overview cards wired up |
 | Skipped for now | "Connect" web terminal (needs `EXEC` on the Docker guard; revisit with an ADR) |
 
@@ -210,7 +212,7 @@ palette v2 tokens. A ready-made prompt is in [03-claude-design-batch2-prompt.md]
 
 ## Phase 4: Storage (buckets, volumes)
 - **Garage** single node (re-check the project status first), admin API from hc-api, one access key per bucket owner.
-- Buckets: create/delete, quota, objects browser, upload with progress, presigned links (choose expiry). The `aws s3 --endpoint-url` helper card.
+- Buckets: create/delete, quota, objects browser, upload with progress, share links (choose expiry). The `aws s3 --endpoint-url` helper card.
 - **Volumes:** Docker named volumes. Size limit is a **soft quota** (hc-api measures and alerts) because ext4 inside WSL can't enforce per-volume limits.
 - **Demo:** create `photos` (5 GB quota), upload in the UI, list with the `aws` CLI, share a presigned link to your phone.
 
@@ -232,7 +234,7 @@ create volume `data` (1 GB) → attach to a stopped busybox instance at `/data` 
 - *Outline written before the build; the table below is what was built (Vector instead of Fluent Bit, alarms evaluated by
   hc-api instead of vmalert).* VictoriaMetrics, VictoriaLogs, a log shipper, alarm rules, ntfy (phone push over Tailscale).
 - Console: Logs (query, histogram, live tail), Metrics explorer + dashboards, Alarms (create with preview), Audit log (full).
-- Eco mode full behaviour (scrape 15 s → 60 s, pause retention jobs, stop `hc-labs-*`).
+- Eco mode: only the container stats interval drops, 15 s → 60 s on battery (pausing jobs and `hc-labs-*` was skipped).
 - **Demo:** search logs of `svc-web`. Stop a copy → the "svc-web unhealthy" alarm hits your phone → Restart from the alarm → OK.
 
 ### Phase 5 design (detailed 2026-12-10)
@@ -257,7 +259,7 @@ Folded in on 2026-12-10 (owner's choice). Decisions: [ADR-0007](../adr/0007-app-
 | KMS | `local-kms` container (internal only, keys in a volume). Console: keys (create, alias, enable/disable, schedule deletion 7 days). hc-api uses envelope encryption: a data key per value, AES-256-GCM |
 | Parameter Store | hc-api: paths (`/web/db-url`), String / StringList / SecureString (KMS), versions + history, "by path" listing |
 | Secrets Manager | hc-api: JSON values, versions AWSCURRENT / AWSPREVIOUS, "generate a password", manual rotate; reveal is explicit and audited |
-| Use in workloads | env vars `ssm:/path` and `secret:name#key` on instances/services, resolved when the container starts; changing a value rolls the service |
+| Use in workloads | env vars `ssm:/path` and `secret:name#key` on instances/services, resolved when a container is created; a changed value reaches only new containers (copies started later, a relaunched instance) |
 | SQS | ElasticMQ native on `127.0.0.1:9324` (`aws sqs` works). Console: queues (standard / FIFO), send, receive/peek, visibility timeout, dead-letter queue, depth metric for alarms |
 | SNS | hc-api topics; subscriptions: phone (ntfy), SQS queue, HTTP URL. Alarms can notify a topic |
 | AppConfig | hc-api applications → environments → configuration profiles (JSON or feature flags), versions, deployments (all at once / 25 % steps), rollback |
@@ -306,8 +308,8 @@ Deploy `hc-network` → set the Tailscale key → deploy `hc-burst` → **Start*
 ping it from a home instance → **Stop** → the cost shows on the Costs page next day.
 
 ## Phase 8: Extras (pick one at a time)
-Functions (Lambda-lite) · Queues (NATS / Valkey streams) · K3s (EKS-lite) · Local AI on the GTX 1650 Ti (Ollama, small models, `g.small`) ·
-Public app via Cloudflare Tunnel · "What would this cost on AWS" · Backups to `hc-backup` · Keycloak SSO · **SnapVault** deployed with a template.
+Built: Backups to `hc-backup` (8.1) · Updates (8.2) · Photos (8.3) · Queues (in Phase 6, ElasticMQ) · Local AI on the GTX 1650 Ti (`g.small` in Phase 6, the Assistant in Phase 9).
+Not built: Functions (Lambda-lite) · K3s (EKS-lite) · Public app via Cloudflare Tunnel · "What would this cost on AWS" · Keycloak SSO · **SnapVault** deployed with a template.
 
 ### 8.1 Backups to `hc-backup` (owner's first pick, 2026-12-10)
 | What | How |
@@ -324,8 +326,8 @@ Public app via Cloudflare Tunnel · "What would this cost on AWS" · Backups to 
   `homecloud/objects/<hmac>.enc`. Keep the last 30 runs (older ones pruned; S3 versioning keeps deletes 90 days).
 - **Every night at 02:00** (India time), one retry an hour later, phone push and audit entry if it fails,
   `hc_backup_last_success_timestamp` for alarms.
-- **Restore drill** (Console button): downloads a run, decrypts everything, checks every hash, opens the database read-only
-  (`integrity_check`), and deletes the copy. Proves the backup works without touching live data.
+- **Restore drill** (Console button): downloads a run, decrypts and checks the hash of the database, KMS keys and volumes
+  and of up to 25 random bucket objects, opens the database read-only (`integrity_check`), and deletes the copy. Proves the backup works without touching live data.
 - **Real restore** is a CLI command the owner runs (`node src/cli.ts backup-restore --run <id>`): it writes the decrypted
   files to `/data/restore/<run>/` and prints the exact swap steps. HomeCloud never overwrites live data by itself.
 - Needs Phase 7: `hc-backup` deployed, and `hc-guardrails` updated (the homecloud user gets S3 access to `hc-backup-*` only).

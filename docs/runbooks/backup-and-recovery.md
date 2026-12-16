@@ -41,13 +41,15 @@ runs are kept. Rough cost with ~5 GB of photos: **about $0.10–0.30 a month**.
 
 ## 3. Set it up (once, ~15 minutes)
 
-1. **AWS stacks** page → deploy **hc-backup** (creates the bucket). If you changed `hc-guardrails`, deploy it too.
+1. **AWS stacks** page → deploy **hc-backup** (creates the bucket). `hc-guardrails` must be up to date first; you deploy or
+   update that one yourself in the AWS console (HomeCloud may not change it).
 2. **Backups** page → set a **passphrase** (a long sentence). Save it in your password manager *now*: without it the
    backups are useless, by design.
-3. **Backups → What's included** → tick **every volume and bucket** you care about (the database and KMS keys are always
+3. **Backups → What's backed up** → tick **every volume and bucket** you care about (the database and KMS keys are always
    included). This is the step that makes it "everything".
-4. **Run backup now**, wait for it to finish, then **Restore drill** on that run: it downloads, decrypts and checks every
-   hash without touching live data. Green = your backups really work.
+4. **Back up now**, wait for it to finish, then **Restore drill** on that run: it downloads, decrypts and checks the
+   database, the KMS keys, the volumes and up to 25 random bucket objects, without touching live data. Green = your
+   backups really work.
 5. **Backups → Log archive** → Turn on (then "Archive waiting days now" to send the last 6 days).
 6. Put a copy of `~/homecloud/secrets/*.env` in your password manager (as secure notes).
 7. **Alarms** → create "Backup is late": metric `time() - hc_backup_last_success_timestamp`, `>` `93600` (26 h), so you
@@ -60,9 +62,9 @@ runs are kept. Rough cost with ~5 GB of photos: **about $0.10–0.30 a month**.
 3. Start the stack: `docker compose -f stacks/console.yml up -d --build`.
 4. List and restore the latest run (asks for the passphrase):
    `docker exec -it hc-api node src/cli.ts backup-list` → `docker exec -it hc-api node src/cli.ts backup-restore --run <id>`
-   It decrypts into `/data/restore/<id>/` and prints the exact swap commands (database, KMS data, volumes); buckets are
-   re-uploaded. HomeCloud never overwrites live data on its own.
-5. Run the printed swap commands, restart, sign in: VPCs, instances, services, secrets and photos come back.
+   It decrypts into `/data/restore/<id>/` and prints the exact swap commands (database, KMS data, volumes). Bucket
+   files land in `/data/restore/<id>/buckets/<bucket>/`; you upload them again in the Console or with the aws CLI. HomeCloud never overwrites live data on its own.
+5. Run the printed swap commands, restart, sign in: VPCs, instances, services, secrets and (after the upload) photos come back.
 6. Old logs: restore the day's object in S3 (Bulk, up to 48 h), download it, `node src/cli.ts logs-decrypt --in <file>`.
 
 What you'd lose: at most the last day of changes (RPO 24 h), and metrics history.

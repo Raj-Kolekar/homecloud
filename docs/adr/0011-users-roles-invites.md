@@ -37,6 +37,10 @@ a local username + scrypt password + TOTP, behind Tailscale (only the owner's de
 - Every action is audited: InviteUser, RevokeInvite, AcceptInvite, UpdateUserRole, DisableUser, EnableUser,
   SignOutUser, DeleteUser.
 
+## Update 2026-12-16: as built
+- Deleting a user also deletes their API keys and their open invites. Disabling or demoting an admin drops their open invites.
+- A Read-only owner's API keys work for the read-only `/v1` lists only; the `/aws` door refuses them (it serves secret values).
+
 ## Consequences
 - The demo flow: Users & access → Invite user (Read-only, 1 day) → send the link → the interviewer joins, sets up an
   authenticator, looks around (a "Read-only access" banner explains greyed-out actions) → Disable when done.

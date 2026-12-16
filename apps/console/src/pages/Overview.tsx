@@ -9,13 +9,12 @@ import { ago, gb } from '../format.ts';
 import { AreaChart } from '../components/charts.tsx';
 import { Panel, PanelGrid, ResetLayout } from '../components/panel.tsx';
 import { Bar, Button, IconTile, IdChip, Learn, PageHeader, RegionBadge, Segmented, Skeleton, StatusPill } from '../components/ui.tsx';
-import type { Region } from '../shell/Shell.tsx';
 import { HealthStrip } from './HealthStrip.tsx';
 
 type Range = '15m' | '1h' | '24h';
 interface AwsSummary { connected: boolean; running: number; monthToDate: number | null; currency: string }
 
-export function Overview({ go, region }: { go: (k: string) => void; region: Region }) {
+export function Overview({ go }: { go: (k: string) => void }) {
   const { view, snapshot } = useLive();
   const [range, setRange] = useState<Range>('1h');
   const [points, setPoints] = useState<HistoryPoint[] | null>(null);
@@ -55,8 +54,6 @@ export function Overview({ go, region }: { go: (k: string) => void; region: Regi
   const copies = compute?.services.reduce((a, s) => a + s.copies.filter((c) => c.state === 'healthy').length, 0) ?? 0;
   const wanted = compute?.services.reduce((a, s) => a + s.desiredCount, 0) ?? 0;
 
-  const showLocal = region !== 'ap-south-1';
-  const showAws = region !== 'home-1';
   const loading = !view;
   const label = (i: number, kind: 'cpu' | 'ram') => {
     const p = points?.[i];
@@ -85,32 +82,24 @@ export function Overview({ go, region }: { go: (k: string) => void; region: Regi
         </div>
       ) : (
         <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))' }}>
-          {showLocal && (
-            <StatCard icon={Server} title="Instances" region="home-1" value={String(runningN)} unit="running"
-              pill={live.some((i) => i.state === 'failed') ? <StatusPill tone="red">Failed</StatusPill> : live.some((i) => i.state === 'pending') ? <StatusPill tone="amber">Starting</StatusPill> : undefined}
-              sub={live.length ? `${live.length} total · ${live.filter((i) => i.state === 'stopped').length} stopped` : 'Launch your first instance'} onClick={() => go('instances')} />
-          )}
-          {showLocal && (
-            <StatCard icon={Layers} title="Services" region="home-1" value={`${copies}/${wanted}`} unit="copies healthy" learn
-              pill={compute?.services.some((s) => s.state === 'failed') ? <StatusPill tone="red">Failed</StatusPill> : compute?.services.some((s) => s.state !== 'steady') ? <StatusPill tone="blue">Changing</StatusPill> : undefined}
-              sub={compute?.services.length ? compute.services.map((s) => s.name).join(' · ') : 'Keep N copies alive, ECS-style'} onClick={() => go('services')} />
-          )}
-          {showLocal && (
-            <StatCard
-              icon={Share2}
-              title="Networks"
-              region="home-1"
-              value={String(net?.vpcs.length ?? 0)}
-              unit={`VPC${net?.vpcs.length === 1 ? '' : 's'} · ${net?.subnets.length ?? 0} subnets`}
-              pill={net && net.subnets.some((x) => x.state !== 'available') ? <StatusPill tone="amber">Changing</StatusPill> : undefined}
-              sub={net?.vpcs.length ? net.vpcs.map((v) => `${v.name} ${v.cidr}`).join(' · ') : 'Create your first VPC'}
-              onClick={() => go('vpcs')}
-            />
-          )}
-          {showLocal && (
-            <StatCard icon={Database} title="Buckets" region="home-1" value={String(buckets?.length ?? 0)} unit={`· ${formatMem((buckets ?? []).reduce((a, b) => a + b.bytes, 0))}`}
-              sub={buckets?.length ? buckets.map((b) => b.name).join(' · ') : 'S3-style storage on the SSD'} onClick={() => go('buckets')} />
-          )}
+          <StatCard icon={Server} title="Instances" region="home-1" value={String(runningN)} unit="running"
+            pill={live.some((i) => i.state === 'failed') ? <StatusPill tone="red">Failed</StatusPill> : live.some((i) => i.state === 'pending') ? <StatusPill tone="amber">Starting</StatusPill> : undefined}
+            sub={live.length ? `${live.length} total · ${live.filter((i) => i.state === 'stopped').length} stopped` : 'Launch your first instance'} onClick={() => go('instances')} />
+          <StatCard icon={Layers} title="Services" region="home-1" value={`${copies}/${wanted}`} unit="copies healthy" learn
+            pill={compute?.services.some((s) => s.state === 'failed') ? <StatusPill tone="red">Failed</StatusPill> : compute?.services.some((s) => s.state !== 'steady') ? <StatusPill tone="blue">Changing</StatusPill> : undefined}
+            sub={compute?.services.length ? compute.services.map((s) => s.name).join(' · ') : 'Keep N copies alive, ECS-style'} onClick={() => go('services')} />
+          <StatCard
+            icon={Share2}
+            title="Networks"
+            region="home-1"
+            value={String(net?.vpcs.length ?? 0)}
+            unit={`VPC${net?.vpcs.length === 1 ? '' : 's'} · ${net?.subnets.length ?? 0} subnets`}
+            pill={net && net.subnets.some((x) => x.state !== 'available') ? <StatusPill tone="amber">Changing</StatusPill> : undefined}
+            sub={net?.vpcs.length ? net.vpcs.map((v) => `${v.name} ${v.cidr}`).join(' · ') : 'Create your first VPC'}
+            onClick={() => go('vpcs')}
+          />
+          <StatCard icon={Database} title="Buckets" region="home-1" value={String(buckets?.length ?? 0)} unit={`· ${formatMem((buckets ?? []).reduce((a, b) => a + b.bytes, 0))}`}
+            sub={buckets?.length ? buckets.map((b) => b.name).join(' · ') : 'S3-style storage on the SSD'} onClick={() => go('buckets')} />
           {(() => {
             const firing = (alarms ?? []).filter((a) => a.enabled && a.state === 'ALARM');
             return (
@@ -119,12 +108,12 @@ export function Overview({ go, region }: { go: (k: string) => void; region: Regi
                 sub={firing.length ? firing.map((a) => a.name).join(' · ') : alarms?.length ? 'Watching; pushes go to your phone' : 'Create an alarm that pushes to your phone'} onClick={() => go('alarms')} />
             );
           })()}
-          {showAws && <StatCard icon={DollarSign} tone="orange" title="AWS spend" region="ap-south-1"
+          <StatCard icon={DollarSign} tone="orange" title="AWS spend" region="ap-south-1"
             value={aws?.connected && aws.monthToDate !== null ? `$${aws.monthToDate.toFixed(2)}` : '—'} unit={aws?.connected ? 'this month' : 'not connected'}
-            sub={aws?.connected ? 'From Cost Explorer, read once a day' : 'Connect your account on the AWS page'} onClick={() => go('costs')} />}
-          {showAws && <StatCard icon={Cloud} tone="orange" title="AWS stacks" region="ap-south-1" value={aws?.connected ? String(aws.running) : '0'} unit="deployed"
-            sub={aws?.connected ? 'Guardrails, network, backup, burst, labs' : 'On/off CloudFormation stacks'} onClick={() => go('aws')} />}
-          {showLocal && snapshot && (
+            sub={aws?.connected ? 'From Cost Explorer, read once a day' : 'Connect your account on the AWS page'} onClick={() => go('costs')} />
+          <StatCard icon={Cloud} tone="orange" title="AWS stacks" region="ap-south-1" value={aws?.connected ? String(aws.running) : '0'} unit="deployed"
+            sub={aws?.connected ? 'Guardrails, network, backup, burst, labs' : 'On/off CloudFormation stacks'} onClick={() => go('aws')} />
+          {snapshot && (
             <StatCard
               icon={Cpu}
               tone="green"
@@ -140,28 +129,24 @@ export function Overview({ go, region }: { go: (k: string) => void; region: Regi
         </div>
       )}
 
-      {showLocal && (
-        <>
-          <div className="flex items-center justify-between mt-1">
-            <span className="label">Host · last {range === '15m' ? '15 minutes' : range === '1h' ? 'hour' : '24 hours'}</span>
-            <Segmented mono value={range} onChange={setRange} options={[{ value: '15m', label: '15m' }, { value: '1h', label: '1h' }, { value: '24h', label: '24h' }]} />
-          </div>
-          <PanelGrid id="overview:host" min={300} fit>
-            <Panel id="overview:cpu" height={96} title="CPU" actions={<span><span className="font-mono text-[18px] font-semibold">{snapshot ? `${Math.round(snapshot.cpu.total)}%` : '—'}</span> <span className="text-faint text-[12px]">{snapshot ? `${snapshot.cpu.cores} threads` : ''}</span></span>}>
-              {({ height }) => (<>
-                {points ? <AreaChart data={cpuData} max={100} color="var(--accent)" height={height} hover={hover} onHover={setHover} label={(i) => label(i, 'cpu')} /> : <Skeleton className="h-24" />}
-                <Axis range={range} />
-              </>)}
-            </Panel>
-            <Panel id="overview:ram" height={96} title="Windows RAM" actions={<span><span className="font-mono text-[18px] font-semibold">{snapshot ? gb(snapshot.memory.usedBytes) : '—'}</span> <span className="text-faint text-[12px]">{snapshot ? `of ${gb(snapshot.memory.totalBytes)} GB` : ''}</span></span>}>
-              {({ height }) => (<>
-                {points ? <AreaChart data={ramData} max={snapshot?.memory.totalBytes ?? 1} color="var(--purple)" height={height} hover={hover} onHover={setHover} label={(i) => label(i, 'ram')} /> : <Skeleton className="h-24" />}
-                <Axis range={range} />
-              </>)}
-            </Panel>
-          </PanelGrid>
-        </>
-      )}
+      <div className="flex items-center justify-between mt-1">
+        <span className="label">Host · last {range === '15m' ? '15 minutes' : range === '1h' ? 'hour' : '24 hours'}</span>
+        <Segmented mono value={range} onChange={setRange} options={[{ value: '15m', label: '15m' }, { value: '1h', label: '1h' }, { value: '24h', label: '24h' }]} />
+      </div>
+      <PanelGrid id="overview:host" min={300} fit>
+        <Panel id="overview:cpu" height={96} title="CPU" actions={<span><span className="font-mono text-[18px] font-semibold">{snapshot ? `${Math.round(snapshot.cpu.total)}%` : '—'}</span> <span className="text-faint text-[12px]">{snapshot ? `${snapshot.cpu.cores} threads` : ''}</span></span>}>
+          {({ height }) => (<>
+            {points ? <AreaChart data={cpuData} max={100} color="var(--accent)" height={height} hover={hover} onHover={setHover} label={(i) => label(i, 'cpu')} /> : <Skeleton className="h-24" />}
+            <Axis range={range} />
+          </>)}
+        </Panel>
+        <Panel id="overview:ram" height={96} title="Windows RAM" actions={<span><span className="font-mono text-[18px] font-semibold">{snapshot ? gb(snapshot.memory.usedBytes) : '—'}</span> <span className="text-faint text-[12px]">{snapshot ? `of ${gb(snapshot.memory.totalBytes)} GB` : ''}</span></span>}>
+          {({ height }) => (<>
+            {points ? <AreaChart data={ramData} max={snapshot?.memory.totalBytes ?? 1} color="var(--purple)" height={height} hover={hover} onHover={setHover} label={(i) => label(i, 'ram')} /> : <Skeleton className="h-24" />}
+            <Axis range={range} />
+          </>)}
+        </Panel>
+      </PanelGrid>
 
       <Panel id="overview:activity" title="Recent activity" bodyClassName="!px-0 !pb-0" actions={<a className="text-[12.5px]" href="#/audit" onClick={(e) => { e.preventDefault(); go('audit'); }}>Open audit log →</a>}>
         <div className="border-t border-line mt-2"><ActivityTable rows={activity} /></div>

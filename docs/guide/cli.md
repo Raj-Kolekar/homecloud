@@ -1,0 +1,101 @@
+# Command line: the hc CLI and the aws CLI
+
+## Install and set up the hc CLI
+`hc` is HomeCloud's command line. It is part of the repository and needs Node 26. In the repository folder run
+`npm install` once, then use it with `npx hc`.
+
+1. In the Console open **Settings → API keys**, create a key with the scopes you need and copy the command it shows.
+2. Run it. It looks like this:
+
+```powershell
+npx hc configure --endpoint http://127.0.0.1:3001 --key-id <key-id> --secret <secret>
+npx hc stack list
+```
+
+On the laptop the endpoint is `http://127.0.0.1:3001`. From another device on Tailscale it is
+`https://<laptop>.<tailnet>.ts.net/api`. The settings are saved in `.homecloud/config.json` in your home folder. The
+variables `HC_ENDPOINT`, `HC_ACCESS_KEY_ID` and `HC_SECRET_ACCESS_KEY` override them.
+
+## hc commands: stacks
+With the HomeCloud `hc` CLI and a key with the `stacks` scope you can manage stacks from templates, as with
+`aws cloudformation`:
+
+```bash
+hc stack validate -f templates/web-demo.yaml              # check the file, show the creation order
+hc stack preview web-demo -f templates/web-demo.yaml      # what would change
+hc stack deploy web-demo -f templates/web-demo.yaml       # preview, ask, then create or update
+hc stack deploy web-demo -f templates/web-demo.yaml --param Copies=3 --yes
+hc stack list
+hc stack events web-demo
+hc stack delete web-demo                                  # removes everything the stack made
+```
+
+`deploy` and `delete` ask before they start; `--yes` skips the question. They print events until the stack is done, and
+end with an error code if it failed or was rolled back. `-p` is short for `--param`.
+
+## hc commands: lists, parameters and secrets
+The HomeCloud `hc` CLI also lists resources (scope `read` or `stacks`) and reads parameters and secrets (scopes `ssm`,
+`secretsmanager` or `read`; writing needs `ssm`):
+
+```bash
+hc instance ls
+hc service ls
+hc vpc ls
+hc bucket ls
+hc queue ls
+hc ssm get /web/greeting
+hc ssm get /web/db-url --decrypt                  # SecureString
+hc ssm put /web/greeting hello --overwrite        # a new version
+hc ssm put /web/db-url <value> --secure           # SecureString
+hc secret get db-password
+hc help
+```
+
+The CLI can't launch instances or create services directly. Put them in a template and use `hc stack deploy`.
+
+## Use the aws CLI with HomeCloud
+The normal `aws` CLI works with three HomeCloud addresses on the laptop. Use region `home-1`.
+
+| Service | `--endpoint-url` | Key |
+|---|---|---|
+| S3 (buckets) | `http://127.0.0.1:3900` | access key from the bucket's page |
+| Parameter Store, Secrets Manager, SNS publish | `http://127.0.0.1:3001/aws` | API key from Settings |
+| SQS (queues) | `http://127.0.0.1:9324` | not checked by HomeCloud |
+
+Set `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`, or use a profile, then for example:
+
+```bash
+aws ssm get-parameter --name /web/greeting --region home-1 --endpoint-url http://127.0.0.1:3001/aws
+aws secretsmanager get-secret-value --secret-id db-password --region home-1 --endpoint-url http://127.0.0.1:3001/aws
+aws sns publish --topic-arn arn:aws:sns:home-1:000000000000:alerts --message hi --region home-1 --endpoint-url http://127.0.0.1:3001/aws
+```
+
+## Which aws commands does HomeCloud support
+HomeCloud speaks only a part of the AWS API. Anything else answers "is not supported by HomeCloud".
+
+- **ssm:** get-parameter, get-parameters, get-parameters-by-path, describe-parameters, put-parameter, delete-parameter.
+- **secretsmanager:** get-secret-value, list-secrets, describe-secret, create-secret, put-secret-value, rotate-secret.
+- **sns:** publish and list-topics. The key needs the `ssm` or `stacks` scope.
+- **sqs:** the queue commands of ElasticMQ, the queue server.
+- **s3:** the commands of Garage, the storage server. It has no versioning.
+
+There is no `aws ec2`, `aws ecs` or `aws cloudformation` for HomeCloud: use the Console or the `hc` CLI. KMS keys are
+managed in the Console only.
+
+## Admin commands on the laptop (cli.ts)
+Some HomeCloud jobs are run in WSL inside the hc-api container, because they must work when nobody can sign in. Passwords
+and passphrases are asked for, never typed in the command.
+
+```bash
+docker exec -it hc-api node src/cli.ts create-admin --username <name>
+docker exec -it hc-api node src/cli.ts reset-password --username <name>
+docker exec -it hc-api node src/cli.ts reset-totp --username <name>      # lost authenticator
+docker exec hc-api node src/cli.ts list-users
+docker exec hc-api node src/cli.ts backup-list
+docker exec -it hc-api node src/cli.ts backup-restore --run <id>
+docker exec -it hc-api node src/cli.ts logs-decrypt --in <file>          # a log archive from S3
+docker exec hc-api node src/cli.ts ops-status                            # last health check
+docker exec hc-api node src/cli.ts ops-sweep --wait                      # health check now
+```
+
+`reset-password` and `reset-totp` sign that user out everywhere.

@@ -4,7 +4,7 @@
 
 Legend: `[x]` done · `[ ]` todo · `[~]` in progress · 👤 = manual step (you) · 🤖 = repo/automation (Claude)
 How each phase is built: [v2/02-phase-plans.md](v2/02-phase-plans.md). Why: [v2/00-v2-plan.md](v2/00-v2-plan.md).
-Decisions: ADR-0004 (v2), ADR-0005 (Windows + WSL2), ADR-0006 (hybrid AWS), ADR-0007…0010 (app services, backups, updates, Assistant).
+Decisions: ADR-0004 (v2), ADR-0005 (Windows + WSL2), ADR-0006 (hybrid AWS), ADR-0007…0012 (app services, backups, updates, Assistant, users, Phase 10 additions).
 
 | Phase | Scope | Exit demo | Status |
 |---|---|---|---|
@@ -160,7 +160,7 @@ Plan: [v2/02-phase-plans.md › Phase 3](v2/02-phase-plans.md) (design table + e
 
 ### 3.B Instances 🤖
 - [x] Migration 3, `/v1/instances` (launch, start, stop, reboot, terminate, logs, events), quota refusal in plain words
-- [x] Compute reconciler (3 s): create/start/stop/remove containers, background image pulls, recovery events, crash-loop guard
+- [x] Compute reconciler (3 s; 12 s when all is settled, since 2026-12-12): create/start/stop/remove containers, background image pulls, recovery events, crash-loop guard
 
 ### 3.C Services + load balancer 🤖
 - [x] `/v1/services` (create, scale, deploy revision, rollback, retry, delete), copies replaced when exited or DOWN
@@ -211,7 +211,7 @@ Explainer: [HomeCloud-Phase6-Explained.pdf](explainers/HomeCloud-Phase6-Explaine
 ### 6.A App services 🤖
 - [x] KMS (`hc-kms` = local-kms 3.12.0, KMS keys page, envelope encryption: data key per value + AES-256-GCM)
 - [x] Parameter Store (paths, String/StringList/SecureString, 20 versions) · Secrets Manager (JSON fields, 10 versions, generate/rotate, audited reveal)
-- [x] `ssm:` / `secret:name#field` env vars for instances and services (checked at launch, resolved at start, 30 s back-off on failure)
+- [x] `ssm:` / `secret:name#field` env vars for instances and services (checked at launch, resolved when a container is created, 30 s back-off on failure)
 - [x] SQS (`hc-sqs` = ElasticMQ native 1.6.15, Console send/poll/delete, DLQ, purge) · SNS (topics → phone / SQS / HTTP; alarm target)
 - [x] AppConfig (apps, environments, JSON/flag profiles, all-at-once or 25 % steps every 10 s, rollback, stable client buckets)
 - [x] VPC endpoints (hc-lb joins the VPC's subnets as `ssm./secretsmanager./sqs./sns./appconfig.home.internal`, `vpce` entrypoint :80, shared header, caller IP → VPC)
@@ -275,18 +275,19 @@ Menu: [v2/02-phase-plans.md › Phase 8](v2/02-phase-plans.md). Picked first (20
 - [x] GPU ready in WSL: GTX 1650 Ti visible, NVIDIA Container Toolkit 1.20, Docker `nvidia` runtime + CDI (checked 2026-12-12)
 - [x] `hc-ai` (Ollama 0.13.0, compose profile `ai`, GPU, no port, models in `hc-ai-models`, one request at a time)
 - [x] Knowledge: README, CLAUDE.md, ADRs, phase plans, task list baked into hc-api; chunked by headings; embeddings in SQLite (migration 9); re-embeds only changed chunks
-- [x] `/v1/assistant/*`: status, one-click setup (pulls `qwen2.5:3b` + `nomic-embed-text`), reindex, streamed chat (SSE) with sources, off-topic gate, 3 read-only tools (platform health, resource lists, host), guards (1 at a time, 20 per 10 min, 90 s, 600 tokens)
+- [x] `/v1/assistant/*`: status, one-click setup (pulls `qwen2.5:3b` + `nomic-embed-text`), streamed chat (SSE) with sources, off-topic gate, 3 read-only tools (platform health, resource lists, host), guards (1 at a time, 20 per 10 min, 90 s, 600 tokens)
 - [x] Console: AI → Assistant (setup with progress, chat, citations, sources, tool chips, stop, starters)
 - [x] Tests with a fake Ollama (setup, citations, the gate routing to docs or general mode, tool call, page context); fake also in the e2e stack
 - [x] Evaluation set (26 questions) + `node src/cli.ts assistant-eval [--answers]`
 - [x] Deployed (2026-12-12): hc-ai image 5.8 GB, models 2.2 GB; 181 passages from 15 docs
-- [x] Measured on the GTX 1650 Ti: both models 100 % on the GPU, 2.7 GB of 4 GB VRAM; qwen2.5:3b **35 tokens/s** (prompt 75 tokens/s); ~8 s per answer; hc-ai 1.27 GB RAM while loaded (cap 1.8 GB, unloads after 10 idle min)
+- [x] Measured on the GTX 1650 Ti: both models 100 % on the GPU, 2.7 GB of 4 GB VRAM; qwen2.5:3b **35 tokens/s** (prompt 75 tokens/s); ~8 s per answer; hc-ai 1.27 GB RAM while loaded (then: cap 1.8 GB, unload after 10 idle min; since 2026-12-12: cap 3 GB, 30 min)
 - [x] Evaluation (first run): right doc in top 5 for 12/16, answers with the expected facts 15/18; weakest on-topic 0.652 vs strongest off-topic 0.565 → `AI_GATE` 0.61
 - [x] Evaluation (second run, after the set accepted every doc that genuinely covers a topic, `eval-questions.json` `_about`): right doc in top 5 for 16/16
 - [x] Floating "Ask HomeCloud" help chat on every page, aware of the current page
 - [x] General mode (owner request): greetings and basic general knowledge answered briefly, no tools or docs, labelled in the chat
 - [ ] Compare a second model (e.g. llama3.2:3b) on the same set
-- [ ] Later: hybrid search (FTS5), LoRA fine-tune only if the evaluation shows a behaviour problem
+- [x] Hybrid search: done in Phase 10 (BM25 in memory + embeddings)
+- [ ] Later: LoRA fine-tune only if the evaluation shows a behaviour problem
 
 ### v1 plan (superseded by ADR-0004, kept for reference)
 v1 phases were: 1 cloudflared/Traefik/Keycloak/Postgres/Valkey/MinIO/NATS · 2 SnapVault · 3 GitLab CI + Grafana stack ·
@@ -336,6 +337,13 @@ v1 phases were: 1 cloudflared/Traefik/Keycloak/Postgres/Valkey/MinIO/NATS · 2 S
   id + name (SQLite reuses ids), alarm-email fields no longer refill while typing, CNAME form refuses A records.
   Removed: 7 unused shared exports, 8 unused Console imports, the unused autoscaler decoration, the retired Phase 0
   smoke page (`stacks/smoke.yml`, `config/landing/`)
+
+- [x] Assistant, owner feedback (2026-12-16): stack templates built by code from a form the model fills in and checked before
+  they're shown; follow-ups ("yes") keep their context; user guide `docs/guide/` + runbooks indexed, long tables no longer
+  cut off (8 % of the docs was missing); Markdown answers with code blocks and Copy; free scrolling while it answers; no
+  source list; 4,000-character questions; ADR-0010 update
+- [x] Console: the region switch in the top bar is gone (it only hid cards on Overview); search is on the left
+- [x] Templates: `KeyId` / `KmsKeyId` accepted by the check; `interview-demo.yaml` uses private addresses across subnets
 
 ## Ops: 12-hourly health check (2026-12-14, owner request) · [runbook](runbooks/health-sweep.md)
 - [x] hc-api sweep at 00:00 / 12:00 IST: platform containers (state, healthcheck, crashes since last sweep, OOM),

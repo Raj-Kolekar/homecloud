@@ -30,7 +30,7 @@ It has no open inbound ports: my devices reach it over Tailscale.
 | IAM users, Route 53, Auto Scaling | Invite links with Admin / Read-only roles and instant revoke; DNS records you add (Alias, CNAME, A) that really resolve; service Auto Scaling on CPU (target tracking) | Own, on Docker DNS aliases and hc-api's CPU samples |
 | Hybrid cloud | On/off CloudFormation stacks in my real AWS account, burst EC2 that stops itself at 23:00, costs and budget | AWS SDK v3, Cost Explorer, Budgets |
 | Backup, CI/CD | Nightly encrypted backups to S3 with a restore drill; self-updates from CI with health checks and rollback | GitHub Actions, ghcr.io, `hc-updater` |
-| Amazon Q | An assistant on every page: answers "why/how does HomeCloud…" from its own docs with numbered sources, checks live status with read-only tools, and handles greetings and basic questions | Ollama on the GPU (qwen2.5:3b), RAG with embeddings in SQLite |
+| Amazon Q | An assistant on every page: answers "why/how does HomeCloud…" from its own docs, writes checked stack templates, checks live status with read-only tools, and handles greetings and basic questions | Ollama on the GPU (qwen2.5:3b), RAG with embeddings in SQLite |
 
 ## Screenshots
 
@@ -85,13 +85,14 @@ Traefik and Garage match it, the same pattern Kubernetes controllers use.
 - **Reconcile loops with guards.** Every loop has crash-loop limits (instances 5, services 10 restarts in 5 minutes,
   then `failed`), backs off on errors instead of retrying forever, and slows down when nothing is changing.
 - **Security by design, then reviewed.**
-  - Separate auth "doors": Console session (scrypt password + TOTP 2FA, 5 tries per 15 min, 30 min idle / 12 h max),
+  - Separate auth "doors": Console session (scrypt password + TOTP 2FA, 5 tries per 15 min, 2FA lockouts that
+    double each time, 30 min idle / 12 h max),
     SigV4 API keys with scopes (read keys get an exact list of routes), a bearer token for the local agents (hc-agent,
     hc-netd), an in-process token for the stack engine, and a header token for VPC endpoints.
   - CSRF header, strict CSP, sandboxed downloads, and a timing-safe compare for every token.
   - SecureStrings, secrets, API-key secrets and the GitHub token are KMS envelope-encrypted before they touch disk.
     Host bootstrap secrets are gitignored chmod-600 files.
-  - A full security review fixed a login-limit bypass, stored XSS through shared files, a path-encoding auth bypass
+  - A full security review fixed a login-limit bypass, stored XSS through shared files, a path-encoding auth bypass,
     an iptables injection, an SSRF through SNS webhooks and over-broad read keys. Most have regression tests; the
     shared-file fix was verified on the live stack.
 - **Safe operations.**
@@ -106,9 +107,9 @@ Traefik and Garage match it, the same pattern Kubernetes controllers use.
   interval, no overlap, pauses in hidden tabs) after I found and fixed a 70 requests/second storm.
 - **A measured local AI assistant.** On a 4 GB GTX 1650 Ti: 35 tokens/s, 2.7 GB of VRAM, about 8 s per answer. An
   evaluation set measures it: with hybrid search (keywords + embeddings) the right doc is in the top 5 for 17/17 questions,
-  and the off-topic cut-off (0.61) was set from measured scores, not guessed. Answers cite their sources; tools are
+  and the off-topic cut-off (0.61) was set from measured scores, not guessed. Stack templates are built and checked by code, not written by the model. Tools are
   read-only. hc-ai's healthcheck watches the GPU: when WSL cuts the container off it, hc-api restarts it (found live).
-- **Tested.** 101 unit and API tests (`node --test`) run against fake Docker, AWS, Garage, metrics stores and Ollama. 9
+- **Tested.** 134 unit and API tests (`node --test`) run against fake Docker, AWS, Garage, metrics stores and Ollama. 9
   Playwright spec files (96 browser tests per screen size) run at laptop and phone sizes, including request-storm and
   layout-overflow checks. CI runs them without blocking merges yet.
 - **Decisions written down.** [Twelve ADRs](docs/adr/) record each major choice, for example why the laptop stays on
@@ -146,11 +147,12 @@ IAM policies that returned 403 at midnight.
 | 6 | App services (Parameter Store, Secrets Manager, KMS, SQS, SNS, AppConfig), templates, `hc` CLI | ✅ |
 | 7 | Hybrid AWS: on/off CloudFormation stacks, burst EC2, costs and budget | ✅ |
 | 8 | Encrypted backups with restore drill · self-update from CI with rollback · photo gallery with versioning | ✅ |
-| 9 | AI Assistant on the GPU: RAG over the docs with sources, read-only tools, help chat on every page | ✅ |
+| 9 | AI Assistant on the GPU: RAG over the docs, checked stack templates, read-only tools, help chat on every page | ✅ |
 | 10 | Users & roles with invite links · DNS records · Auto Scaling groups · log archive · alarm email · hybrid search | ✅ |
 | Next | Public apps through Cloudflare Tunnel · "what would this cost on AWS?" · OIDC sign-in (Google / Entra ID) | 🔜 |
 
 ## Docs
+- [User guide](docs/guide/): how to use each part, with exact limits and error messages (the Assistant reads it too)
 - [Plan in plain words, with diagrams](docs/v2/00-v2-plan.md) · [all diagrams on one page](docs/v2/diagrams.html)
 - [Phase plans](docs/v2/02-phase-plans.md): how each phase is built
 - [Tasks & status](docs/02-tasks.md)

@@ -5,7 +5,7 @@
 
 > **Plan vs. what was built (read this first).** This overview was written *before* building (2026-12-08). The ideas
 > hold, but some details changed during the build. Where this page and the code disagree, the code, the ADRs
-> (0004–0010) and [../02-tasks.md](../02-tasks.md) are right. The main differences:
+> (0004–0012) and [../02-tasks.md](../02-tasks.md) are right. The main differences:
 > - **Logs and alarms:** Vector ships logs (not Fluent Bit); hc-api evaluates alarms itself (not vmalert).
 >   VictoriaMetrics keeps **30 days**, VictoriaLogs **7 days**.
 > - **Subnets:** every subnet is a normal Docker bridge (`gateway_mode_ipv4=nat-unprotected`). A *data* subnet has
@@ -16,10 +16,11 @@
 >   soft quotas (checked every 60 s).
 > - **AWS:** hc-api deploys through change sets; auto-stop at 23:00 applies to the burst EC2 only; the labs stack is
 >   Lambda only.
-> - **Eco mode** switches the power plan and slows stats on battery (it doesn't pause services). "Updates" means
->   HomeCloud's own updates (Phase 8.2), not OS updates.
-> - **Built after this plan:** 8.1 encrypted backups, 8.2 self-updates, 8.3 photos and versioning, and Phase 9 (the AI
->   Assistant on the GPU, ADR-0010). Queues use ElasticMQ (SQS-compatible), not NATS/Valkey.
+> - **Eco mode** switches Windows to its Power saver mode (it doesn't pause services). Separately, container stats are
+>   read every 60 s instead of 15 s while the laptop runs on battery. "Updates" means HomeCloud's own updates
+>   (Phase 8.2), not OS updates.
+> - **Built after this plan:** 8.1 encrypted backups, 8.2 self-updates, 8.3 photos and versioning, Phase 9 (the AI
+>   Assistant on the GPU, ADR-0010) and Phase 10 (users and roles, DNS records, Auto Scaling, log archive, alarm email). Queues use ElasticMQ (SQS-compatible), not NATS/Valkey.
 
 > **Companion file:** [01-claude-design-prompt.md](01-claude-design-prompt.md), a ready-to-paste prompt for designing the Console UI.
 
@@ -61,7 +62,7 @@ and apps (including SnapVault) become things you launch on top of it.
 | Host OS | Wipe Windows → Ubuntu Server | **Keep Windows 11**, run Ubuntu inside **WSL2** (ADR-0005) |
 
 **What we keep from v1:** Ansible + Docker + Tailscale (now inside or beside WSL2), the rules in `CLAUDE.md`
-(pinned image tags, no `0.0.0.0` ports, memory limits, SOPS secrets) and the ADR habit.
+(pinned image tags, no `0.0.0.0` ports, memory limits, secrets outside Git) and the ADR habit.
 
 ---
 
@@ -91,10 +92,9 @@ That's the whole secret behind ECS, Kubernetes and CloudFormation. You'll build 
 
 ![Click flow](img/05-click-flow.svg)
 
-**Every resource gets an AWS-style ID and name.** For example, `vpc-7f3a91`, `subnet-2b81c0`,
-`i-0c44de`, `svc-web`, `bkt-photos`, plus a full name like
-`hrn:homecloud:home-1:compute:instance/i-0c44de`. Resources also take tags such as `project=snapvault`.
-This makes the Console feel like AWS and lets you filter and add up costs.
+**Every resource gets an AWS-style ID.** For example, `vpc-7f3a91b2`, `subnet-2b81c0d4`, `i-0c44de19`,
+`svc-5e1f0a77`; buckets are identified by their name. This makes the Console feel like AWS. (Full `hrn:…` names and
+tags on every resource were planned and not built: only VPCs take tags, ADR-0004.)
 
 ---
 
@@ -117,10 +117,11 @@ This makes the Console feel like AWS and lets you filter and add up costs.
 | Private / data subnet | A Docker bridge per subnet. Private subnets can reach out to the internet; a *data* subnet can't, because hc-netd's `HC-VPC` rule drops anything leaving the VPC |
 | Security group | Firewall rules that hc-api works out and hc-netd applies (iptables chains `HC-VPC` and `HC-SG-<subnet>`, jumped to from `DOCKER-USER`) |
 | Internet gateway / ELB | Traefik is the only door in. It's reachable on Tailscale, and later through Cloudflare if you want public apps |
-| Route 53 | Names like `web-1.home.internal` that answer inside the subnet (Docker network aliases); the DNS page lists them |
+| Route 53 | Names like `web-1.home.internal` that answer inside the subnet (Docker network aliases); the DNS page lists them and lets you add Alias, CNAME and A records (Phase 10) |
 
 The plan avoids clashes on purpose: the laptop uses `10.10.x`, AWS uses `10.20.x`, and Tailscale joins
-them, so later an instance on the laptop can talk to an EC2 instance in AWS.
+them, so later an instance on the laptop can talk to an EC2 instance in AWS. (Built: the burst EC2 advertises
+`10.20.0.0/16` to the tailnet; routing from AWS back into the home VPCs was not set up, ADR-0006.)
 
 > Honest limit: this is a teaching simulation of a VPC on **one** machine. It behaves the same way
 > (isolation, CIDRs, rules), but it's not a real multi-host network. Phase 7 gives you the real thing on AWS.
@@ -148,8 +149,7 @@ hc-api **refuses to launch** something that would break the RAM budget. That's y
 - **rolling deploy** (update the image one copy at a time),
 - a **load balancer** (Traefik spreads traffic across the copies).
 
-**Kubernetes:** we don't run K3s from day one because of RAM. Phase 8 adds it as an "EKS-lite" option, and the
-Console then shows K3s workloads next to services.
+**Kubernetes:** we don't run K3s because of RAM. It was an idea for a Phase 8 "EKS-lite" extra and has not been built.
 
 ---
 
@@ -158,16 +158,15 @@ Console then shows K3s workloads next to services.
 - **Buckets** are served by **Garage**, a small S3-compatible server that stores files on the SSD.
   Anything that speaks S3 works with it, including the real `aws` CLI:
   `aws s3 cp photo.jpg s3://photos/ --endpoint-url http://127.0.0.1:3900`.
-- The Console gets a **file browser** (upload, download, delete), **presigned share links** and a
+- The Console gets a **file browser** (upload, download, delete), **share links** that expire and a
   **size quota per bucket**.
-- **Volumes** are Docker volumes with a size limit. Attach one to an instance like an EBS disk.
-- **Disk budget:** 477 GB SSD with 169 GB used today. We reserve about 200 GB for HomeCloud data and the
-  Console shows usage per bucket and volume.
+- **Volumes** are Docker volumes with a (soft) size limit. Attach one to an instance like an EBS disk.
+- **Disk budget:** 477 GB SSD with 169 GB used when this was planned. About 200 GB was meant for HomeCloud data;
+  nothing enforces a total, but the Console shows usage per bucket and volume.
 - **Off-site backup:** a nightly copy of the important data to an S3 bucket on AWS that moves to Glacier
   after 30 days (cents per month).
 
-> Before Phase 4 we'll write an ADR comparing Garage, SeaweedFS and MinIO, because licences and project
-> status change.
+> Decided: **Garage** (v2.1.0 runs today). The reasons are in ADR-0004.
 
 ---
 
@@ -178,9 +177,9 @@ Console then shows K3s workloads next to services.
 | CloudWatch feature | HomeCloud version | Where you see it |
 |---|---|---|
 | Log groups / streams | VictoriaLogs, one stream per instance or service | Console → **Logs**: search, filter, live tail |
-| Metrics | VictoriaMetrics + hc-agent (Windows host) + docker stats (containers) | Console → resource page → **Monitoring** tab |
-| Alarms | Rules hc-api checks every 30 s, e.g. "CPU > 80% for 5 min" or "disk > 85%" | Console → **Alarms**, plus a push to your phone (ntfy) |
-| Dashboards | Graphs built into the Console (Grafana optional) | Console → **Dashboards** |
+| Metrics | VictoriaMetrics + hc-agent (Windows host) + docker stats (containers) | Console → **Metrics & dashboards** |
+| Alarms | Rules hc-api checks every 30 s, e.g. "laptop RAM > 90% for 5 min" or "a service has missing copies" | Console → **Alarms**, plus a push to your phone (ntfy) |
+| Dashboards | Graphs built into the Console: an automatic one, and custom ones you make | Console → **Metrics & dashboards** → Custom dashboards |
 | CloudTrail | hc-api writes every action to an audit log | Console → **Audit log** |
 
 Metrics are kept 30 days and logs 7 days; the monitoring containers are capped at about 0.55 GB of RAM together.
@@ -189,21 +188,21 @@ Metrics are kept 30 days and logs 7 days; the monitoring containers are capped a
 
 ## 9. Hardware page: managing the laptop itself
 
-What's realistic to *see* and *do* from the Console:
+What you can *see* and *do* from the Console (as built):
 
 | See (live) | Do (with a confirm dialog) |
 |---|---|
-| CPU % per core, load, CPU temperature | **Eco mode**: pause non-essential services |
-| RAM: used / free / reserved for workloads | **CPU profile**: power-saver or performance |
-| Disk: used, free, per bucket and volume, SSD health | **Clean up**: delete unused images and stopped containers |
+| CPU % per thread, power mode | **Eco mode**: switch Windows to its Power saver mode |
+| RAM: Windows, the WSL2 VM, and the workload limit | **CPU profile**: Power saver, Balanced or Performance |
+| Disk: used, free, the WSL disk, SSD health | **Clean up**: delete unused images, stopped platform containers and old build cache |
 | GPU (GTX 1650 Ti): use, VRAM, temperature | **Restart a platform service** |
 | Battery %, charging, on-battery alert (it's your UPS) | **Reboot / shut down the host** (type the hostname to confirm) |
 | Network: in/out, Tailscale status | **Set limits**: max RAM / CPU for all workloads |
-| Uptime, OS updates pending | **Run updates** in a maintenance window |
+| Uptime, Windows, WSL kernel and Docker versions | (HomeCloud's own updates are on the **Updates** page) |
 
 > On Windows, this data comes from **hc-agent**, a small Node program on Windows (WSL2 only sees its own VM).
-> It offers a few allow-listed actions and never a general "run any command" door. CPU temperature needs
-> LibreHardwareMonitor (optional). The battery charge limit is an HP BIOS setting, shown read-only.
+> It offers a few allow-listed actions and never a general "run any command" door. CPU temperature
+> isn't shown (Windows exposes it poorly, ADR-0005). The battery charge limit is an HP BIOS setting, shown read-only.
 
 ---
 
@@ -251,15 +250,16 @@ just like AWS.
 1. **Burst compute:** a spot EC2 instance that joins your Tailscale network. It shows up in the Console
    like any other instance, but it's marked `region: ap-south-1`.
 2. **Off-site backups:** an S3 bucket that moves to Glacier.
-3. **Learning labs:** Lambda, API Gateway, SQS, RDS and ALB. Each one is its own stack that you create, play with and delete the same day.
+3. **Learning labs:** Lambda, API Gateway, SQS, RDS and ALB (only the Lambda lab is built so far). Each one is its own stack that you create, play with and delete the same day.
 4. **The real VPC:** the same CIDR ideas from section 5, now with a real Internet Gateway and route tables.
 
 ### How the Console controls AWS
 - hc-api uses the AWS SDK to call **CloudFormation** (change sets: create, review, execute; `DeleteStack`) and
   **EC2** (`StartInstances` / `StopInstances`).
 - The templates live in `aws/cfn/*.yaml` in Git, so a new AWS account is one click (or one command) away.
-- **Least privilege:** a dedicated IAM role or user for HomeCloud that can only touch resources tagged
-  `project=homecloud`. Its keys are stored **encrypted with SOPS** on the laptop and never in Git as plain text.
+- **Least privilege:** a dedicated IAM user (`homecloud`) that can only use stacks named `hc-*` and start or stop
+  instances tagged `project=homecloud`. Its key is in `secrets/aws.env` on the laptop (file mode 600, never in Git);
+  SOPS was planned and not used (ADR-0006).
 
 ### Money safety (set this up first)
 - **AWS Budgets** e-mails you at 50%, 80% and 100% of a monthly limit you choose. It's free.
@@ -281,6 +281,10 @@ just like AWS.
 ---
 
 ## 13. Proposed tech choices (each becomes an ADR before it's built)
+
+> Built differently (ADR-0004 notes): `fetch` to the Docker proxy instead of `dockerode`, `node:sqlite`, HomeCloud's own
+> Tailwind components instead of shadcn/ui and TanStack Query, and Traefik reads a config file that hc-api writes
+> instead of discovering containers.
 
 | Part | Proposal | Why |
 |---|---|---|
@@ -314,13 +318,16 @@ changes how the code looks.
 | 5 · Monitoring | Search logs, see graphs, set alarms, read the audit log | CPU alarm sends a push to your phone |
 | 6 · App services + Templates + CLI | Parameter Store, Secrets Manager, KMS, SQS, SNS, AppConfig; build or remove whole setups from one YAML file | data subnet reads a secret via an endpoint; `hc stack deploy` / `delete` of `web-demo` |
 | 7 · Hybrid AWS | Run CloudFormation stacks from the Console with budget guards | Start burst EC2 → it joins `10.20.x` → ping from home → Stop → cost shown |
-| 8 · Extras | Pick one at a time (list below) | One demo per extra |
+| 8 · Extras | Encrypted backups, self-updates, photos with versioning (built; more ideas below) | One demo per extra |
+| 9 · Assistant | Ask a local AI model on the GPU about HomeCloud | Ask "why WSL2?" and get a cited answer |
+| 10 · Platform additions | Users and roles with invites, DNS records, Auto Scaling, log archive, alarm email | Invite a Read-only user, then disable them; a service scales on CPU |
 
 **Extras menu (Phase 8):**
 - **Functions (Lambda-lite):** run a container on an event (bucket upload, schedule, HTTP call).
-- **Queues (SQS-lite):** NATS JetStream or Valkey streams, with a queue page in the Console.
+- **Queues (SQS-lite):** built in Phase 6 with ElasticMQ.
 - **K3s (EKS-lite):** a real Kubernetes cluster you can switch on next to Docker.
-- **Local AI (Bedrock-lite):** a small model on the GTX 1650 Ti through Ollama (a 4 GB GPU fits ~3B-parameter models).
+- **Local AI (Bedrock-lite):** built: the Assistant (Phase 9), and an Ollama image for your own workloads (a 4 GB GPU
+  fits ~3B-parameter models).
 - **Public apps:** Cloudflare Tunnel from v1 to put one app on the internet safely.
 - **"What would this cost on AWS?"** Each resource shows the price of the matching AWS service.
 - **SnapVault:** deploy the v1 reference app *onto* HomeCloud with a template, as the final proof.
@@ -337,5 +344,5 @@ changes how the code looks.
 
 ## 16. Next steps once you approve
 1. ✅ ADR-0004…0006 written; `docs/02-tasks.md` rewritten; Batch 1 UI design saved in `design/console-batch1/`.
-2. Build Phase 0 (Windows host), then Phase 1 (hc-agent + hc-api + Console + Hardware).
-3. Ask Claude Design for Batch 2 (VPCs/Subnets/SG/Instances) before Phase 2.
+2. ✅ Phase 0 (Windows host), then Phase 1 (hc-agent + hc-api + Console + Hardware).
+3. ✅ Phases 2 to 10 are built too; status in [../02-tasks.md](../02-tasks.md).

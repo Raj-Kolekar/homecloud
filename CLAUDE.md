@@ -42,7 +42,8 @@ Each phase must end **demoable** (MVP first, grow later).
   + `autoscaling.ts` and `src/backup/logarchive.ts` = Phase 10 (ADR-0012) · `src/ops/` = 12-hourly health sweep (safe
   restarts only), fix log in settings (3rd repeat in 7 days = escalated, never auto-fixed), report email; `ops-*` CLI;
   Claude scheduled run + `scripts/ops/deploy-local.sh` (runbook `docs/runbooks/health-sweep.md`) · `aws/cfn/` = CloudFormation templates (cfn-lint in CI) · `apps/hc-cli` (`hc`, SigV4 with an API key; signer in `@homecloud/shared/sigv4`, Node only) ·
-  `apps/hc-netd` (host-network container, NET_ADMIN: applies hc-api's ruleset to iptables) · `hc-lb` (Traefik, config file from hc-api) ·
+  `apps/hc-netd` (host-network container, NET_ADMIN: applies hc-api's ruleset to iptables; long-polls `/v1/netd/ruleset`,
+  so a rule change is live in well under a second) · `hc-lb` (Traefik, config file from hc-api) ·
   `apps/console` (React + Tailwind v4, nginx) · `stacks/console.yml`
 - Subnet bridges use `gateway_mode_ipv4=nat-unprotected` (Docker 28 raw-table drops would block same-VPC traffic);
   `HC-VPC` therefore owns the "nothing new comes in from outside the VPC" guard. Keep that rule when changing `rules.ts`

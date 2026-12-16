@@ -4,7 +4,7 @@ import { api, SESSION_EXPIRED } from './api.ts';
 import { LiveProvider, useLive, useRam } from './data.tsx';
 import { OverlayProvider } from './components/overlays.tsx';
 import { Banner, Button } from './components/ui.tsx';
-import { Shell, type Region } from './shell/Shell.tsx';
+import { Shell } from './shell/Shell.tsx';
 import { Login } from './pages/Login.tsx';
 import { Overview } from './pages/Overview.tsx';
 import { Hardware } from './pages/Hardware.tsx';
@@ -77,7 +77,6 @@ export function App() {
 
 function Main({ session, theme, setTheme, onSignOut }: { session: SessionInfo; theme: 'dark' | 'light'; setTheme: (t: 'dark' | 'light') => void; onSignOut: () => void }) {
   const [view, setView] = useState(viewFromHash);
-  const [region, setRegion] = useState<Region>('all');
   useEffect(() => {
     const on = () => setView(viewFromHash());
     window.addEventListener('hashchange', on);
@@ -89,8 +88,8 @@ function Main({ session, theme, setTheme, onSignOut }: { session: SessionInfo; t
   const param = rawParam === 'new' ? undefined : rawParam;
 
   return (
-    <Shell view={base === 'dashboards' ? 'metrics' : base} go={go} region={region} setRegion={setRegion} theme={theme} setTheme={setTheme} username={session.username} onSignOut={onSignOut} banners={<Banners go={go} readOnly={session.role === 'viewer'} />}>
-      {base === 'overview' ? <Overview go={go} region={region} />
+    <Shell view={base === 'dashboards' ? 'metrics' : base} go={go} theme={theme} setTheme={setTheme} username={session.username} onSignOut={onSignOut} banners={<Banners go={go} readOnly={session.role === 'viewer'} />}>
+      {base === 'overview' ? <Overview go={go} />
         : base === 'hardware' ? <Hardware />
         : base === 'audit' ? <Audit />
         : base === 'vpcs' ? (param ? <VpcDetail key={param} id={param} go={go} /> : <VpcList go={go} />)

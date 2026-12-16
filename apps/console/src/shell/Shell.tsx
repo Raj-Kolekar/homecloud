@@ -4,13 +4,12 @@ import { Bell, ChevronsLeft, ChevronsRight, Cloud, Cpu, Home, List, Menu, Moon, 
 import { NAV, ALL_ITEMS } from '../nav.ts';
 import { useLive, useRam } from '../data.tsx';
 import { gb, meterTone } from '../format.ts';
-import { Bar, Learn, Segmented } from '../components/ui.tsx';
+import { Bar, Learn } from '../components/ui.tsx';
 import { HelpChat } from '../components/HelpChat.tsx';
 import { usePoll } from '../poll.ts';
 import { api } from '../api.ts';
 import type { AlarmView } from '@homecloud/shared';
 
-export type Region = 'home-1' | 'ap-south-1' | 'all';
 
 export function useWidth(): number {
   const [w, setW] = useState(window.innerWidth);
@@ -25,8 +24,6 @@ export function useWidth(): number {
 interface ShellProps {
   view: string;
   go: (key: string) => void;
-  region: Region;
-  setRegion: (r: Region) => void;
   theme: 'dark' | 'light';
   setTheme: (t: 'dark' | 'light') => void;
   username: string;
@@ -145,20 +142,7 @@ function TopBar(p: ShellProps & { mobile: boolean; wide: boolean; xl: boolean; t
   return (
     <header ref={ref} className="h-[56px] shrink-0 bg-surface/90 backdrop-blur border-b border-line flex items-center gap-2 px-3 relative z-20">
       {p.mobile && <button aria-label="Menu" onClick={p.openDrawer} className="size-8 grid place-items-center text-muted"><Menu size={18} /></button>}
-      {p.mobile ? (
-        <div className="font-semibold">{p.title}</div>
-      ) : (
-        <Segmented
-          mono
-          value={p.region}
-          onChange={p.setRegion}
-          options={[
-            { value: 'home-1', label: 'home-1', dot: 'var(--green)' },
-            { value: 'ap-south-1', label: 'ap-south-1', dot: 'var(--orange)' },
-            { value: 'all', label: 'All', dot: 'var(--muted)' },
-          ]}
-        />
-      )}
+      {p.mobile && <div className="font-semibold">{p.title}</div>}
       <div className="flex-1 min-w-0 flex">
         {!p.mobile && (p.wide ? (
           <button onClick={p.openPalette} className="h-8 w-full max-w-[320px] min-w-[150px] rounded-lg bg-surface2 border border-line px-2.5 flex items-center gap-2 text-faint text-left hover:border-line2">

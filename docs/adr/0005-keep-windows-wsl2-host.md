@@ -73,4 +73,4 @@ protections. `verify-host.sh` checks the rules are on top.
 ## Update 2026-12-12: memory, as built
 The budget table above is the plan. As built, the platform's `mem_limit`s add up to about 1.4 GB without the optional
 Assistant: hc-netd (64 MB), hc-kms and hc-sqs (~180 MB), hc-updater and Vector were added after this ADR. hc-ai (Phase 9)
-adds up to 1.8 GB while a model is loaded (ADR-0010). The 4.5 GB VM cap and the 2.5 GB workload default are unchanged.
+uses about 0.5 GB of real memory while a model is loaded, with a 3 GB cap (ADR-0010 updates). The 4.5 GB VM cap and the 2.5 GB workload default are unchanged.
