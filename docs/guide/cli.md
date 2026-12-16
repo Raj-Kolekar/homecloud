@@ -1,15 +1,19 @@
 # Command line: the hc CLI and the aws CLI
 
 ## Install and set up the hc CLI
-`hc` is HomeCloud's command line. It is part of the repository and needs Node 26. In the repository folder run
-`npm install` once, then use it with `npx hc`.
+`hc` is HomeCloud's command line. It is part of the HomeCloud folder (the repository) and needs Node 26. Open a terminal in
+that folder and run this once, so `hc` works in every new terminal:
+
+```powershell
+npm install -g ./apps/hc-cli
+```
 
 1. In the Console open **Settings → API keys**, create a key with the scopes you need and copy the command it shows.
 2. Run it. It looks like this:
 
 ```powershell
-npx hc configure --endpoint http://127.0.0.1:3001 --key-id <key-id> --secret <secret>
-npx hc stack list
+hc configure --endpoint http://127.0.0.1:3001 --key-id <key-id> --secret <secret>
+hc stack list
 ```
 
 On the laptop the endpoint is `http://127.0.0.1:3001`. From another device on Tailscale it is

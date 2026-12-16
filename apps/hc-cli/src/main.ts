@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // hc: the HomeCloud command line. Every request is signed with an API key (AWS Signature V4), the same way
-// the aws CLI signs. Create a key in the Console (Account → API keys), then:  hc configure
+// the aws CLI signs. Create a key in the Console (Settings → API keys), then:  hc configure
 import { mkdirSync, readFileSync, writeFileSync, chmodSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -31,6 +31,7 @@ Parameters and secrets (key scope: ssm / secretsmanager / read)
 `;
 
 // ------------------------------------------------------------------ args and config
+const TAKES_VALUE = new Set(['endpoint', 'key-id', 'secret', 'file']);
 function args(argv: string[]) {
   const pos: string[] = [];
   const flags: Record<string, string | true> = {};
@@ -39,7 +40,14 @@ function args(argv: string[]) {
     const a = argv[i]!;
     if (a === '--param' || a === '-p') { const kv = argv[++i] ?? ''; const eq = kv.indexOf('='); if (eq < 1) die(`--param needs KEY=VALUE, got "${kv}"`); params[kv.slice(0, eq)] = kv.slice(eq + 1); }
     else if (a === '-f') flags.file = argv[++i] ?? '';
-    else if (a.startsWith('--')) { const n = a.slice(2); const next = argv[i + 1]; if (next !== undefined && !next.startsWith('-') && !['yes', 'decrypt', 'secure', 'overwrite', 'json'].includes(n)) { flags[n] = next; i++; } else flags[n] = true; }
+    else if (a.startsWith('--')) {
+      const [n, inline] = a.slice(2).split(/=(.*)/s) as [string, string | undefined];
+      if (!TAKES_VALUE.has(n)) { flags[n] = true; continue; }
+      // The value may start with "-" (one generated secret in 64 does), so only another option counts as "missing".
+      const v = inline ?? argv[++i];
+      if (v === undefined || (inline === undefined && v.startsWith('--') && TAKES_VALUE.has(v.slice(2)))) die(`--${n} needs a value`);
+      flags[n] = v;
+    }
     else pos.push(a);
   }
   return { pos, flags, params };
@@ -54,7 +62,7 @@ function conf(): Conf {
     endpoint: (process.env.HC_ENDPOINT ?? file.endpoint ?? 'http://127.0.0.1:3001').replace(/\/$/, ''),
     keyId: process.env.HC_ACCESS_KEY_ID ?? file.keyId ?? '', secret: process.env.HC_SECRET_ACCESS_KEY ?? file.secret ?? '',
   };
-  if (!c.keyId || !c.secret) die('no API key yet. Create one in the Console (Account → API keys), then run: hc configure --key-id ... --secret ...');
+  if (!c.keyId || !c.secret) die('no API key yet. Create one in the Console (Settings → API keys), then run: hc configure --key-id ... --secret ...');
   return c;
 }
 
@@ -154,7 +162,7 @@ async function main(): Promise<void> {
       endpoint: String(flags.endpoint ?? old.endpoint ?? 'http://127.0.0.1:3001'),
       keyId: String(flags['key-id'] ?? old.keyId ?? ''), secret: String(flags.secret ?? old.secret ?? ''),
     };
-    if (!c.keyId || !c.secret) die('give --key-id and --secret (from the Console: Account → API keys)');
+    if (!c.keyId || !c.secret) die('give --key-id and --secret (from the Console: Settings → API keys)');
     mkdirSync(CONF_DIR, { recursive: true });
     writeFileSync(CONF, JSON.stringify(c, null, 2) + '\n', { mode: 0o600 });
     try { chmodSync(CONF, 0o600); } catch { /* Windows */ }

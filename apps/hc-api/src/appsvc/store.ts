@@ -347,7 +347,9 @@ export class ApiKeyStore {
     const bad = scopes.filter((s) => !(API_SCOPES as readonly string[]).includes(s));
     if (bad.length || scopes.length === 0) throw new HttpError(400, `Scopes: pick from ${API_SCOPES.join(', ')}.`);
     const id = `HCAK${randomBytes(8).toString('hex').toUpperCase()}`;
-    const secret = randomBytes(30).toString('base64url');
+    // Never starting with "-": command lines (hc, aws) take that for an option.
+    let secret = '';
+    do secret = randomBytes(30).toString('base64url'); while (secret.startsWith('-'));
     const enc = await this.kms().seal(DEFAULT_ALIAS, secret);
     this.db.prepare('INSERT INTO api_keys (id, label, secret_enc, scopes, owner, created_at) VALUES (?, ?, ?, ?, ?, ?)').run(id, label.trim(), enc, JSON.stringify(scopes), owner, Date.now());
     return { id, secret };

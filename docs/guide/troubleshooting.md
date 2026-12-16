@@ -12,8 +12,9 @@ Then **close the terminal and open a new one**: an open terminal doesn't see new
 WSL isn't needed. If the secret is gone, delete the key in that tab and create a new one: HomeCloud shows it only once.
 
 ## "'hc' is not recognized": how to run the hc command
-HomeCloud's `hc` command line isn't a Windows program of its own. Run it in the HomeCloud repository folder as `npx hc`, for
-example `npx hc stack list`. It needs Node 26 and one `npm install` in that folder. It uses an API key from **Settings → API
+HomeCloud's `hc` command line is part of the HomeCloud folder and isn't installed for Windows yet. Open a terminal in that
+folder and run `npm install -g ./apps/hc-cli` once; then open a new terminal, and `hc stack list` works anywhere. Without
+installing it, `npx hc stack list` works inside that folder. It needs Node 26. It uses an API key from **Settings → API
 keys**, not a bucket's access key, and it has no `--profile` option.
 
 ## "Not enough memory" or "Not enough CPU" when I launch something

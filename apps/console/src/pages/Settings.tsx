@@ -358,6 +358,7 @@ function ApiKeys() {
               <div>Key id: <span className="select-all">{made.id}</span></div>
               <div>Secret: <span className="select-all">{made.secret}</span></div>
             </div>
+            <div className="text-muted">First time with <span className="font-mono">hc</span>? It's part of the HomeCloud folder. Open a terminal in that folder and run <span className="font-mono">npm install -g ./apps/hc-cli</span> once; then <span className="font-mono">hc</span> works in every new terminal.</div>
             <div className="text-muted">Then, in a terminal:</div>
             <pre className="font-mono text-[12px] bg-surface2 border border-line rounded-md p-2 whitespace-pre-wrap break-all m-0">{`hc configure --endpoint ${endpoint} --key-id ${made.id} --secret ${made.secret}`}</pre>
             <div className="flex gap-2"><CopyButton small text={`hc configure --endpoint ${endpoint} --key-id ${made.id} --secret ${made.secret}`} label="Copy command" what="command" /><Button small variant="ghost" onClick={() => setMade(null)}>I saved it</Button></div>
