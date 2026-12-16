@@ -82,3 +82,13 @@ are checked against an **exact list of routes**, never URL prefixes:
 - A disabled, scheduled-for-deletion or unknown key is refused before anything is stored, with the reason; a key id is
   stored as its alias. A new version of a parameter **keeps its key** unless another is chosen (before, it silently
   went back to the default). A key in use still can't be deleted.
+
+## Update 2026-12-16: corrections (checked against the code)
+- **When `ssm:` / `secret:` values are read:** when HomeCloud *creates* a container, not at every start. Stop + Start or
+  Reboot keeps the old value. To pick up a new value: scale the service to 0 and back up (or deploy a new revision);
+  terminate and relaunch an instance.
+- **Read-only owners and `/aws`:** a key whose owner is Read-only is refused at `/aws` completely (that door serves secret
+  values); it still works for the read-only `/v1` lists.
+- **SNS through `/aws`:** `Publish` and `ListTopics` need a key with the `ssm` or `stacks` scope.
+- **KMS key in templates:** fixed 2026-12-16. The template check refused `KeyId` / `KmsKeyId` ("unknown property")
+  although the stack engine supported them; it accepts them now.

@@ -85,7 +85,7 @@ Resources:
       SubnetId: !Ref PrivateSubnet
       Port: 80
       Environment:
-        DB_HOST: !GetAtt Db.DnsName            # <stack>-db.home.internal
+        DB_HOST: !GetAtt Db.PrivateIp          # another subnet: names only work inside their own subnet
         DB_PASSWORD: !Sub "secret:${DbPassword}"
 
   Web:
@@ -98,7 +98,7 @@ Resources:
       DesiredCount: !Ref WebCopies
       Port: 80
       Environment:
-        API_URL: !Sub "http://${Api.DnsName}"
+        API_URL: !Sub "http://${Api.PrivateIp}"
 
   Alerts:
     Type: HC::SNS::Topic

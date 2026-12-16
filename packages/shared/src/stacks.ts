@@ -19,13 +19,14 @@ const RESOURCE_TYPES: ResourceType[] = [
   { type: 'HC::ECS::Service', title: 'Service', required: ['Name', 'Image', 'Size', 'SubnetId'], optional: ['DesiredCount', 'Port', 'HealthPath', 'Environment'], ref: 'service id', attrs: ['ServiceId', 'Url', 'DnsName'], inPlace: ['Image', 'Size', 'Environment', 'DesiredCount'] },
   { type: 'HC::S3::Bucket', title: 'Bucket', required: ['BucketName'], optional: ['QuotaGiB'], ref: 'bucket name', attrs: ['BucketName', 'Arn'], inPlace: ['QuotaGiB'] },
   { type: 'HC::EBS::Volume', title: 'Volume', required: ['Name', 'SizeGiB'], optional: [], ref: 'volume id', attrs: ['VolumeId'], inPlace: [] },
-  { type: 'HC::SSM::Parameter', title: 'Parameter', required: ['Name', 'Value'], optional: ['Type', 'Description'], ref: 'parameter name', attrs: ['Name', 'Type', 'Version'], inPlace: ['Value', 'Type', 'Description'] },
-  { type: 'HC::SecretsManager::Secret', title: 'Secret', required: ['Name'], optional: ['Description', 'SecretString', 'GenerateSecretString'], ref: 'secret name', attrs: ['Name', 'Arn'], inPlace: ['SecretString'] },
+  { type: 'HC::SSM::Parameter', title: 'Parameter', required: ['Name', 'Value'], optional: ['Type', 'Description', 'KeyId'], ref: 'parameter name', attrs: ['Name', 'Type', 'Version'], inPlace: ['Value', 'Type', 'Description'] },
+  { type: 'HC::SecretsManager::Secret', title: 'Secret', required: ['Name'], optional: ['Description', 'SecretString', 'GenerateSecretString', 'KmsKeyId'], ref: 'secret name', attrs: ['Name', 'Arn'], inPlace: ['SecretString'] },
   { type: 'HC::SQS::Queue', title: 'Queue', required: ['QueueName'], optional: ['FifoQueue', 'VisibilityTimeout', 'MessageRetentionPeriod', 'DeadLetterQueue', 'MaxReceiveCount'], ref: 'queue name', attrs: ['QueueName', 'QueueUrl', 'Arn'], inPlace: [] },
   { type: 'HC::SNS::Topic', title: 'Topic', required: ['TopicName'], optional: ['Subscriptions'], ref: 'topic id', attrs: ['TopicId', 'TopicArn', 'TopicName'], inPlace: ['Subscriptions'] },
   { type: 'HC::CloudWatch::Alarm', title: 'Alarm', required: ['AlarmName', 'Kind', 'Comparison', 'Threshold'], optional: ['Target', 'Query', 'ForMinutes', 'TopicId'], ref: 'alarm id', attrs: ['AlarmId'], inPlace: ['Threshold', 'Comparison', 'ForMinutes', 'TopicId'] },
   { type: 'HC::AppConfig::Application', title: 'AppConfig application', required: ['Name'], optional: ['Environments', 'Profiles'], ref: 'application id', attrs: ['ApplicationId'], inPlace: [] },
 ];
+export const RESOURCE_TYPE_LIST: readonly ResourceType[] = RESOURCE_TYPES;
 export const resourceType = (t: string) => RESOURCE_TYPES.find((r) => r.type === t) ?? null;
 
 export type StackStatus =

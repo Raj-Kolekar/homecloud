@@ -202,6 +202,32 @@ Resources:
   } finally { await close(); }
 });
 
+test('stacks: deleting a stack with a database and its volume works in one go (found live 2026-12-16)', async () => {
+  const { app, h, done, close } = await stack();
+  try {
+    const template = `
+Resources:
+  Vpc: { Type: HC::EC2::VPC, Properties: { Name: data-vpc, CidrBlock: 10.61.0.0/16 } }
+  Net: { Type: HC::EC2::Subnet, Properties: { VpcId: !Ref Vpc, Name: data, CidrBlock: 10.61.3.0/24, Type: data } }
+  Disk: { Type: HC::EBS::Volume, Properties: { Name: cache-data, SizeGiB: 1 } }
+  Cache:
+    Type: HC::EC2::Instance
+    Properties: { Name: data-cache, Image: redis:7.4-alpine, Size: t.micro, SubnetId: !Ref Net, Port: 6379, Volumes: [{ VolumeId: !Ref Disk, Path: /data }] }
+`;
+    const c = await app.inject({ method: 'POST', url: '/v1/stacks', headers: h, payload: { name: 'data', template } });
+    assert.equal(c.statusCode, 200, c.body);
+    await done();
+    const s = (await app.inject({ url: '/v1/stacks/data', headers: h })).json();
+    assert.equal(s.status, 'CREATE_COMPLETE', s.statusReason);
+    assert.equal((await app.inject({ url: '/v1/volumes', headers: h })).json()[0].state, 'in-use');
+    await app.inject({ method: 'DELETE', url: '/v1/stacks/data', headers: h });
+    await done();
+    const gone = await app.inject({ url: '/v1/stacks/data', headers: h });
+    assert.equal(gone.statusCode, 404, gone.json().statusReason);
+    assert.deepEqual((await app.inject({ url: '/v1/volumes', headers: h })).json(), []);
+  } finally { await close(); }
+});
+
 test('security review 2026-12-12 (L7): a template nested very deep is refused before the recursive checks', () => {
   const deep = `Resources:\n  A:\n    Type: HC::SSM::Parameter\n    Properties:\n      Value: ${'['.repeat(60)}1${']'.repeat(60)}\n`;
   assert.throws(() => parseTemplate(deep), /nested more than 40 levels/);

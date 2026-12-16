@@ -143,8 +143,10 @@ export class ComputeReconciler {
         await docker.removeContainer(w.id);
         audit('reconciler', 'RemoveContainer', r.id, 'OK', `${r.name} terminated: container removed`);
       }
+      // The container is gone, so its volumes are free again (data stays). Before the state says "terminated": a stack
+      // being deleted removes the volume the moment it sees that (it used to fail with "attached to an instance").
+      this.d.releaseVolumes?.(r.id);
       if (r.state !== 'terminated') store.setInstanceState(r.id, { state: 'terminated', state_detail: null, container_id: null, ip: null });
-      if (!w) this.d.releaseVolumes?.(r.id); // the container is gone, so its volumes are free again (data stays)
       return;
     }
     if (r.desired === 'stopped') {
