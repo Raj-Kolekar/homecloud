@@ -24,6 +24,8 @@ export interface AssistantDeps {
 
 /** hc-ai lost the GPU (Windows reset or power-managed it): restart it, at most this often (no restart loop). */
 const GPU_RESTART_EVERY_MS = 15 * 60_000;
+/** Stopped answers nothing at all, so try sooner; the limit per day is the same. */
+const STOPPED_RETRY_MS = 3 * 60_000;
 /** …and at most this many a day: if the GPU never comes back, stop (no endless restarts; CLAUDE.md guard rule). */
 const GPU_RESTARTS_PER_DAY = 3;
 
@@ -112,14 +114,19 @@ export function registerAssistantRoutes(app: FastifyInstance, d: AssistantDeps):
   // unhealthy; this restarts it, which gives it the GPU back. At most once per 15 minutes; audited.
   let gpuLost = false, gpuTimer: NodeJS.Timeout | null = null, lastGpuRestart = 0, gaveUp = false;
   let gpuRestarts: number[] = [];
+  let watchingSince = 0, restartFailed = false;
   const gpuWatch = async (): Promise<'ok' | 'restarted' | 'waiting' | 'gave-up'> => {
     const c = d.aiContainer;
     if (!c) return 'ok';
     const status = await c.status();
-    gpuLost = !!status && /\(unhealthy\)/.test(status);
-    if (!gpuLost) { gaveUp = false; return 'ok'; }
     const now = c.now?.() ?? Date.now();
-    if (now - lastGpuRestart < GPU_RESTART_EVERY_MS) return 'waiting';
+    watchingSince ||= now;
+    gpuLost = !!status && /\(unhealthy\)/.test(status);
+    // Stopped counts too when it isn't the owner's doing: our own restart didn't finish, or the laptop just started and hc-ai
+    // didn't come along (2026-12-17: down for three hours). Somebody who stops it later, to free memory, is left alone.
+    const stopped = !!status && /^(exited|created|dead)/i.test(status) && (restartFailed || now - watchingSince < 10 * 60_000);
+    if (!gpuLost && !stopped) { gaveUp = false; if (status && /^up/i.test(status)) restartFailed = false; return 'ok'; }
+    if (now - lastGpuRestart < (stopped ? STOPPED_RETRY_MS : GPU_RESTART_EVERY_MS)) return 'waiting';
     gpuRestarts = gpuRestarts.filter((t) => now - t < 86_400_000);
     if (gpuRestarts.length >= GPU_RESTARTS_PER_DAY) {
       if (!gaveUp) d.audit(null, 'assistant', 'RestartModelServer', 'hc-ai', 'FAILED', `GPU still unreachable after ${GPU_RESTARTS_PER_DAY} restarts today; stopped trying. Restart WSL (wsl --shutdown) or the laptop.`);
@@ -128,9 +135,9 @@ export function registerAssistantRoutes(app: FastifyInstance, d: AssistantDeps):
     }
     gpuRestarts.push(now);
     lastGpuRestart = now;
-    d.log.warn({ status }, 'assistant: hc-ai is unhealthy (GPU check failed); restarting it');
-    try { await c.restart(); d.audit(null, 'assistant', 'RestartModelServer', 'hc-ai', 'OK', 'GPU check failed (WSL GPU access lost); restarted to reconnect it'); }
-    catch (e) { d.audit(null, 'assistant', 'RestartModelServer', 'hc-ai', 'FAILED', (e as Error).message.slice(0, 200)); }
+    d.log.warn({ status }, stopped ? 'assistant: hc-ai is stopped; starting it' : 'assistant: hc-ai is unhealthy (GPU check failed); restarting it');
+    try { await c.restart(); restartFailed = false; d.audit(null, 'assistant', 'RestartModelServer', 'hc-ai', 'OK', stopped ? 'it was stopped; started again' : 'GPU check failed (WSL GPU access lost); restarted to reconnect it'); }
+    catch (e) { restartFailed = true; d.audit(null, 'assistant', 'RestartModelServer', 'hc-ai', 'FAILED', (e as Error).message.slice(0, 200)); }
     return 'restarted';
   };
   const knowledge = d.ai && ollama ? new Knowledge(d.db, ollama, d.ai.embedModel, d.ai.knowledgeDir) : null;

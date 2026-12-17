@@ -237,7 +237,7 @@ export function Hardware() {
         <ControlRow icon={<Cpu size={16} />} tone="accent" title="CPU profile" desc="Windows power mode. Applies within a second, no restart.">
           <Segmented value={s.power.profile === 'unknown' ? 'balanced' : s.power.profile} onChange={setProfile} options={PROFILES.map((p) => ({ value: p.value, label: p.label }))} />
         </ControlRow>
-        <ControlRow icon={<HardDrive size={16} />} tone="amber" title="Clean up" desc="Unused Docker images, stopped platform containers and old build cache. Nothing you created.">
+        <ControlRow icon={<HardDrive size={16} />} tone="amber" title="Clean up" desc="Unused Docker images and old build cache. Never containers or your data.">
           <Button onClick={runCleanup} disabled={!cleanup || cleanup.totalBytes < 1024 * 1024}>{cleanupError ? 'Docker unreachable' : !cleanup ? 'Checking…' : cleanup.totalBytes < 1024 * 1024 ? 'Nothing to clean' : `Clean up ${bytes(cleanup.totalBytes)}`}</Button>
         </ControlRow>
         <ControlRow icon={<RefreshCw size={16} />} tone="purple" title="Restart a platform service" desc="Use this if a part of HomeCloud seems stuck.">

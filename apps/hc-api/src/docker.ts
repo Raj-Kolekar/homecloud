@@ -7,7 +7,7 @@ export interface ContainerInspect {
   /** healthy | unhealthy | starting, or null without a healthcheck; healthOutput = the last failing check's output. */
   health: string | null; healthOutput: string | null;
 }
-export interface DiskUsage { images: number; containers: number; buildCache: number; volumes: number }
+export interface DiskUsage { images: number; buildCache: number; volumes: number }
 export const GATEWAY_MODE = 'nat-unprotected';
 
 export interface Workload {
@@ -348,21 +348,21 @@ export class Docker {
     }
   }
 
+  /** Docker stops the container, then starts it. When the caller hangs up in between, it stays stopped: hc-ai needs 10 s to
+   *  stop and up to a minute to get the GPU back, so 30 s left it down for hours (2026-12-17). */
   async restart(name: string): Promise<void> {
-    await this.req('POST', `/containers/${encodeURIComponent(name)}/restart?t=10`, 30_000);
+    await this.req('POST', `/containers/${encodeURIComponent(name)}/restart?t=10`, 180_000);
   }
 
   async diskUsage(): Promise<DiskUsage> {
     const df = await this.req<{
       Images: { Containers: number; Size: number; SharedSize: number }[] | null;
-      Containers: { State: string; SizeRw?: number }[] | null;
       BuildCache: { InUse: boolean; Size: number }[] | null;
       Volumes: { UsageData?: { RefCount: number; Size: number } }[] | null;
     }>('GET', '/system/df', 30_000);
     return {
-      // Only what a prune would actually free: unused images, stopped containers, idle build cache.
+      // Only what a prune would actually free: unused images and idle build cache.
       images: (df.Images ?? []).filter((i) => i.Containers === 0).reduce((a, i) => a + Math.max(0, i.Size - Math.max(0, i.SharedSize)), 0),
-      containers: (df.Containers ?? []).filter((c) => c.State !== 'running').reduce((a, c) => a + (c.SizeRw ?? 0), 0),
       buildCache: (df.BuildCache ?? []).filter((b) => !b.InUse).reduce((a, b) => a + b.Size, 0),
       volumes: 0, // never pruned: volumes hold user data
     };
@@ -370,10 +370,8 @@ export class Docker {
 
   async prune(): Promise<number> {
     let freed = 0;
-    // Never remove containers HomeCloud manages (label hc.id): a stopped instance is still the user's.
-    const keep = encodeURIComponent(JSON.stringify({ 'label!': ['hc.id'] }));
-    const c = await this.req<{ SpaceReclaimed?: number }>('POST', `/containers/prune?filters=${keep}`, 60_000);
-    freed += c?.SpaceReclaimed ?? 0;
+    // Never containers: a stopped one is somebody's. On 2026-12-17 this deleted hc-ai, which had only stopped, and then its
+    // 5 GB image. A stopped container also keeps its image from being "unused". They hold a few kB; not worth it.
     const i = await this.req<{ SpaceReclaimed?: number }>('POST', `/images/prune?filters=${encodeURIComponent(JSON.stringify({ dangling: ['false'] }))}`, 120_000);
     freed += i?.SpaceReclaimed ?? 0;
     const b = await this.req<{ SpaceReclaimed?: number }>('POST', '/build/prune', 120_000);

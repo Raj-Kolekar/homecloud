@@ -152,3 +152,13 @@ not *whether* anything does.
   the key. The text stays visible in the browser tab that sent it, until New chat or the tab is closed.
 - The guide and the bucket's Access keys tab now say how to install the AWS CLI. Only `hc` is checked: wrong `aws`, `docker` or
   PowerShell commands can still appear.
+
+## Update 2026-12-17: a stopped hc-ai is noticed, and Clean up leaves containers alone
+- Found live: hc-ai was gone. At 07:29 the watchdog restarted it after the GPU dropped out. hc-api stopped waiting after 30 s, which
+  cut Docker off between "stop" and "start", so hc-ai stayed stopped, also through the reboot at 07:36. The watchdog only looked for
+  "unhealthy". At 10:42 **Clean up** on the Hardware page deleted the stopped container and then its 5 GB image. The models survived:
+  they're in the `hc-ai-models` volume.
+- Now: a restart gets 3 minutes. The watchdog also starts a *stopped* hc-ai, but only when its own restart failed or within 10
+  minutes after hc-api starts (a reboot), still at most 3 times a day. hc-ai stopped by the owner later on is left alone.
+- Clean up removes unused images and build cache only, never containers.
+- Restarting something whose container is gone says so, with the command that makes it again.

@@ -217,3 +217,40 @@ test('GPU watchdog: an unhealthy hc-ai (lost GPU) is restarted once, not again w
   status = 'Up 10 seconds (healthy)';
   assert.equal(await a.gpuWatch(), 'ok');
 });
+
+test('watchdog: a stopped hc-ai is started after a failed restart or a reboot, but not when the owner stopped it (2026-12-17)', async () => {
+  const Fastify = (await import('fastify')).default;
+  const { registerAssistantRoutes } = await import('../src/assistant/routes.ts');
+  const make = (first: string) => {
+    const w = { status: first as string | null, restarts: 0, clock: 1_000_000, fail: false };
+    const a = registerAssistantRoutes(Fastify(), {
+      db: openDb(':memory:'), log: { info: () => {}, warn: () => {} }, ai: null, read: async () => null, audit: () => {},
+      aiContainer: { status: async () => w.status, restart: async () => { w.restarts++; if (w.fail) throw new Error('The operation was aborted due to timeout'); }, now: () => w.clock },
+    } as Parameters<typeof registerAssistantRoutes>[1]);
+    return Object.assign(w, { watch: a.gpuWatch });
+  };
+  // The laptop rebooted and hc-ai stayed down.
+  const boot = make('Exited (137) 8 minutes ago');
+  assert.equal(await boot.watch(), 'restarted');
+  boot.status = 'Up 5 seconds (health: starting)';
+  assert.equal(await boot.watch(), 'ok');
+
+  // Our restart was cut off and left it stopped: tried again after 3 minutes.
+  const cut = make('Up 2 hours (healthy)');
+  assert.equal(await cut.watch(), 'ok');
+  cut.clock += 60 * 60_000; cut.status = 'Up 3 hours (unhealthy)'; cut.fail = true;
+  assert.equal(await cut.watch(), 'restarted');
+  cut.status = 'Exited (137) 1 minute ago'; cut.fail = false; cut.clock += 60_000;
+  assert.equal(await cut.watch(), 'waiting');
+  cut.clock += 3 * 60_000;
+  assert.equal(await cut.watch(), 'restarted');
+  assert.equal(cut.restarts, 2);
+
+  // Hours later the owner stops it to free memory: left alone. A missing container can't be started.
+  cut.status = 'Up 1 minute (healthy)'; await cut.watch();
+  cut.clock += 5 * 60 * 60_000; cut.status = 'Exited (0) 5 seconds ago';
+  assert.equal(await cut.watch(), 'ok');
+  cut.status = null;
+  assert.equal(await cut.watch(), 'ok');
+  assert.equal(cut.restarts, 2);
+});

@@ -351,6 +351,8 @@ v1 phases were: 1 cloudflared/Traefik/Keycloak/Postgres/Valkey/MinIO/NATS · 2 S
   audit log; guide + Access keys tab say how to install the AWS CLI on Windows
 - [x] Updates (found live 2026-12-17): an older GitHub build can't replace a newer local deploy any more (version stamps, commit
   time + migrations compared), hc-updater survives replacing itself; ADR-0009 update
+- [x] hc-ai deleted by Clean up (found live 2026-12-17): Clean up never removes containers; the watchdog starts a stopped hc-ai;
+  restarts get 3 minutes; ADR-0010 update
 
 ## Ops: 12-hourly health check (2026-12-14, owner request) · [runbook](runbooks/health-sweep.md)
 - [x] hc-api sweep at 00:00 / 12:00 IST: platform containers (state, healthcheck, crashes since last sweep, OOM),

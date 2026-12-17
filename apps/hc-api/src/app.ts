@@ -590,8 +590,10 @@ export function buildApp({ config, db, store, docker, aws, awsClock }: Deps): Fa
       return reply;
     }
     try { await docker.restart(name); } catch (e) {
-      const m = (e as Error).message.slice(0, 200);
+      const gone = (e as { status?: number }).status === 404;
+      const m = gone ? 'its container no longer exists' : (e as Error).message.slice(0, 200);
       audit(req, who, 'RestartService', name, 'FAILED', m);
+      if (gone) return reply.code(502).send({ error: `${name} can't be restarted: ${m}. Make it again in WSL: cd ~/homecloud && docker compose -f stacks/console.yml${name === 'hc-ai' ? ' --profile ai' : ''} up -d --no-build ${name}` });
       return reply.code(502).send({ error: `${name} did not restart: ${m}` });
     }
     audit(req, who, 'RestartService', name, 'OK', 'restarted');
@@ -617,7 +619,6 @@ export function buildApp({ config, db, store, docker, aws, awsClock }: Deps): Fa
     const u = await docker.diskUsage();
     const items = [
       { label: 'Unused images', bytes: u.images },
-      { label: 'Stopped platform containers', bytes: u.containers },
       { label: 'Build cache', bytes: u.buildCache },
     ];
     return { items, totalBytes: items.reduce((a, i) => a + i.bytes, 0) };
