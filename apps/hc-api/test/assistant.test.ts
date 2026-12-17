@@ -218,6 +218,50 @@ test('GPU watchdog: an unhealthy hc-ai (lost GPU) is restarted once, not again w
   assert.equal(await a.gpuWatch(), 'ok');
 });
 
+test('status: busy is not down; a stopped or missing hc-ai says so; no restart while the model loads (2026-12-17)', async () => {
+  const Fastify = (await import('fastify')).default;
+  const { createServer } = await import('node:http');
+  const { registerAssistantRoutes } = await import('../src/assistant/routes.ts');
+  // silent: accepts requests and never answers, like hc-ai while it loads the model. loading: lists models, then loads forever.
+  let mode: 'silent' | 'loading' = 'silent';
+  const server = createServer((req, res) => {
+    if (mode === 'silent') return;
+    if (req.url === '/api/tags') return void res.end(JSON.stringify({ models: [{ name: 'qwen2.5:3b', size: 1 }, { name: 'nomic-embed-text:latest', size: 1 }] }));
+    if (req.url === '/api/ps') return void res.end(JSON.stringify({ models: [] }));
+  });
+  await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+  const db = openDb(':memory:');
+  db.prepare('INSERT INTO assistant_chunks (source, heading, text, hash, model, embedding) VALUES (?, ?, ?, ?, ?, ?)').run('README', 'x', 'y', 'h', 'nomic-embed-text', new Uint8Array(new Float32Array(4).buffer));
+  let restarts = 0;
+  const make = async (container: string | null) => {
+    const app = Fastify();
+    const a = registerAssistantRoutes(app, {
+      db, log: { info: () => {}, warn: () => {} }, read: async () => null, audit: () => {},
+      ai: { url: `http://127.0.0.1:${(server.address() as { port: number }).port}`, chatModel: 'qwen2.5:3b', embedModel: 'nomic-embed-text', knowledgeDir: '/nowhere' },
+      aiContainer: { status: async () => container, restart: async () => { restarts++; } },
+    } as Parameters<typeof registerAssistantRoutes>[1]);
+    await app.ready();
+    return { a, app, status: async () => (await app.inject({ url: '/v1/assistant/status' })).json() };
+  };
+  try {
+    const [busy, starting, stopped, missing] = await Promise.all(['Up 3 hours (healthy)', 'Up 9 seconds (health: starting)', 'Exited (137) 2 hours ago', null].map(async (c) => (await make(c)).status()));
+    assert.equal(busy.state, 'ready');
+    assert.match(busy.busy, /loading the AI model.*Don't restart it/);
+    assert.match(starting.busy, /hc-ai is starting/);
+    assert.equal(stopped.state, 'down');
+    assert.match(stopped.detail, /container is stopped \(Exited \(137\) 2 hours ago\).*Hardware page/);
+    assert.match(missing.detail, /container does not exist/);
+
+    // Unhealthy while it loads means busy, not a lost GPU. Otherwise it is restarted as before.
+    mode = 'loading';
+    const w = await make('Up 3 hours (unhealthy)');
+    assert.deepEqual((await w.app.inject({ method: 'POST', url: '/v1/assistant/warm' })).json(), { loaded: false });
+    assert.equal(await w.a.gpuWatch(), 'waiting');
+    assert.equal(restarts, 0);
+    assert.equal(await (await make('Up 3 hours (unhealthy)')).a.gpuWatch(), 'restarted');
+  } finally { server.closeAllConnections(); server.close(); }
+});
+
 test('watchdog: a stopped hc-ai is started after a failed restart or a reboot, but not when the owner stopped it (2026-12-17)', async () => {
   const Fastify = (await import('fastify')).default;
   const { registerAssistantRoutes } = await import('../src/assistant/routes.ts');

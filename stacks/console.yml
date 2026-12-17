@@ -116,8 +116,8 @@ services:
     healthcheck:                      # also the GPU: WSL can cut a running container off it; hc-api restarts hc-ai then
       test: ["CMD-SHELL", "ollama list >/dev/null && nvidia-smi -L >/dev/null"]
       interval: 30s
-      timeout: 10s
-      retries: 3
+      timeout: 30s                    # nvidia-smi is slow while the model loads on a full laptop
+      retries: 4
       start_period: 30s
     labels: { hc.platform: ai }
 

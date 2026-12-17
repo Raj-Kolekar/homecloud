@@ -216,6 +216,9 @@ What HomeCloud's AWS messages mean:
 - "hc-updater isn't answering" (Updates page): check the container with `docker logs hc-updater --tail 50`.
 
 ## The Assistant is slow or doesn't answer
+If the HomeCloud Assistant page says **loading**, hc-ai is fine: it's loading the AI model. Wait 1 to 4 minutes and don't
+restart it, because then the loading begins again.
+
 The HomeCloud Assistant is a small model on the laptop's GPU.
 
 - "Loading the model": normal for the first question after 30 idle minutes. It usually takes less than a minute.

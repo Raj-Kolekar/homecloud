@@ -162,3 +162,11 @@ not *whether* anything does.
   minutes after hc-api starts (a reboot), still at most 3 times a day. hc-ai stopped by the owner later on is left alone.
 - Clean up removes unused images and build cache only, never containers.
 - Restarting something whose container is gone says so, with the command that makes it again.
+
+## Update 2026-12-17 (afternoon): busy is not down
+- Found live: the Console said "isn't running" while hc-ai was loading the model. The status check took 5,016 ms against its 5 s limit
+  (Windows had ~200 MB of RAM free). The owner restarted hc-ai, which threw the loading away. Docker's own health check had timed
+  out too; a few in a row would have made the watchdog restart it in the middle of loading.
+- Now: when hc-ai doesn't answer, hc-api asks Docker whether it runs. Running = "loading", questions can be asked and wait for it.
+  Stopped or missing = "isn't running", with what to do. The watchdog never restarts while a model loads, and the health check
+  gets 30 s and 4 tries (was 10 s and 3).

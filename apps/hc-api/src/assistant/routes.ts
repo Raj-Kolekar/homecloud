@@ -126,6 +126,8 @@ export function registerAssistantRoutes(app: FastifyInstance, d: AssistantDeps):
     // didn't come along (2026-12-17: down for three hours). Somebody who stops it later, to free memory, is left alone.
     const stopped = !!status && /^(exited|created|dead)/i.test(status) && (restartFailed || now - watchingSince < 10 * 60_000);
     if (!gpuLost && !stopped) { gaveUp = false; if (status && /^up/i.test(status)) restartFailed = false; return 'ok'; }
+    // A loading model keeps hc-ai too busy for its own health check. Restarting it then only starts the loading over.
+    if (gpuLost && warming) return 'waiting';
     if (now - lastGpuRestart < (stopped ? STOPPED_RETRY_MS : GPU_RESTART_EVERY_MS)) return 'waiting';
     gpuRestarts = gpuRestarts.filter((t) => now - t < 86_400_000);
     if (gpuRestarts.length >= GPU_RESTARTS_PER_DAY) {
@@ -161,7 +163,21 @@ export function registerAssistantRoutes(app: FastifyInstance, d: AssistantDeps):
         chat, embed, loaded: ps.map((x) => ({ name: x.name, sizeBytes: x.size, vramBytes: x.size_vram })), index, pull,
       };
     } catch (e) {
-      return { state: 'down', detail: `hc-ai is not reachable (${(e as Error).message.slice(0, 120)}). It runs with the "ai" compose profile.`, chat: none, embed: { ...none, name: d.ai.embedModel }, loaded: [], index, pull };
+      // No answer isn't the same as "not running". While it loads the model on a laptop short of memory, hc-ai can take longer
+      // than the 5 s we wait. The Console said "isn't running" then; the owner restarted it, and the loading began again
+      // (2026-12-17). Docker knows whether it runs.
+      const line = d.aiContainer ? await d.aiContainer.status().catch(() => null) : undefined;
+      if (line && /^up/i.test(line) && index.chunks > 0) {
+        const known = (name: string) => ({ name, present: true, sizeBytes: null });
+        return {
+          state: 'ready', detail: null, busy: /starting/i.test(line) && !warming ? 'hc-ai is starting.' : 'hc-ai is loading the AI model. That takes 1 to 4 minutes when Windows is low on memory. Don\'t restart it: the loading would start over.',
+          chat: known(d.ai.chatModel), embed: known(d.ai.embedModel), loaded: [], index, pull,
+        };
+      }
+      const why = line === undefined || (line && /^up/i.test(line)) ? `It does not answer (${(e as Error).message.slice(0, 120)}).`
+        : line ? `Its container is stopped (${line}). Start it on the Hardware page: Restart a platform service → hc-ai.`
+          : 'Its container does not exist. Make it in WSL with the command below.';
+      return { state: 'down', detail: `hc-ai is not running. ${why}`, chat: none, embed: { ...none, name: d.ai.embedModel }, loaded: [], index, pull };
     }
   }, 3000);
 

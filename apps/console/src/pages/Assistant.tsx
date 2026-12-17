@@ -16,7 +16,7 @@ export function AssistantPage() {
   const chat = useAssistantChat();
   const { turns, busy } = chat;
   const settingUp = !!st?.pull || !!st?.index.indexing;
-  const reload = usePoll(async (alive) => { const s = await api<AssistantStatus>('/v1/assistant/status').catch(() => null); if (alive() && s) setSt(s); }, settingUp ? 2000 : 30_000, [settingUp]);
+  const reload = usePoll(async (alive) => { const s = await api<AssistantStatus>('/v1/assistant/status').catch(() => null); if (alive() && s) setSt(s); }, settingUp ? 2000 : st?.busy ? 5000 : 30_000, [settingUp, st?.busy]);
   useEffect(() => { if (!busy) reload(); }, [busy, reload]);
   useEffect(() => { if (st?.state === 'ready') warmAssistant(); }, [st?.state]);
   const ask = (q: string) => void chat.ask(q);
@@ -61,11 +61,12 @@ export function AssistantPage() {
       ) : (
         <>
           <Card className="!py-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] text-muted">
-            <span className="inline-flex items-center gap-1.5"><StatusPill tone="green">ready</StatusPill></span>
+            <span className="inline-flex items-center gap-1.5">{st.busy ? <StatusPill tone="amber">loading</StatusPill> : <StatusPill tone="green">ready</StatusPill>}</span>
             <span className="inline-flex items-center gap-1.5"><Sparkles size={13} />{st.chat.name}</span>
             <span className="inline-flex items-center gap-1.5"><Cpu size={13} />{gpu ? `${formatSize(gpu)} on the GPU` : 'GPU idle (the model loads on the first question)'}</span>
             <span className="inline-flex items-center gap-1.5"><FileText size={13} />{st.index.chunks} passages from {st.index.sources} docs</span>
           </Card>
+          {st.busy && <Card className="!py-2.5 border-amber text-[12.5px]">{st.busy} You can already type your question; it is answered as soon as the model is ready.</Card>}
           <Card className="!p-0 overflow-hidden">
             <ChatScroll turns={turns} className="max-h-[calc(100vh-390px)] min-h-[300px]"><div className="p-4 grid gap-4 content-start">
               {turns.length === 0 && (

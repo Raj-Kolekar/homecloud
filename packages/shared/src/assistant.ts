@@ -15,6 +15,8 @@ export interface AssistantStatus {
   /** off = no AI_URL on this host; down = hc-ai not reachable; setup = models missing; ready = can answer. */
   state: 'off' | 'down' | 'setup' | 'ready';
   detail: string | null;
+  /** hc-ai runs but is too busy to answer right now (loading the model, or just started). Not down: questions wait for it. */
+  busy?: string | null;
   chat: AssistantModelState;
   embed: AssistantModelState;
   /** Models loaded right now, and how much of each sits in GPU memory. */

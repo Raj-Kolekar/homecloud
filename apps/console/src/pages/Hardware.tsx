@@ -24,7 +24,7 @@ const RESTART_NOTE: Record<string, string> = {
   'hc-console': 'This page loses its connection for a few seconds, then reconnects on its own.',
   'hc-sqs': 'Messages still waiting in queues are lost: they are kept in memory. The queues themselves stay.',
   'hc-lb': 'Services can\'t be opened for a few seconds.',
-  'hc-ai': 'The model is loaded again at the next question, which can take a few minutes.',
+  'hc-ai': 'The model is loaded again at the next question, which can take a few minutes. If it is loading right now, wait instead: a restart begins the loading again.',
 };
 /** After restarting something this page talks through: until HomeCloud answers again, at most a minute. */
 async function waitForApi(): Promise<void> {
