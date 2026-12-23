@@ -124,6 +124,7 @@ $wslConfig = @"
 memory=${WslMemoryMB}MB
 swap=${WslSwapMB}MB
 networkingMode=mirrored
+guiApplications=false
 
 [experimental]
 autoMemoryReclaim=gradual
@@ -139,6 +140,26 @@ if ($current -and ($current.Trim() -replace "`r", '') -eq ($wslConfig.Trim() -re
     Set-Content -Path $wslConfigPath -Value $wslConfig -Encoding ASCII
   }
   if ($distros.Count -gt 0) { $script:nextSteps.Add('wsl --shutdown    # applies the new .wslconfig') }
+}
+# guiApplications=false: HomeCloud has no Linux windows, and WSLg's desktop helper crashed every ~105 s, writing a
+# 139 MB dump each time (about 110 GB a day on the SSD, 2026-12-18 to 23).
+
+# ---------------------------------------------------------------- 2b. Docker waits for WSL's name server
+$dropIn = '/etc/systemd/system/docker.service.d/10-homecloud-wait-dns.conf'
+if ($distros -contains $Distro) {
+  $dropInText = (Get-Content (Join-Path $PSScriptRoot '..\..\config\wsl\docker-wait-dns.conf') -Raw) -replace "`r", ''
+  $installed = (Invoke-Quiet 'wsl.exe' @('-d', $Distro, '-u', 'root', '--exec', 'cat', $dropIn))
+  $wanted = @($dropInText -split "`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ }) -join "`n"
+  if ($installed.Code -eq 0 -and ($installed.Out -join "`n") -eq $wanted) {
+    Write-Step OK 'Docker waits for the WSL name server before starting containers'
+  } else {
+    Invoke-Change 'Docker waits for the WSL name server before starting containers (from the next WSL start)' {
+      # Base64 keeps the quotes and $ signs intact on the way through wsl.exe.
+      $b64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($dropInText))
+      $r = Invoke-Quiet 'wsl.exe' @('-d', $Distro, '-u', 'root', '--exec', 'sh', '-c', "mkdir -p /etc/systemd/system/docker.service.d && echo $b64 | base64 -d > $dropIn && systemctl daemon-reload")
+      if ($r.Code -ne 0) { throw "could not install ${dropIn}: $($r.Out -join ' ')" }
+    }
+  }
 }
 
 # ---------------------------------------------------------------- 3. power

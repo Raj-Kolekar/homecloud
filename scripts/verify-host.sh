@@ -21,6 +21,7 @@ check "Unattended upgrades enabled"   grep -q 'Unattended-Upgrade "1"' /etc/apt/
 if [ "$profile" = wsl ]; then
   check "Running on WSL 2"              bash -c 'grep -qi "microsoft.*WSL2\|WSL2" /proc/sys/kernel/osrelease'
   check "/etc/wsl.conf has systemd=true" grep -Eq '^\s*systemd\s*=\s*true' /etc/wsl.conf
+  check "Docker waits for the name server" test -s /etc/systemd/system/docker.service.d/10-homecloud-wait-dns.conf
   check "Windows PATH not appended"     bash -c '! echo "$PATH" | grep -q "/mnt/c/"'
   check "Loopback exception on top (raw)" bash -c '! ip link show loopback0 >/dev/null 2>&1 || sudo iptables -t raw -S PREROUTING | sed -n 2p | grep -q homecloud-wsl-loopback'
   check "Loopback exception on top (nat)" bash -c '! ip link show loopback0 >/dev/null 2>&1 || sudo iptables -t nat -S PREROUTING | sed -n 2p | grep -q homecloud-wsl-loopback'

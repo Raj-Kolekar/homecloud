@@ -337,7 +337,8 @@ services:
     <<: *hardening
     image: softwaremill/elasticmq-native:1.6.15
     container_name: hc-sqs
-    user: "0:0"                       # the queue-definitions volume is root-owned; every capability is dropped
+    user: "1001:0"                    # the image's own user, which owns /data. As 0:0 with every capability dropped it
+                                      # could not write queues.conf, so queues were gone after each restart
     volumes:
       - ./appsvc/elasticmq.conf:/opt/elasticmq.conf:ro
       - hc-sqs-data:/data

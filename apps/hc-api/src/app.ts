@@ -42,6 +42,7 @@ import { SdkAws, type AwsApi } from './aws/client.ts';
 import { registerAwsRoutes } from './aws/routes.ts';
 import { registerBackupRoutes } from './backup/routes.ts';
 import { createOps } from './ops/service.ts';
+import { dnsCheck } from './ops/dnscheck.ts';
 import type { OutboundEmail } from './email.ts';
 import { registerUpdateRoutes } from './updates/routes.ts';
 import { registerAssistantRoutes } from './assistant/routes.ts';
@@ -516,6 +517,8 @@ export function buildApp({ config, db, store, docker, aws, awsClock }: Deps): Fa
 
   // ------------------------------------------------------------ platform
   // Shared by every open tab for 3 s; the Docker ping and the Console check run at the same time.
+  // Only where something needs the internet (AWS on). Once a minute: the Console asks for health every few seconds.
+  const dns = cached(() => dnsCheck(`sts.${config.aws.region}.amazonaws.com`), 60_000, { stale: true });
   const health = cached(async (): Promise<PlatformHealthItem[]> => {
     const consoleCheck = (async (): Promise<PlatformHealthItem | null> => {
       if (!config.consoleHealthUrl) return null;
@@ -559,6 +562,7 @@ export function buildApp({ config, db, store, docker, aws, awsClock }: Deps): Fa
     }
     const c = await consoleCheck;
     if (c) items.push(c);
+    if (config.aws.enabled) items.push(await dns());
     return items;
   }, 3000);
   app.get('/v1/platform/health', () => health());
@@ -842,7 +846,7 @@ export function buildApp({ config, db, store, docker, aws, awsClock }: Deps): Fa
       containers: () => docker.containers('hc.platform'),
       inspect: (name) => docker.inspect(name),
       restart: (name) => docker.restart(name),
-      health: () => health.refresh(),
+      health: async () => { if (config.aws.enabled) await dns.refresh(); return health.refresh(); },
       workloads: () => ({
         failedInstances: computeStore.instanceRows().filter((i) => i.desired === 'running' && i.state === 'failed').map((i) => i.name),
         failedServices: computeStore.serviceRows().filter((x) => !x.deleting && x.state === 'failed').map((x) => x.name),

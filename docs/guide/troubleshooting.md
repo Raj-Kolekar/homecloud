@@ -201,6 +201,15 @@ template and press **Update**, or delete the stack.
 
 For a problem in the file itself, **Check and preview** lists every mistake at once under "Fix these first".
 
+## I get no emails, or "AWS refused the key: getaddrinfo EAI_AGAIN"
+SES is fine: HomeCloud can't look up internet names, so it never reaches AWS. Email, AWS stacks and backups all stop, while
+the containers look healthy. The Hardware page then shows **internet names** as degraded.
+
+1. Check that the laptop itself is online.
+2. Restart **hc-api** on the **Hardware** page under "Restart a part of HomeCloud".
+3. If it comes back after a laptop restart, run `scripts/windows/setup-host.ps1` once. It makes Docker wait for WSL's name
+   server, which is the usual cause.
+
 ## AWS errors: wrong account, not authorized, or backups "not ready"
 What HomeCloud's AWS messages mean:
 

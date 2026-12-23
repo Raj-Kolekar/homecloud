@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { PlatformHealthItem } from '@homecloud/shared';
+import { dnsCheck } from '../src/ops/dnscheck.ts';
 import { openDb, getSetting, setSetting } from '../src/db.ts';
 import type { ContainerInspect, ContainerSummary } from '../src/docker.ts';
 import { ESCALATE, FixLog } from '../src/ops/fixlog.ts';
@@ -201,4 +202,13 @@ test('email prose: headings, bullets, nesting, numbered points, code', () => {
   assert.match(h, /font-weight:600[^>]*>1\. Point/);
   assert.match(h, />OBSERVATIONS <span[^>]*>\(transient\)/);
   assert.match(h, /<code[^>]*>x<\/code>/);
+});
+
+test('internet names: a failed or stuck lookup is degraded and says what stops working (2026-12-23)', async () => {
+  assert.equal((await dnsCheck('x.test', async () => ({ address: '1.2.3.4' }))).state, 'ok');
+  const bad = await dnsCheck('x.test', async () => { throw Object.assign(new Error('getaddrinfo EAI_AGAIN x.test'), { code: 'EAI_AGAIN' }); });
+  assert.equal(bad.state, 'degraded');
+  assert.match(bad.detail!, /EAI_AGAIN.*email, AWS and backups/);
+  const stuck = await dnsCheck('x.test', () => new Promise(() => {}), 20);
+  assert.match(stuck.detail!, /timeout/);
 });
