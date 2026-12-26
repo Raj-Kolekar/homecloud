@@ -7,8 +7,9 @@ import { createHash } from 'node:crypto';
 
 export interface LbService { name: string; port: number; healthPath: string; servers: string[] }
 
-/** HomeCloud's platform pool (stacks: 172.18.0.0/15). Subnets (10.x) are refused by Traefik's API router. */
-const PLATFORM_POOL = ['172.16.0.0/12', '127.0.0.1/32'];
+/** HomeCloud's platform pool (Docker's address pool, 172.18.0.0/15). A VPC can't use it, so no workload gets Traefik's API
+ *  (routes, backends). The whole 172.16.0.0/12 was allowed before, and a VPC may be 172.20.0.0/16 (review 2026-12-27, L4). */
+const PLATFORM_POOL = ['172.18.0.0/15', '127.0.0.1/32'];
 
 /** Traefik dynamic configuration. Written as JSON, which is valid YAML, so Traefik's YAML loader reads it. */
 /** VPC endpoints: Traefik's `vpce` entrypoint (:80 on the subnets that have them) forwards to hc-api with a

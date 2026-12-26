@@ -253,7 +253,7 @@ test('devices: one row per browser; signing in again replaces its session; renam
   const list = async (cookie: string): Promise<D[]> => (await app.inject({ url: '/v1/account', headers: { cookie } })).json().devices;
 
   const phone = await signIn(PHONE, -1);
-  assert.match(phone.raw, /^hc_device=[\w-]{43}; Path=\/; HttpOnly; SameSite=Strict; Max-Age=31536000$/);
+  assert.match(phone.raw, /^hc_device=[\w-]{43}; Path=\/api; HttpOnly; SameSite=Strict; Max-Age=31536000,hc_device=; Path=\/; HttpOnly; SameSite=Strict; Max-Age=0$/);
   assert.equal((await app.inject({ url: '/v1/account', headers: { cookie: phone.device } })).statusCode, 401, 'the device cookie signs nobody in');
 
   // Someone sends a made-up device cookie: it gets a fresh value, not the one it asked for.
@@ -326,6 +326,28 @@ test('push links: never 127.0.0.1, which is the phone itself when tapped there (
     assert.equal((await post('/v1/notifications/test')).json().link, true);
     assert.deepEqual(clicks, [undefined, 'https://laptop.example.ts.net/#/alarms']);
   } finally { await app.close(); srv.close(); }
+});
+
+test('security review 2026-12-27: cookie scope, 2FA guesses spread over time, 4xx messages stay out of the log', async () => {
+  const { app, db } = await setup();
+  const login = await app.inject({ method: 'POST', url: '/v1/auth/login', headers: csrf, payload: { username: 'tester', password: 'test-password-123' } });
+  // M1: the session cookie is for /api only, so the browser never sends it to a service at https://<host>:8443/svc/…;
+  // the old Path=/ cookie is removed.
+  assert.deepEqual(login.headers['set-cookie'], [`${cookieOf(login)}; Path=/api; HttpOnly; SameSite=Strict`, 'hc_session=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0']);
+  const cookie = cookieOf(login);
+  const { secret } = (await app.inject({ url: '/v1/auth/totp/setup', headers: { cookie } })).json();
+  const wrong = () => ['000000', '111111', '222222'].find((c) => ![-30_000, 0, 30_000].map((d) => totp(secret, Date.now() + d)).includes(c))!;
+  const send = (code: string) => app.inject({ method: 'POST', url: '/v1/auth/totp', headers: { cookie, ...csrf }, payload: { code } });
+
+  // L2: 4 wrong codes, a 16-minute pause, then one more used to start the count again and never locked.
+  mock.timers.enable({ apis: ['Date'], now: Date.now() });
+  try {
+    for (let i = 0; i < 4; i++) assert.equal((await send(wrong())).statusCode, 401);
+    mock.timers.tick(16 * 60_000);
+    assert.equal((await send(wrong())).statusCode, 401);
+    assert.equal((await send(totp(secret))).statusCode, 429, 'the 5th wrong code within 24 h locks');
+    assert.equal((db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'TotpLockout'").get() as { n: number }).n, 1);
+  } finally { mock.timers.reset(); }
 });
 
 test('security review 2026-12-12: encoded paths, TOTP reuse, spoofed client address, old sessions', async () => {

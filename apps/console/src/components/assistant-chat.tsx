@@ -11,6 +11,8 @@ export interface Turn { role: 'user' | 'assistant'; content: string; tools?: str
 const KEY = 'hc-assistant-chat';
 const TOOL_WORDS: Record<string, string> = { platform_status: 'checked platform health', list_resources: 'listed your resources', host_summary: 'read the laptop’s stats' };
 const CHANGED = 'hc-assistant-chat-changed';
+/** On sign-out and when the session ends: the next person at this browser must not read the last one's chat. */
+export const clearChat = () => { try { sessionStorage.removeItem(KEY); } catch { /* private mode */ } };
 const read = (): Turn[] => { try { return JSON.parse(sessionStorage.getItem(KEY) ?? '[]') as Turn[]; } catch { return []; } };
 
 let lastWarm = 0;
@@ -74,7 +76,7 @@ export function useAssistantChat(page?: AssistantPageContext) {
           else if (e.type === 'loading') patch((t) => ({ ...t, step: 'loading' }));
           else if (e.type === 'building') patch((t) => ({ ...t, content: '', step: 'building' }));
           else if (e.type === 'token') patch((t) => ({ ...t, content: t.content + e.text }));
-          else if (e.type === 'tool') patch((t) => ({ ...t, tools: [...(t.tools ?? []), TOOL_WORDS[e.name] ?? e.name] }));
+          else if (e.type === 'tool') patch((t) => ({ ...t, tools: [...(t.tools ?? []), (Object.hasOwn(TOOL_WORDS, e.name) ? TOOL_WORDS[e.name]! : e.name)] }));
           else if (e.type === 'done') patch((t) => ({ ...t, refused: e.refused, general: e.general, streaming: false }));
           else if (e.type === 'error') patch((t) => ({ ...t, error: e.message, streaming: false }));
         }

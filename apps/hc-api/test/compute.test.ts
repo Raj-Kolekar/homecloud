@@ -225,7 +225,7 @@ test('VPC endpoints: hc-lb joins the real subnet networks with the endpoint name
 
 test('renderLb: API router only for the platform pool; empty services are left out', () => {
   const y = JSON.parse(renderLb([{ name: 'web', port: 80, healthPath: '/', servers: ['10.10.1.12', '10.10.1.11'] }, { name: 'idle', port: 80, healthPath: '/', servers: [] }]));
-  assert.deepEqual(y.http.middlewares['platform-only'].ipAllowList.sourceRange, ['172.16.0.0/12', '127.0.0.1/32']);
+  assert.deepEqual(y.http.middlewares['platform-only'].ipAllowList.sourceRange, ['172.18.0.0/15', '127.0.0.1/32'], 'only the platform pool: a VPC can be 172.20.0.0/16');
   assert.equal(y.http.routers['hc-api-internal'].service, 'api@internal');
   assert.deepEqual(y.http.services['svc-web'].loadBalancer.servers.map((s: { url: string }) => s.url), ['http://10.10.1.11:80', 'http://10.10.1.12:80']);
   assert.equal(y.http.services['svc-idle'], undefined);

@@ -48,3 +48,11 @@ test('answers without a wrong command pass through unchanged, also an unfinished
   const c = new AnswerCheck();
   assert.equal(c.push('Hello wor'), 'Hello wor', 'plain text is not held back');
 });
+
+test('hideSecrets stays fast on a message made of spaces (security review 2026-12-27, L1)', () => {
+  const t = performance.now();
+  hideSecrets(`token${' '.repeat(16_000)}`);
+  hideSecrets(`password =${' '.repeat(8_000)}=${' '.repeat(8_000)}x`);
+  assert.ok(performance.now() - t < 150, `took ${Math.round(performance.now() - t)} ms`);
+  assert.match(hideSecrets('password:   Abcdefgh12345678XYZ'), new RegExp(HIDDEN), 'normal spacing still works');
+});

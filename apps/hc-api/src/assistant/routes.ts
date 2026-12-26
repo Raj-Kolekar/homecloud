@@ -197,7 +197,7 @@ export function registerAssistantRoutes(app: FastifyInstance, d: AssistantDeps):
 
   app.get('/v1/assistant/status', () => status());
 
-  // A cold model takes ~45 s to load (measured 2026-12-12), and it unloads after 10 idle minutes. Opening the chat starts
+  // A cold model takes ~45 s to load (measured 2026-12-12), and it unloads after 30 idle minutes. Opening the chat starts
   // loading it, so it's usually ready by the time the question is typed. One load at a time; a loaded model is a no-op.
   // Both models count: the search model (small) and the chat model. Warming only the chat model left the search model
   // to load cold inside the question, a second load on a laptop already near its Windows memory limit (2026-12-13).
@@ -260,14 +260,14 @@ export function registerAssistantRoutes(app: FastifyInstance, d: AssistantDeps):
       // The floating help chat says which Console page it's on; used for search and as a hint, never as instructions.
       page: z.object({ key: z.string().regex(/^[a-z0-9/-]{1,60}$/), label: z.string().max(60).regex(/^[^\x00-\x1f]*$/), about: z.string().max(240).regex(/^[^\x00-\x1f]*$/).optional() }).optional(),
     }).parse(req.body);
+    const user = req.user!.username;
+    const now = Date.now();
+    const recent = (asked.get(user) ?? []).filter((t) => now - t < 600_000);
     // A pasted terminal often holds a real key. Nothing after this line sees it: not the model, the search or the audit log.
     body.messages = body.messages.map((m) => ({ ...m, content: hideSecrets(m.content) }));
     const question = body.messages.at(-1)!;
     if (question.role !== 'user' || !question.content.trim()) throw new HttpError(400, 'Ask a question.');
     if (question.content.length > ASSISTANT_LIMITS.questionChars) throw new HttpError(400, `Keep questions under ${ASSISTANT_LIMITS.questionChars} characters.`);
-    const user = req.user!.username;
-    const now = Date.now();
-    const recent = (asked.get(user) ?? []).filter((t) => now - t < 600_000);
     if (recent.length >= ASSISTANT_LIMITS.perTenMinutes) throw new HttpError(429, `That's ${ASSISTANT_LIMITS.perTenMinutes} questions in 10 minutes; the laptop needs a breather. Try again in a few minutes.`);
     if (busy) throw new HttpError(409, 'The Assistant is answering another question. Try again in a moment.');
     if (gpuLost) throw new HttpError(503, gaveUp ? 'hc-ai can\'t reach the GPU, even after restarts. Restart WSL (wsl --shutdown) or the laptop.' : 'hc-ai has lost the GPU (Windows reset it). HomeCloud is restarting it; try again in a minute.');
@@ -403,7 +403,7 @@ export function registerAssistantRoutes(app: FastifyInstance, d: AssistantDeps):
       }
       if (name === 'list_resources') {
         const kind = String(args.kind ?? '');
-        if (!FIELDS[kind]) return `Unknown kind "${kind}". Use one of: ${Object.keys(FIELDS).join(', ')}.`;
+        if (!Object.hasOwn(FIELDS, kind)) return `Unknown kind "${kind}". Use one of: ${Object.keys(FIELDS).join(', ')}.`;
         const rows = (await d.read(user, `/v1/${kind}`)) as Record<string, unknown>[];
         return JSON.stringify({ count: rows.length, items: rows.slice(0, 20).map((r) => pick(r, FIELDS[kind]!)) });
       }

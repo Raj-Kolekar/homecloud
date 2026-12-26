@@ -63,7 +63,10 @@ if (cmd?.startsWith('ops-')) {
   console.log(r.changes ? `TOTP reset for ${username}; next sign-in sets up a new authenticator.` : `No user ${username}.`);
 } else if (cmd === 'delete-user') {
   const r = db.prepare('DELETE FROM users WHERE username = ?').run(username);
-  console.log(r.changes ? `Deleted ${username} and their sessions.` : `No user ${username}.`);
+  // Like the Console does: a later user with the same name must not inherit the old one's API keys or open invites.
+  const keys = r.changes ? Number(db.prepare('DELETE FROM api_keys WHERE owner = ?').run(username).changes) : 0;
+  if (r.changes) db.prepare('DELETE FROM invites WHERE created_by = ? AND used_at IS NULL').run(username);
+  console.log(r.changes ? `Deleted ${username}, their sessions${keys ? `, ${keys} API key(s)` : ''} and open invites.` : `No user ${username}.`);
 } else if (cmd === 'list-users') {
   for (const u of db.prepare('SELECT username, totp_enrolled, created_at FROM users').all() as { username: string; totp_enrolled: number; created_at: number }[]) {
     console.log(`${u.username}	2FA ${u.totp_enrolled ? 'on' : 'not set up'}	created ${new Date(u.created_at).toISOString()}`);
@@ -112,7 +115,7 @@ if (cmd?.startsWith('ops-')) {
     }
   } else {
     const run = arg('run');
-    if (!run) { console.error('Pass --run <id> (see backup-list).'); process.exit(1); }
+    if (!run || !/^[\w.:-]{1,80}$/.test(run)) { console.error('Pass --run <id> (see backup-list).'); process.exit(1); }
     const out = `${process.env.DATA_DIR ?? './data'}/restore/${run}`;
     const pass = await askHidden('Backup passphrase: ');
     console.log(`Restoring s3://${bucket}/${ROOT}/runs/${run} into ${out} (live data is not touched):`);
@@ -201,7 +204,7 @@ Then delete ${r} when you're happy.`);
   console.log(`Weakest on-topic match ${lowOn.toFixed(3)}, strongest off-topic ${highOff.toFixed(3)} → ${lowOn > highOff ? `a cut-off of ${((lowOn + highOff) / 2).toFixed(2)} separates them (set AI_GATE)` : 'they overlap: keep the gate below the weakest on-topic one and rely on the system prompt for the rest'}`);
   if (answers) console.log(`Answers with all expected facts: ${factsOk}/${asked}`);
 } else {
-  console.log('Usage: node src/cli.ts <create-admin|reset-password|reset-totp|delete-user|list-users|backup-list|backup-restore|assistant-eval|ops-status|ops-sweep|…> [--username admin] [--run <id>] [--answers]');
+  console.log('Usage: node src/cli.ts <create-admin|reset-password|reset-totp|delete-user|list-users|backup-list|backup-restore|snapshot-db|logs-decrypt|assistant-eval|ops-status|ops-sweep|…> [--username admin] [--run <id>] [--answers]');
   process.exit(cmd ? 1 : 0);
 }
 db.close();

@@ -211,3 +211,20 @@ test('hc-netd hears about a change at once: the request waits, then answers with
   assert.equal((await idle).code, 204);
   assert.ok(Date.now() - t < 3000, 'shutdown is not held up by the open request');
 });
+
+test('renderRuleset: a rule comment is never empty and never over 250 bytes (security review 2026-12-27, L11)', () => {
+  const db = openDb(':memory:');
+  const s = new NetStore(db);
+  const vpc = s.createVpc('home-vpc', '10.10.0.0/16');
+  const sub = s.createSubnet(vpc.id, 'data', '10.10.3.0/24', 'data');
+  s.setSubnetState(sub.id, 'available');
+  const sg = s.createSg(vpc.id, 'db-sg', '');
+  s.addRule(sg.id, { protocol: 'tcp', portFrom: 5432, source: '10.10.2.0/24', description: '"" \\' }); // nothing left after cleaning
+  s.addRule(sg.id, { protocol: 'tcp', portFrom: 6379, source: '10.10.2.0/24', description: 'डेटाबेस '.repeat(40) });
+  s.attach(sg.id, sub.id);
+  const rs = renderRuleset({ vpcs: s.vpcRows(), subnets: s.subnetRows(), rules: s.ruleRows(), attachments: s.attachments() });
+  const comments = [...rs.filter.matchAll(/--comment "([^"]*)"/g)].map((m) => m[1]!);
+  assert.ok(comments.length >= 2);
+  for (const c of comments) assert.ok(c.length > 0 && Buffer.byteLength(c) <= 250, `${Buffer.byteLength(c)} bytes: ${c.slice(0, 30)}`);
+  assert.ok(comments.includes('rule'));
+});

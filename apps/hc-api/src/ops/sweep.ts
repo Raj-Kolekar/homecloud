@@ -88,7 +88,9 @@ export async function runSweep(d: SweepDeps, slot: string, trigger: SweepResult[
   // ---- every platform container
   let list: ContainerSummary[] = [];
   try { list = await d.containers(); } catch (e) { components.push({ name: 'docker (list)', state: 'down', detail: String(e).slice(0, 200) }); }
-  const names = [...new Set([...d.expected, ...list.filter((c) => c.service).map((c) => c.name)])].sort();
+  // Only HomeCloud's own containers by name. A label is not proof: an image can carry `hc.platform` itself, and the sweep
+  // would then restart a user's workload and copy its health-check text into the fix log (review 2026-12-27, M3).
+  const names = [...new Set(d.expected)].sort();
   for (const name of list.length ? names : []) {
     let i: ContainerInspect | null = null;
     try { i = await d.inspect(name); } catch (e) { components.push({ name, state: 'degraded', detail: `inspect failed: ${String(e).slice(0, 120)}` }); continue; }

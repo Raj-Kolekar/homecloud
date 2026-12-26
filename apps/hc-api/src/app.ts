@@ -88,7 +88,7 @@ export function buildApp({ config, db, store, docker, aws, awsClock }: Deps): Fa
 
   // ------------------------------------------------------------ helpers
   const idleMs = config.sessionIdleMin * 60_000;
-  const failures = new Map<string, { n: number; until: number }>();
+  const failures = new Map<string, { n: number; until: number; keep: number }>();
   const SESSION_MAX_MS = 12 * 3600_000; // signed in at most 12 h, however active (like the AWS console)
   const lastTotpStep = new Map<string, number>(); // a code works once, not again within its 90 s window
   // Wrong 2FA codes mean someone has the password. Each lockout doubles the next one (15 min, 30, 1 h … 24 h) and
@@ -100,7 +100,7 @@ export function buildApp({ config, db, store, docker, aws, awsClock }: Deps): Fa
   const DUMMY_HASH = hashPassword(newToken());
 
   function source(req: FastifyRequest): string {
-    // tailscale serve adds the signed-in tailnet user (nginx drops the header on Cloudflare traffic); otherwise the
+    // tailscale serve adds the signed-in tailnet user (nginx passes the header on); otherwise the
     // client address. Capped: it is stored in the audit log.
     const ts = req.headers['tailscale-user-login'];
     return ((typeof ts === 'string' && ts) || req.ip).slice(0, 120);
@@ -120,10 +120,15 @@ export function buildApp({ config, db, store, docker, aws, awsClock }: Deps): Fa
     return null;
   }
 
-  const cookieAttrs = ['Path=/', 'HttpOnly', 'SameSite=Strict', config.cookieSecure ? 'Secure' : ''].filter(Boolean).join('; ');
+  // Path=/api: the browser reaches hc-api only through the Console's /api. With Path=/ the cookie also went to every
+  // service behind the load balancer (https://<host>:8443/svc/<name>/ is the same host; cookies ignore the port), so a
+  // workload could read a signed-in admin's session (security review 2026-12-27, M1).
+  const flags = ['HttpOnly', 'SameSite=Strict', config.cookieSecure ? 'Secure' : ''].filter(Boolean).join('; ');
+  const cookieAttrs = `Path=/api; ${flags}`;
+  /** Removes a cookie set with Path=/ by a version before 2026-12-27. */
+  const dropOld = (name: string) => `${name}=; Path=/; ${flags}; Max-Age=0`;
   function setCookie(reply: FastifyReply, token: string | null): void {
-    const attrs = cookieAttrs;
-    reply.header('set-cookie', token ? `${COOKIE}=${token}; ${attrs}` : `${COOKIE}=; ${attrs}; Max-Age=0`);
+    reply.header('set-cookie', [token ? `${COOKIE}=${token}; ${cookieAttrs}` : `${COOKIE}=; ${cookieAttrs}; Max-Age=0`, dropOld(COOKIE)]);
   }
 
   function loadSession(req: FastifyRequest): { user: UserRow; session: SessionRow } | null {
@@ -163,17 +168,20 @@ export function buildApp({ config, db, store, docker, aws, awsClock }: Deps): Fa
     const f = failures.get(key);
     return !!f && f.n >= 5 && f.until > Date.now();
   }
-  /** Counts a failure and returns how many in a row; at 5 the key is locked for lockMs. */
-  function fail(key: string, lockMs = 15 * 60_000): number {
+  /**
+   * Counts a failure and returns how many in a row; at 5 the key is locked for lockMs. Failures count together while
+   * they are less than windowMs apart; after a lock the count starts again.
+   */
+  function fail(key: string, lockMs = 15 * 60_000, windowMs = lockMs): number {
     const f = failures.get(key);
     const now = Date.now();
     // Keep the table small whatever an attacker sends: drop expired entries, and the oldest if still too many.
     if (failures.size > 5000) {
-      for (const [k, v] of failures) if (v.until <= now) failures.delete(k);
+      for (const [k, v] of failures) if (v.keep <= now) failures.delete(k);
       for (const k of failures.keys()) { if (failures.size <= 4000) break; failures.delete(k); }
     }
-    const n = f && f.until > now ? f.n + 1 : 1;
-    failures.set(key, { n, until: now + lockMs });
+    const n = f && f.n < 5 && f.keep > now ? f.n + 1 : 1;
+    failures.set(key, { n, until: now + lockMs, keep: now + Math.max(lockMs, windowMs) });
     return n;
   }
 
@@ -211,6 +219,11 @@ export function buildApp({ config, db, store, docker, aws, awsClock }: Deps): Fa
       const u = db.prepare('SELECT * FROM users WHERE username = ?').get(String(req.headers['x-hc-user'] ?? '')) as UserRow | undefined;
       if (!u) return reply.code(401).send({ error: 'unknown user' });
       req.user = u;
+      // The Assistant's tools and the stack engine act for a user: a Read-only user stays Read-only here too.
+      if (accessOf(db, u.id).role === 'viewer') {
+        const why = viewerRefusal(req.method, url, req.query);
+        if (why) return reply.code(403).send({ error: why });
+      }
       return;
     }
     if (String(req.headers.authorization ?? '').startsWith('AWS4-HMAC-SHA256 ')) {
@@ -283,8 +296,9 @@ export function buildApp({ config, db, store, docker, aws, awsClock }: Deps): Fa
   app.setErrorHandler((err, req, reply) => {
     if (err instanceof ZodError) return reply.code(400).send({ error: 'invalid request', issues: err.issues.map((i) => `${i.path.join('.')}: ${i.message}`) });
     const status = (err as { statusCode?: number }).statusCode ?? 500;
+    // 4xx: the onResponse hook logs route and status. Not the message: it often repeats what the caller typed ("Parameter
+    // <name> does not exist"), and the 12-hourly Claude run reads these logs (review 2026-12-27, M3).
     if (status >= 500) req.log.error({ err }, 'request failed');
-    else req.log.info({ status, msg: (err as Error).message }, 'request refused');
     return reply.code(status).send({ error: status === 500 ? 'internal error' : (err as Error).message });
   });
 
@@ -343,7 +357,8 @@ export function buildApp({ config, db, store, docker, aws, awsClock }: Deps): Fa
       const strikes = totpStrikes.get(stepKey) ?? 0;
       const lockMs = Math.min(15 * 60_000 * 2 ** strikes, TOTP_LOCK_MAX_MS);
       audit(req, user.username, 'SignIn', null, 'FAILED', 'wrong code');
-      if (fail(key, lockMs) === 5) {
+      // Counted over 24 h, not 15 minutes: 4 wrong codes every 15 minutes never locked or alerted (review 2026-12-27, L2).
+      if (fail(key, lockMs, TOTP_LOCK_MAX_MS) === 5) {
         totpStrikes.set(stepKey, strikes + 1);
         const mins = Math.round(lockMs / 60_000);
         audit(req, user.username, 'TotpLockout', null, 'FAILED', `5 wrong codes, locked ${mins} min`);
@@ -361,7 +376,7 @@ export function buildApp({ config, db, store, docker, aws, awsClock }: Deps): Fa
     totpStrikes.delete(stepKey);
     db.prepare('UPDATE sessions SET totp_ok = 1 WHERE id_hash = ?').run(req.session!.id_hash);
     const device = devices.signedIn(user.id, req.session!.id_hash, cookieValue(req, DEVICE_COOKIE), String(req.headers['user-agent'] ?? ''));
-    reply.header('set-cookie', `${DEVICE_COOKIE}=${device}; ${cookieAttrs}; Max-Age=${DEVICE_COOKIE_MAX_AGE}`);
+    reply.header('set-cookie', [`${DEVICE_COOKIE}=${device}; ${cookieAttrs}; Max-Age=${DEVICE_COOKIE_MAX_AGE}`, dropOld(DEVICE_COOKIE)]);
     failures.delete(key);
     failures.delete(`login:${req.ip}`);
     audit(req, user.username, 'SignIn', null, 'OK');

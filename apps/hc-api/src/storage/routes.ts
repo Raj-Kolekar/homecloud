@@ -245,7 +245,8 @@ export function registerStorageRoutes(app: FastifyInstance, d: StorageDeps): { s
     // that can't run code open in the browser; HTML, SVG, JS and the rest download. The sandbox CSP stops scripts
     // even if a browser decides to render something anyway (security review 2026-12-12, H2).
     const viewable = inline && SAFE_INLINE.test(type);
-    reply.header('content-type', type);
+    // A download keeps no type of its own: the browser must never treat it as a page or a script of this site.
+    reply.header('content-type', viewable ? type : 'application/octet-stream');
     if (r.headers.get('content-length')) reply.header('content-length', r.headers.get('content-length')!);
     reply.header('content-disposition', `${viewable ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(file)}`);
     reply.header('content-security-policy', "sandbox; default-src 'none'; img-src 'self' data:; media-src 'self'; style-src 'unsafe-inline'");

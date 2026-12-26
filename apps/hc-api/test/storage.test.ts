@@ -320,3 +320,23 @@ test('folders: create (also nested), not counted as files, only empty ones can b
     assert.equal(checkFolderName('.hc', 'a/').ok, true, 'only reserved at the top');
   } finally { await g.close(); }
 });
+
+test('downloads carry no type of their own; only safe types open in the browser (security review 2026-12-27)', async () => {
+  const { fakeGarage } = await import('../../../tests/e2e/fake-garage.ts');
+  const g = await fakeGarage();
+  try {
+    const { app, h, post } = await stack({ adminUrl: g.adminUrl, s3Url: g.s3Url, adminToken: 'a'.repeat(32), keyId: `GK${'1'.repeat(24)}`, secret: 'b'.repeat(64) });
+    const put = (key: string, type: string) => app.inject({ method: 'PUT', url: `/v1/buckets/pics/objects?key=${key}`, headers: { ...h, 'content-type': 'application/octet-stream', 'x-file-type': type, 'content-length': '4' }, payload: 'data' });
+    const get = (key: string, inline = false) => app.inject({ url: `/v1/buckets/pics/object?key=${key}${inline ? '&inline=1' : ''}`, headers: h });
+    await post('/v1/buckets', { name: 'pics' });
+    await put('page.html', 'text/html');
+    await put('cat.jpg', 'image/jpeg');
+    for (const r of [await get('page.html'), await get('page.html', true), await get('cat.jpg')]) {
+      assert.equal(r.headers['content-type'], 'application/octet-stream');
+      assert.match(String(r.headers['content-disposition']), /^attachment/);
+    }
+    const shown = await get('cat.jpg', true);
+    assert.equal(shown.headers['content-type'], 'image/jpeg');
+    assert.match(String(shown.headers['content-disposition']), /^inline/);
+  } finally { await g.close(); }
+});

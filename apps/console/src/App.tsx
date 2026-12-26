@@ -3,6 +3,7 @@ import { AGENT_CADENCE, type SessionInfo } from '@homecloud/shared';
 import { api, SESSION_EXPIRED } from './api.ts';
 import { LiveProvider, useLive, useRam } from './data.tsx';
 import { OverlayProvider } from './components/overlays.tsx';
+import { clearChat } from './components/assistant-chat.tsx';
 import { Banner, Button } from './components/ui.tsx';
 import { Shell } from './shell/Shell.tsx';
 import { Login } from './pages/Login.tsx';
@@ -51,7 +52,7 @@ export function App() {
     return () => window.removeEventListener('hashchange', on);
   }, []);
   useEffect(() => {
-    const on = () => { setExpired(true); setSession(null); };
+    const on = () => { clearChat(); setExpired(true); setSession(null); };
     window.addEventListener(SESSION_EXPIRED, on);
     return () => window.removeEventListener(SESSION_EXPIRED, on);
   }, []);
@@ -65,7 +66,7 @@ export function App() {
             session={session}
             theme={theme}
             setTheme={setTheme}
-            onSignOut={() => { void api('/v1/auth/logout', { method: 'POST', quiet401: true }).finally(() => { setExpired(false); setSession(null); }); }}
+            onSignOut={() => { void api('/v1/auth/logout', { method: 'POST', quiet401: true }).finally(() => { clearChat(); setExpired(false); setSession(null); }); }}
           />
         </LiveProvider>
       ) : (

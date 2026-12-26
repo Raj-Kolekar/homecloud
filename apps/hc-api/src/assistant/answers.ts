@@ -9,8 +9,9 @@ const HC_FLAGS = new Set(['endpoint', 'key-id', 'secret', 'param', 'yes', 'decry
 
 // ------------------------------------------------------------------ secrets in questions
 export const HIDDEN = '<secret hidden>';
+// Whitespace runs are bounded: with `\s*` a message of spaces took seconds to scan (review 2026-12-27, L1).
 /** A value after a word like "secret_access_key" or "--secret", or a bare 64-digit hex key (not an image digest). */
-const AFTER_WORD = /((?:secret[_ -]?(?:access[_ -]?)?key|secret[_ -]?string|--secret|password|passwd|api[_ -]?key|token)["']?\s*(?:[:=]\s*|\s+)["']?)([A-Za-z0-9+/_=.-]{16,})/gi;
+const AFTER_WORD = /((?:secret[_ -]?(?:access[_ -]?)?key|secret[_ -]?string|--secret|password|passwd|api[_ -]?key|token)["']?\s{0,8}(?:[:=]\s{0,8}|\s{1,8})["']?)([A-Za-z0-9+/_=.-]{16,})/gi;
 const BARE_KEY = /(?<!sha256:)(?<![0-9a-zA-Z])[0-9a-f]{64}(?![0-9a-zA-Z])/g;
 const PRIVATE_KEY = /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g;
 export const hideSecrets = (text: string): string => text.replace(PRIVATE_KEY, HIDDEN).replace(AFTER_WORD, (m, before: string, v: string) => (/\d/.test(v) ? `${before}${HIDDEN}` : m)).replace(BARE_KEY, HIDDEN);
