@@ -150,6 +150,17 @@ async function go(page: Page, view: string) {
 }
 const main = (page: Page) => page.getByRole('main');
 
+// The README screenshots come from this same run: HC_SHOTS=<folder> saves docs/img/readme-style JPEGs (1440 x 810) at
+// eight moments, without the demo's caption, cursor and sync mark. Without HC_SHOTS nothing happens.
+const SHOTS = process.env.HC_SHOTS;
+async function shot(page: Page, name: string) {
+  if (!SHOTS) return;
+  const show = (v: string) => page.evaluate((x) => { for (const id of ['demo-cap', 'demo-cursor', 'demo-sync']) { const e = document.getElementById(id); if (e) e.style.visibility = x; } }, v);
+  await show('hidden');
+  await page.screenshot({ path: `${SHOTS}/${name}.jpg`, type: 'jpeg', quality: 82 });
+  await show('visible');
+}
+
 /** Show a caption and leave it up long enough to read (about 3 words per second, never under 4.5 s). */
 async function say(page: Page, k: string, t: string, sub = '', extraMs = 0) {
   await caption(page, k, t, sub);
@@ -187,10 +198,12 @@ test('HomeCloud walkthrough', async ({ page }) => {
   await say(page, '01 · CONSOLE', 'An AWS-style console for my home lab', 'Same ideas as AWS (VPCs, EC2, S3, CloudWatch, CloudFormation), all running on one laptop at home.');
   await glide(page, 920, 520, 30);
   await wait(page, 1200);
+  await shot(page, 'overview');
 
   // 2 · Hardware
   await go(page, 'hardware');
   await say(page, '02 · HARDWARE', 'The laptop is the datacenter', 'Live CPU, RAM, GPU and disk every 2 seconds. The battery doubles as my UPS. 🔋');
+  await shot(page, 'hardware');
   await caption(page, '02 · HARDWARE', 'Boxes behave like AWS Console Home', 'Drag the corner to resize, the ⠿ grip to move, ⤢ to maximize.');
   await drag(page, main(page).getByRole('button', { name: 'Resize CPU' }), 0, 170);
   await wait(page, 1200);
@@ -209,6 +222,7 @@ test('HomeCloud walkthrough', async ({ page }) => {
   await type(page, vdlg.getByLabel('Address block (CIDR)'), '10.10.0.0/16');
   await caption(page, '03 · NETWORKING', 'Overlaps home-vpc? It says so, before anything breaks', 'The Summary on the right shows what will be created, like the AWS launch pages.');
   await wait(page, 3800);
+  await shot(page, 'create-vpc');
   await type(page, vdlg.getByLabel('Address block (CIDR)'), '10.30.0.0/16');
   await wait(page, 1600);
   await click(page, vdlg.getByRole('button', { name: 'Create VPC' }), 300);
@@ -242,6 +256,7 @@ test('HomeCloud walkthrough', async ({ page }) => {
     await expect(page.getByText(`Uploaded ${f}`)).toBeVisible();
     await wait(page, 900);
   }
+  await shot(page, 'photos-bucket');
   await caption(page, '05 · STORAGE', 'Share a photo with a link that expires', 'Like an S3 presigned URL, but it only opens on my own devices (Tailscale).');
   // Photos open as a gallery; the full-screen viewer has the share button.
   await click(page, main(page).getByRole('button', { name: 'Open goa-sunset.jpg' }), 1800);
@@ -266,6 +281,7 @@ test('HomeCloud walkthrough', async ({ page }) => {
   await go(page, 'metrics');
   await caption(page, '07 · OBSERVABILITY', 'CloudWatch-style metrics, logs and alarms', 'Hover any chart to see every series.');
   await wait(page, 1500);
+  await shot(page, 'metrics');
   const chart = main(page).locator('.cursor-crosshair').nth(3);
   const cb = (await chart.boundingBox())!;
   await glide(page, cb.x + cb.width * 0.3, cb.y + cb.height * 0.5, 25);
@@ -297,6 +313,7 @@ test('HomeCloud walkthrough', async ({ page }) => {
   await click(page, tdlg.getByRole('button', { name: 'Check and preview' }), 300);
   await expect(tdlg.getByText(/Change set: \d+ changes/)).toBeVisible();
   await wait(page, 3200);
+  await shot(page, 'create-stack');
   await click(page, tdlg.getByRole('button', { name: 'Create stack' }).first(), 600);
   await expect(main(page).getByText('CREATE_COMPLETE').first()).toBeVisible({ timeout: 60_000 });
   await wait(page, 2400);
@@ -304,6 +321,7 @@ test('HomeCloud walkthrough', async ({ page }) => {
   // 9 · Hybrid AWS
   await go(page, 'aws');
   await say(page, '09 · HYBRID AWS', 'When the laptop is not enough: real AWS, safely', 'My personal account through a least-privilege IAM user, a $10 budget guard, and burst EC2 that stops itself at 23:00.');
+  await shot(page, 'aws-stacks');
   await go(page, 'costs');
   await say(page, '09 · HYBRID AWS', 'Costs and budget at a glance', 'Read once a day, because every Cost Explorer read costs $0.01. Yes, I checked. 😅');
 
@@ -315,6 +333,7 @@ test('HomeCloud walkthrough', async ({ page }) => {
   await click(page, page.locator('[data-hc-confirm]').getByRole('button', { name: 'Install' }), 500);
   await expect(main(page).getByText(/→ e2e0e2e/).first()).toBeVisible({ timeout: 30_000 });
   await wait(page, 3000);
+  await shot(page, 'updates');
 
   // 11 · Closing
   await hideCaption(page);

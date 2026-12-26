@@ -158,8 +158,18 @@ app.netReconciler.start(1000);
 app.computeReconciler.start(1000);
 console.log(`e2e hc-api on http://127.0.0.1:${API_PORT}`);
 
+// Demo only: play hc-netd, so the health strip isn't red in the recording (the test stack has no firewall to apply).
+const playNetd = async () => {
+  const auth = { authorization: `Bearer ${agentToken}` };
+  const rs = (await app.inject({ url: '/v1/netd/ruleset', headers: auth })).json() as { hash: string };
+  await app.inject({ method: 'POST', url: '/v1/netd/status', headers: auth, payload: { hash: rs.hash, ok: true, message: 'applied (demo)' } });
+};
+const netd = DEMO ? setInterval(() => { void playNetd().catch(() => {}); }, 10_000) : null;
+if (DEMO) void playNetd().catch(() => {});
+
 const stop = () => {
   clearInterval(agent);
+  if (netd) clearInterval(netd);
   app.netReconciler.stop();
   app.computeReconciler.stop();
   kms.server.close(); sqs.server.close(); updater.close();
