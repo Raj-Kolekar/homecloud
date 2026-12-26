@@ -21,7 +21,7 @@ export const METRICS: { name: string; title: string; unit: 'ratio' | 'bytes' | '
 ];
 
 export type Comparison = '>' | '>=' | '<' | '<=';
-export type AlarmKind = 'service-unhealthy' | 'instance-down' | 'ram-high' | 'disk-high' | 'battery-low' | 'volume-full' | 'bucket-full' | 'custom';
+export type AlarmKind = 'service-unhealthy' | 'instance-down' | 'ram-high' | 'disk-high' | 'battery-low' | 'on-battery' | 'volume-full' | 'bucket-full' | 'custom';
 
 export interface AlarmPreset {
   kind: AlarmKind; title: string; needs: 'service' | 'instance' | 'volume' | 'bucket' | null;
@@ -33,6 +33,9 @@ export const ALARM_PRESETS: AlarmPreset[] = [
   { kind: 'ram-high', title: 'Laptop RAM almost full', needs: null, comparison: '>', threshold: 0.9, forMinutes: 5, explain: 'Windows RAM in use is above 90 %. Things get slow when it swaps.' },
   { kind: 'disk-high', title: 'Laptop disk almost full', needs: null, comparison: '>', threshold: 0.9, forMinutes: 10, explain: 'The C: drive is more than 90 % full.' },
   { kind: 'battery-low', title: 'Battery low', needs: null, comparison: '<', threshold: 20, forMinutes: 1, explain: 'Charge is below 20 %: the power may be out and the laptop will shut down soon.' },
+  // Found 2026-12-27: wall power was lost on 7 nights of 8 and the laptop ran flat each time (about 4 hours). "Battery low"
+  // only fires in the last half hour; this one fires while there is still time to plug it back in.
+  { kind: 'on-battery', title: 'Running on battery', needs: null, comparison: '>', threshold: 0, forMinutes: 5, explain: 'The laptop has run on battery for 5 minutes: the charger is unplugged or the power is out. It shuts down when the battery is empty.' },
   { kind: 'volume-full', title: 'Volume over its size limit', needs: 'volume', comparison: '>', threshold: 1, forMinutes: 1, explain: 'Used space divided by the size limit is above 1.' },
   { kind: 'bucket-full', title: 'Bucket almost full', needs: 'bucket', comparison: '>', threshold: 0.9, forMinutes: 1, explain: 'More than 90 % of the bucket size limit is used.' },
   { kind: 'custom', title: 'Any metric', needs: null, comparison: '>', threshold: 0, forMinutes: 1, explain: 'Your own query (MetricsQL, like PromQL) compared with a number.' },
@@ -48,6 +51,7 @@ export function alarmQuery(kind: AlarmKind, target: string | null, custom?: stri
     case 'ram-high': return 'max(hc_host_memory_used_ratio)';
     case 'disk-high': return 'max(hc_host_disk_used_ratio)';
     case 'battery-low': return 'max(hc_host_battery_percent)';
+    case 'on-battery': return 'max(hc_host_on_battery)';
     case 'volume-full': return `max(hc_volume_used_bytes{volume_id="${t}"}) / max(hc_volume_quota_bytes{volume_id="${t}"})`;
     case 'bucket-full': return `max(hc_bucket_bytes{bucket="${t}"}) / max(hc_bucket_quota_bytes{bucket="${t}"})`;
     case 'custom': return custom ?? '';

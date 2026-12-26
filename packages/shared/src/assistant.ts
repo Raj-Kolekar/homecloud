@@ -34,7 +34,7 @@ export type AssistantEvent =
   | { type: 'sources'; sources: AssistantSource[] }
   | { type: 'tool'; name: string; args: Record<string, unknown> }
   | { type: 'token'; text: string }
-  /** The chat model wasn't in memory and is being loaded (~45 s after 10 idle minutes); the answer follows. */
+  /** The chat model wasn't in memory and is being loaded (~45 s after 30 idle minutes); the answer follows. */
   | { type: 'loading' }
   /** A template was asked for: the model fills in a form, then HomeCloud writes and checks the template.
    *  Replaces any text of this answer sent before it. */

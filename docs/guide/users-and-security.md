@@ -48,7 +48,7 @@ first sign-in.
 - A code works only once.
 
 **Settings → Your devices** lists each browser you use, for example "Chrome on Windows". You can rename a device, sign out
-one, or sign out everywhere else. A browser keeps one row however often you sign in; a private window or cleared cookies
+one, sign out everywhere else, or remove a signed-out one from the list. A browser keeps one row however often you sign in; a private window or cleared cookies
 count as a new device. Devices not used for 30 days drop off the list.
 
 ## Change my password

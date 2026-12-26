@@ -110,11 +110,13 @@ docker exec -it hc-api node src/cli.ts create-admin --username <name>
 docker exec -it hc-api node src/cli.ts reset-password --username <name>
 docker exec -it hc-api node src/cli.ts reset-totp --username <name>      # lost authenticator
 docker exec hc-api node src/cli.ts list-users
+docker exec hc-api node src/cli.ts delete-user --username <name>       # when nobody can sign in to delete them
 docker exec hc-api node src/cli.ts backup-list
 docker exec -it hc-api node src/cli.ts backup-restore --run <id>
 docker exec -it hc-api node src/cli.ts logs-decrypt --in <file>          # a log archive from S3
 docker exec hc-api node src/cli.ts ops-status                            # last health check
 docker exec hc-api node src/cli.ts ops-sweep --wait                      # health check now
+docker exec hc-api node src/cli.ts ops-clear --signature <failure>       # a repeated failure is fixed: count again
 ```
 
 `reset-password` and `reset-totp` sign that user out everywhere.

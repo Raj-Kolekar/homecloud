@@ -25,6 +25,7 @@ test('alarm queries for presets', () => {
   assert.equal(alarmQuery('service-unhealthy', 'svc-12345678'), 'max(hc_service_desired_copies{service_id="svc-12345678"}) - max(hc_service_healthy_copies{service_id="svc-12345678"})');
   assert.equal(alarmQuery('instance-down', 'i-1"x'), 'max(hc_instance_up{instance_id="i-1x"})', 'quotes are stripped');
   assert.equal(alarmQuery('custom', null, 'max(up)'), 'max(up)');
+  assert.equal(alarmQuery('on-battery', null), 'max(hc_host_on_battery)');
 });
 
 test('evaluator: history, audit and exactly one push per ALARM and per recovery', async () => {

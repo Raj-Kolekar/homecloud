@@ -30,13 +30,14 @@ Option 3.
   new `assistant_chunks` table (migration 9). Search is brute-force cosine similarity: a few hundred chunks, a
   millisecond; no vector database, no new service.
 - **Answers**: top 5 chunks go into the prompt with numbered sources; the model must answer only from them and cite
-  `[n]`. A **retrieval gate** in code decides the mode before the model runs (see the general-mode update below).
+  `[n]`. (Since 2026-12-16 the chat no longer shows or mentions sources; they are still tracked for the evaluation.) A **retrieval gate** in code decides the mode before the model runs (see the general-mode update below).
 - **Tools (read-only)**: platform health, resource lists (instances, services, VPCs, subnets, buckets, volumes, alarms), host summary.
   They call hc-api's own GET routes in-process as the signed-in user (the stack engine's door, no new door). At most
   3 tool rounds per question (up to 3 calls each), then the model must answer without tools. Tools never return secret values.
 - **Door**: `/v1/assistant/*` is a normal Console route (session + 2FA). Not open to API keys. Answers render as text.
 - **Guards**: one question at a time (a second gets "busy"), 20 questions per 10 minutes per user, 1,000-character
-  questions, 600-token answers, 90 s timeout, history limited to the last 6 messages.
+  questions, 600-token answers, 90 s timeout, history limited to the last 6 messages. (Since 2026-12-16: 4,000-character
+  questions, 700-token answers, history also capped at 3,000 characters; see the updates below.)
 
 ## Consequences
 - Answers can be wrong (a 3B model); every answer shows its sources so they can be checked, and an evaluation set

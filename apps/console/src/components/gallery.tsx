@@ -130,7 +130,6 @@ function Thumb({ bucket, o, onOpen }: { bucket: string; o: ObjectView; onOpen: (
   const [src, setSrc] = useState(() => madeUrl(bucket, o, 'thumb'));
   const [broken, setBroken] = useState(false);
   const tried = useRef(false);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { setSrc(madeUrl(bucket, o, 'thumb')); setBroken(false); tried.current = false; }, [bucket, o.key, o.lastModified]);
   const missing = () => {
     if (tried.current) { setBroken(true); return; }

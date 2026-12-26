@@ -4,7 +4,7 @@ This is the order to learn HomeCloud's own docs before an interview. Each stage 
 through it with the docs open on one side and the code on the other. Don't move on until you can answer that stage's
 "say it out loud" questions **without looking**.
 
-**How long:** about 15.5 hours of focused study, split into 9 stages plus 8b (Phase 10). One or two stages a day works well. One or two stages a day works well.
+**How long:** about 16 hours of focused study, split into 9 stages plus 8b (Phase 10). One or two stages a day works well.
 
 **Where the files are:** explainers are in [`docs/explainers/`](explainers/), each as HTML (read in a browser) and PDF
 (read on a phone). Decisions are in [`docs/adr/`](adr/). The interview script is
@@ -21,7 +21,7 @@ changed (ADR-0004, ADR-0005). Read them only to tell the "how the plan changed" 
 3. **Say it out loud** with the doc closed, as if to an interviewer: what it does, why it's built that way, what it
    costs, what you'd change. Record yourself on your phone once per stage and listen back.
 4. **Draw it.** Every stage has one picture you should be able to draw on a whiteboard in under two minutes.
-5. **Quiz yourself with the Assistant** (Console → Assistant). It answers from these same docs with sources, and
+5. **Quiz yourself with the Assistant** (Console → Assistant). It answers from these same docs, and
    checking its answers against the code is good practice too.
 
 ---
@@ -91,8 +91,8 @@ services; Tailscale in front; AWS on the side).
   firewall gets built, reachability check, drift).
 - Read: Interview guide chapter 6.
 - Open: `apps/hc-api/src/net/rules.ts` (security groups → an iptables ruleset, the **HC-VPC** guard),
-  `net/reconciler.ts` (Docker networks per subnet), `net/reachability.ts`, and `apps/hc-netd/src/main.ts`
-  (applies the ruleset on the host; NET_ADMIN only).
+  `net/reconciler.ts` (Docker networks per subnet), `net/reachability.ts`, and `apps/hc-netd/src/netd.ts` + `firewall.ts`
+  (waits on an open request for rule changes and applies them on the host; NET_ADMIN and NET_RAW only).
 
 **Draw:** one VPC with public / private / data subnets as Docker bridges, and the iptables chains between them.
 
@@ -156,9 +156,10 @@ here, and the security idea behind KMS.
   (account guard, change sets, burst EC2 on the tailnet, costs and budget).
 - Read: [phase-8 backups explainer](explainers/phase-8-backups.html) and [ADR-0008](adr/0008-backups-encrypted-to-s3.md).
 - Read: [phase-8 updates explainer](explainers/phase-8-updates.html) and [ADR-0009](adr/0009-self-update-from-ci-images.md).
-- Read: Interview guide chapter 12 (operations).
+- Read: Interview guide chapter 12 (operations) and the [health sweep runbook](runbooks/health-sweep.md).
 - Open: `aws/cfn/hc-guardrails.yaml` (least-privilege IAM), `apps/hc-api/src/backup/crypto.ts` (scrypt key →
-  AES-256-GCM), `apps/hc-updater/src/updater.ts` (install → health check → roll back).
+  AES-256-GCM), `apps/hc-updater/src/updater.ts` (install → health check → roll back; an older version is refused),
+  `apps/hc-api/src/ops/` (the 12-hourly health sweep, the fix log, the report email).
 
 **Draw:** nightly backup: SQLite (VACUUM INTO) + KMS keys + volumes + buckets → encrypt on the laptop → S3
 `hc-backup` → Glacier IR after 30 days.
@@ -168,6 +169,10 @@ here, and the security idea behind KMS.
 - Why does a restore never overwrite live data? How do you prove backups work? (the drill)
 - How does an update roll back, and why does a version with new migrations need your click?
 - How do you make sure HomeCloud can never touch the wrong AWS account?
+- What does the 12-hourly health sweep fix by itself, and when does it stop and tell you instead? (safe restarts
+  only; the 3rd repeat in 7 days is escalated)
+- Be honest about the live state (2026-12-27): the hc-backup bucket is deployed, but no backup has run yet because
+  the passphrase isn't set.
 
 ## Stage 8 · Security, testing, the AI Assistant (2 h)
 
@@ -181,17 +186,19 @@ here, and the security idea behind KMS.
   loads), and Interview guide chapter 13.
 - Open: `apps/hc-api/src/assistant/knowledge.ts` (chunk by headings → embed → cosine search),
   `assistant/routes.ts` (the gate 0.61, live questions go to tools, the streamed answer, warm-up, limits),
-  `assistant/eval-questions.json`.
+  `assistant/stackwriter.ts` (the model fills a form, code builds and checks the template), `assistant/answers.ts`
+  (checks `hc` commands, hides pasted secrets), `assistant/eval-questions.json`.
 - Open: `tests/e2e/` (one spec per area, laptop and phone sizes, request-storm checks) and `apps/hc-api/test/`.
 
-**Draw:** question → embed → top 5 passages → gate (docs / general mode) → model on the GPU → streamed answer with
-[1] [2] sources.
+**Draw:** question → embed → top 5 passages → gate (docs / general mode) → model on the GPU → streamed, formatted
+answer (the passages used are recorded for the evaluation, not shown).
 
 **Say it out loud:**
-- Walk through the security review: the 3 high and 3 medium findings (H1–H3, M1–M3 in code comments), how you
+- Walk through the security review: the 3 high and 4 medium findings (H1–H3, M1–M4 in code comments), how you
   found them, how you fixed them (login limit and trustProxy, stored XSS via shared files, auth on the matched route…).
-- What is RAG and why not fine-tune? How did you pick 0.61? (measured: on-topic ≥ 0.65, off-topic ≤ 0.57)
-- Why can't the Assistant change anything? (read-only tools, run as the asking user, plain-text output)
+  H1 was reopened and fixed again on 14 Dec: nginx still trusted a client-sent CF-Connecting-IP header.
+- What is RAG and why not fine-tune? How did you pick 0.61? (measured: on-topic ≥ 0.65, off-topic ≤ 0.57; on 27 Dec with the larger set: ≥ 0.656 and ≤ 0.541)
+- Why can't the Assistant change anything? (read-only tools, run as the asking user, output drawn as React elements, never raw HTML)
 - What do your tests catch that unit tests can't? (the ~70 requests/second polling storm)
 
 ## Stage 8b · Phase 10: users and roles, DNS, Auto Scaling, KMS keys, the GPU incident (1.5 h)
@@ -234,7 +241,7 @@ here, and the security idea behind KMS.
 
 ## The night before
 
-- Re-read Interview guide chapter 3 (numbers) and chapter 17 (limits). Saying a limit before they find it wins trust.
+- Re-read Interview guide chapter 3 (numbers) and chapter 18 (limits). Saying a limit before they find it wins trust.
   Two limits found in the final docs review are worth knowing cold: security groups don't filter inside a subnet,
   and the TOTP seed is stored unencrypted in SQLite (KMS-sealing it is the obvious next step).
 - Check the demo works on your phone: Console over Tailscale, one instance, one alarm, one Assistant question.

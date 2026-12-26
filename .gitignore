@@ -1,16 +1,10 @@
-# Secrets — only SOPS-encrypted files may be committed
+# Secrets: never committed (they live in chmod-600 secrets/*.env on the host)
 *.env
-!*.enc.env
 *.agekey
 keys.txt
-.sops-age-key*
 
 # Local config
 ansible/inventory.ini
-*.retry
-.last_good
-
-# Terraform
 
 # OS / editor
 .DS_Store

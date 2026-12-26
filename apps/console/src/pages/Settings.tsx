@@ -1,4 +1,4 @@
-// Settings: profile, password, sessions, API keys, limits, notifications, theme and versions.
+// Settings: profile, password, devices, API keys, limits, notifications, theme and versions.
 import { useRef, useState } from 'react';
 import { BellRing, KeyRound, LogOut, Mail, Monitor, Palette, Pencil, ShieldCheck, SlidersHorizontal, Smartphone, Tablet, Terminal, Trash2 } from 'lucide-react';
 import { API_SCOPES, checkPassword, consoleUrlProblem, DEVICE_KEEP_DAYS, deviceNameProblem, formatMem, isLoopbackUrl, type AccountDevice, type AccountView, type ApiKeyView, type HostView, type QuotaView } from '@homecloud/shared';
@@ -97,7 +97,6 @@ function DeviceRow({ d, reload }: { d: AccountDevice; reload: () => void }) {
 }
 
 export function SettingsPage({ theme, setTheme, go }: { theme: Theme; setTheme: (t: Theme) => void; go: (k: string) => void }) {
-  const { toast, confirm } = useApp();
   const [acc, setAcc] = useState<AccountView | null>(null);
   const [q, setQ] = useState<QuotaView | null>(null);
   const [host, setHost] = useState<HostView | null>(null);

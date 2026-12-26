@@ -74,10 +74,11 @@
       <li><b>7</b>Your steps, how we proved it, what's next</li>
     </ol>
   </div>
-  <div class="foot">Phase 8.1 built and tested · ADR-0008 · checked in the Console on the test stack · your setup pending</div>
+  <div class="foot">Phase 8.1 built and tested · ADR-0008 · checked in the Console on the test stack · bucket deployed, no backup run yet (status 2026-12-27)</div>
 </section>
 
 <section>
+  <p style="border:1px solid #d97706;background:#fffbeb;color:#78350f;border-radius:8px;padding:10px 14px;font-size:13.5px"><b>Status note (2026-12-27):</b> this explainer is a snapshot written when Phase 8.1 was finished, so "what comes next" sections describe the plan at that time. Today (2026-12-27) Phases 0–10 are built and deployed (the database is at migration 11), and a health sweep runs every 12 hours and emails a report. Backups: the code is deployed and the hc-backup bucket exists in AWS, but no backup has run yet, because the passphrase isn't set (step 3 of "Your steps" in chapter 7 is still open). For the current state see <code>docs/02-tasks.md</code> and the interview guide.</p>
   <h2>How to read this</h2>
   <p class="lead">Your laptop runs everything. If its SSD dies or it gets stolen, HomeCloud's data goes with it. Backups copy what
   matters to your <b>hc-backup</b> bucket in AWS (Phase 7) <b>every night</b>, encrypted <b>before</b> it leaves the laptop.</p>

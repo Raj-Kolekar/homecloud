@@ -57,7 +57,10 @@ runs are kept. Rough cost with ~5 GB of photos: **about $0.10–0.30 a month**.
 
 ## 4. Disaster recovery: new laptop (RTO ≈ 1 hour)
 
-1. Windows + WSL2 + Docker + Tailscale: `scripts/windows/setup-host.ps1`, then in WSL `git clone` the repo to `~/homecloud`.
+1. Windows + WSL2 + Tailscale: `scripts/windows/setup-host.ps1`, then `wsl --install -d Ubuntu-24.04` and copy
+   `config/wsl/wsl.conf` to `/etc/wsl.conf`. In WSL, `git clone` the repo to `~/homecloud` and run
+   `cd ansible && ansible-playbook site.yml -K`: it installs Docker and creates the `hc-platform` network the stack needs
+   (see "Run it yourself" in the README). Run `setup-host.ps1` once more afterwards, so Docker waits for the name server.
 2. Recreate `secrets/*.env` from your password manager (or rerun `scripts/setup-secrets.sh` and `scripts/aws-credentials.sh`).
 3. Start the stack: `docker compose -f stacks/console.yml up -d --build`.
 4. List and restore the latest run (asks for the passphrase):

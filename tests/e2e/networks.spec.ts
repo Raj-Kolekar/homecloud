@@ -139,7 +139,7 @@ test('VPC page fits the screen; reachability shows only the answer for what is s
 
   await page.getByRole('button', { name: 'Reachability' }).click();
   const run = page.getByRole('button', { name: 'Run check' }), answer = page.getByRole('status').filter({ hasText: '→' });
-  const to = page.locator('label').filter({ hasText: /^To/ }).locator('select');
+  const to = page.locator('label').filter({ hasText: /^To/ }).getByRole('combobox');
   await run.click();
   await expect(answer).toHaveText(/→ the internet: reachable/);
   await run.click(); // the same check again replaces the answer, it doesn't pile up

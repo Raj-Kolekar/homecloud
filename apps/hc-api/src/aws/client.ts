@@ -227,6 +227,4 @@ export class SdkAws implements AwsApi {
       await this.s3.send(new DeleteObjectsCommand({ Bucket: bucket, Delete: { Objects: keys.slice(i, i + 1000).map((Key) => ({ Key })), Quiet: true } }));
     }
   }
-
-  get regionName() { return this.region; }
 }

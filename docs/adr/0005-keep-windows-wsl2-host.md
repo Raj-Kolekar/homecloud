@@ -21,7 +21,7 @@ Option 2.
 - **WSL2** distro `Ubuntu-24.04` with `systemd=true` (`/etc/wsl.conf`). Docker Engine + Compose v2 inside it.
 - **`.wslconfig`**: `memory=4.5GB`, `swap=2GB`, `networkingMode=mirrored`, `autoMemoryReclaim=gradual`,
   `sparseVhd=true`, `hostAddressLoopback=true` (written by `scripts/windows/setup-host.ps1`). The VM is kept alive by the boot task, not by an idle-timeout setting.
-- **Keep-alive and boot:** the Task Scheduler task `HomeCloud-WSL` (S4U logon, so no stored password) runs `wsl -d Ubuntu-24.04 --exec sleep infinity` at boot, which starts systemd + Docker and keeps the VM running. Fallback if boot-without-login
+- **Keep-alive and boot:** the Task Scheduler task `HomeCloud-WSL` (S4U logon, so no stored password) runs `wsl -d Ubuntu-24.04 -u root --exec /bin/sleep infinity` at boot, which starts systemd + Docker and keeps the VM running. Fallback if boot-without-login
   doesn't work: Windows auto-sign-in + lock screen (a trade-off the owner must accept explicitly).
 - **Power:** `powercfg` on AC and battery: never sleep, never hibernate, lid close = do nothing. Windows Update active hours set to the max window.
 - **Network access:** **Tailscale for Windows** runs on the host in unattended mode. The Console listens on `127.0.0.1` inside WSL
@@ -74,3 +74,15 @@ protections. `verify-host.sh` checks the rules are on top.
 The budget table above is the plan. As built, the platform's `mem_limit`s add up to about 1.4 GB without the optional
 Assistant: hc-netd (64 MB), hc-kms and hc-sqs (~180 MB), hc-updater and Vector were added after this ADR. hc-ai (Phase 9)
 uses about 0.5 GB of real memory while a model is loaded, with a 3 GB cap (ADR-0010 updates). The 4.5 GB VM cap and the 2.5 GB workload default are unchanged.
+
+## Update 2026-12-23: two host fixes, found live
+- **`guiApplications=false`** in `.wslconfig`. HomeCloud opens no Linux windows, and WSLg's desktop helper (weston) crashed
+  about every 105 s, writing a 139 MB dump each time. Cost: Linux apps with windows no longer open from WSL.
+- **Docker waits for WSL's name server.** A container copies the host's name server when it starts. On some boots Docker
+  was faster than WSL, which writes `/etc/resolv.conf`, so containers fell back to `127.0.0.1` and could not look up any
+  internet name until their next restart: email, AWS and update calls failed for three days while every container looked
+  healthy. `setup-host.ps1` installs `config/wsl/docker-wait-dns.conf` as a systemd drop-in: Docker waits up to 60 s for a
+  `nameserver` line, then starts anyway (HomeCloud must also come up without internet). hc-api reports an
+  "internet names" health item, so the Console and the 12-hourly sweep see it next time.
+- Not a failure: `hc-updater` sits only on the internal network `hc-control`, where Docker does not forward lookups of
+  internet names. It never needs one: Docker pulls the images for it.

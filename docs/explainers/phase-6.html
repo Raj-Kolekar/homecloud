@@ -77,10 +77,11 @@
       <li><b>10</b>How we proved it, and what you do next</li>
     </ol>
   </div>
-  <div class="foot">Phase 6 built and tested · 65 unit tests · checked against the real KMS, SQS and Traefik images · your deploy + demo pending</div>
+  <div class="foot">Phase 6 built and tested · 65 unit tests · checked against the real KMS, SQS and Traefik images · deployed (status 2026-12-27)</div>
 </section>
 
 <section>
+  <p style="border:1px solid #d97706;background:#fffbeb;color:#78350f;border-radius:8px;padding:10px 14px;font-size:13.5px"><b>Status note (2026-12-27):</b> this explainer is a snapshot written when Phase 6 was finished, so "what comes next" sections describe the plan at that time. Today (2026-12-27) Phases 0–10 are built and deployed (the database is at migration 11), and a health sweep runs every 12 hours and emails a report. Phase 6 itself is deployed (migrations 6–7): the deploy steps in chapter 10 are done. For the current state see <code>docs/02-tasks.md</code> and the interview guide.</p>
   <h2>How to read this</h2>
   <p class="lead">Phases 2–5 gave you networks, machines, storage and monitoring. Phase 6 adds the <b>services apps lean on</b>
   (settings, secrets, encryption, queues, notifications, feature flags) and a way to build a whole setup from <b>one file</b>.

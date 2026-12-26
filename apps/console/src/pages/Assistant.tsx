@@ -35,7 +35,7 @@ export function AssistantPage() {
         <Card className="grid gap-2">
           <div className="font-semibold">The Assistant isn't running</div>
           <div className="text-[12.5px] text-muted">{st.detail}</div>
-          <div className="text-[12.5px] text-muted">It needs an NVIDIA GPU. In WSL, start its model server once:</div>
+          <div className="text-[12.5px] text-muted">It needs an NVIDIA GPU. If its container doesn't exist yet, create it once in WSL:</div>
           <pre className="text-[11.5px] font-mono bg-surface2 border border-line rounded-lg p-3 overflow-x-auto">cd ~/homecloud && docker compose -f stacks/console.yml --profile ai up -d hc-ai</pre>
         </Card>
       ) : st.state === 'setup' ? (

@@ -3,7 +3,8 @@
 > **Plan vs. built:** these plans were written before each phase was built. The tables were updated where the build
 > differed (marked), but [../02-tasks.md](../02-tasks.md) and the ADRs are the record of what exists. Phase 8.3 (photos,
 > versioning), Phase 9 (the Assistant) and Phase 10 (users, DNS records, Auto Scaling, log archive, alarm email) are
-> described in 02-tasks.md, [ADR-0010](../adr/0010-local-llm-assistant.md), ADR-0011 and ADR-0012.
+> described in 02-tasks.md, [ADR-0010](../adr/0010-local-llm-assistant.md), ADR-0011 and ADR-0012. The 12-hourly health
+> check (2026-12-14) is in [the runbook](../runbooks/health-sweep.md).
 
 How each phase gets built. The **why** is in [00-v2-plan.md](00-v2-plan.md), the decisions are in ADR-0004…0012, and the
 **checklist with status** is in [../02-tasks.md](../02-tasks.md).
@@ -41,7 +42,7 @@ with nothing open to the internet or the LAN. **ADR:** 0005.
 |---|---|---|
 | Windows setup script | `scripts/windows/setup-host.ps1` | Idempotent, run as admin. Enables WSL, writes `%UserProfile%\.wslconfig`, sets power options (AC: never sleep or hibernate, lid = do nothing), sets Windows Update active hours, creates the **HomeCloud-WSL** boot task (starts `Ubuntu-24.04` and keeps it running), installs Tailscale + Node.js LTS with `winget` if they're missing. `-DryRun` shows the changes first |
 | Windows checks | `scripts/windows/verify-host.ps1` | PASS/FAIL list: WSL2 + distro present, `.wslconfig` values, power settings, boot task, Tailscale running, Windows Firewall profiles on, Device encryption status (info) |
-| WSL config | `config/wsl/wsl.conf` → `/etc/wsl.conf` | `systemd=true`, sets the default user |
+| WSL config | `config/wsl/wsl.conf` → `/etc/wsl.conf` | `systemd=true`; no default user set; Windows PATH not appended |
 | Ansible (inside WSL) | `ansible/` | New `host_profile: wsl`. Runs `base` + `docker`. Skips `power`, `firewall`, `tailscale` (Windows handles those; removed 2026-12-15). Docker networks change from v1's `edge/app/data/obs` to `hc-platform` + `hc-obs` (internal) |
 | WSL checks | `scripts/verify-host.sh` | Adapted: running in WSL2, systemd, Docker, Compose, the networks, no container port on `0.0.0.0` |
 | Smoke stack (retired 2026-12-12: the Console proves the same path) | `stacks/smoke.yml` | Unchanged apart from the network name. Proves Docker → Windows localhost → tailnet |
@@ -96,7 +97,7 @@ Published to your devices: `tailscale serve --bg --https=443 http://127.0.0.1:30
 - **Audit middleware:** every non-GET request → `audit_log(time, actor, action, resource, result, source)`.
 - **Endpoints:** `/healthz` · `/v1/session` · `/v1/host` + `/v1/host/stream` (SSE every 2 s, cached from hc-agent) ·
   `/v1/host/actions/*` · `/v1/platform/health` (pings hc-api, and later Traefik/Garage/Victoria*) ·
-  `/v1/platform/services/{name}/restart` · `/v1/cleanup` (preview + run: `docker image/container/builder prune`) ·
+  `/v1/platform/services/{name}/restart` · `/v1/cleanup` (preview + run: `docker image/builder prune`; never containers since 2026-12-17) ·
   `/v1/limits` (workload RAM/CPU limits, used from Phase 3) · `/v1/audit`.
 - Docker only through **docker-socket-proxy** (allow: `CONTAINERS`, `IMAGES`, `NETWORKS`, `INFO`, `EVENTS`, `POST` for restart/prune).
 

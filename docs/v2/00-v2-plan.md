@@ -20,7 +20,7 @@
 >   read every 60 s instead of 15 s while the laptop runs on battery. "Updates" means HomeCloud's own updates
 >   (Phase 8.2), not OS updates.
 > - **Built after this plan:** 8.1 encrypted backups, 8.2 self-updates, 8.3 photos and versioning, Phase 9 (the AI
->   Assistant on the GPU, ADR-0010) and Phase 10 (users and roles, DNS records, Auto Scaling, log archive, alarm email). Queues use ElasticMQ (SQS-compatible), not NATS/Valkey.
+>   Assistant on the GPU, ADR-0010) and Phase 10 (users and roles, DNS records, Auto Scaling, log archive, alarm email), then a health check of HomeCloud itself every 12 hours with a report by email. Queues use ElasticMQ (SQS-compatible), not NATS/Valkey.
 
 > **Companion file:** [01-claude-design-prompt.md](01-claude-design-prompt.md), a ready-to-paste prompt for designing the Console UI.
 
@@ -194,7 +194,7 @@ What you can *see* and *do* from the Console (as built):
 |---|---|
 | CPU % per thread, power mode | **Eco mode**: switch Windows to its Power saver mode |
 | RAM: Windows, the WSL2 VM, and the workload limit | **CPU profile**: Power saver, Balanced or Performance |
-| Disk: used, free, the WSL disk, SSD health | **Clean up**: delete unused images, stopped platform containers and old build cache |
+| Disk: used, free, the WSL disk, SSD health | **Clean up**: delete unused images and old build cache (never containers) |
 | GPU (GTX 1650 Ti): use, VRAM, temperature | **Restart a platform service** |
 | Battery %, charging, on-battery alert (it's your UPS) | **Reboot / shut down the host** (type the hostname to confirm) |
 | Network: in/out, Tailscale status | **Set limits**: max RAM / CPU for all workloads |

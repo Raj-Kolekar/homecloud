@@ -75,10 +75,11 @@
       <li><b>8</b>How we proved it, and what comes next</li>
     </ol>
   </div>
-  <div class="foot">Phase 7 built and tested against a fake AWS account · cfn-lint clean · your account setup + demo pending</div>
+  <div class="foot">Phase 7 built and tested against a fake AWS account · cfn-lint clean · AWS connected (status 2026-12-27)</div>
 </section>
 
 <section>
+  <p style="border:1px solid #d97706;background:#fffbeb;color:#78350f;border-radius:8px;padding:10px 14px;font-size:13.5px"><b>Status note (2026-12-27):</b> this explainer is a snapshot written when Phase 7 was finished, so "what comes next" sections describe the plan at that time. Today (2026-12-27) Phases 0–10 are built and deployed (the database is at migration 11), and a health sweep runs every 12 hours and emails a report. AWS is connected: the hc-guardrails, hc-network, hc-backup and hc-burst stacks exist, and the burst server is stopped. For the current state see <code>docs/02-tasks.md</code> and the interview guide.</p>
   <h2>How to read this</h2>
   <p class="lead">Until now everything ran on the laptop. Phase 7 adds the <b>real AWS</b> in your <b>personal account</b>
   (region ap-south-1, Mumbai), driven from the same Console. Every piece is a <b>CloudFormation stack</b>: deploy it when you
@@ -254,7 +255,7 @@
     <tr><td>Console on the test stack (fake account): deploy network → burst → start → costs</td><td class="ok">checked in the browser</td></tr>
     <tr><td>hc-api image builds with the templates and the AWS SDK inside</td><td class="ok">pass</td></tr>
   </table>
-  <p>Nothing here has touched real AWS yet: that is your first deploy, with your button. No database change this phase.</p>
+  <p>When this was written nothing had touched real AWS: the first deploy was yours, with your button. Since then the hc-guardrails, hc-network, hc-backup and hc-burst stacks were deployed (status 2026-12-27). No database change this phase.</p>
   <div class="box blue"><b>Next: Phase 8, Extras.</b> Pick one at a time: functions, K3s, local AI on the GPU, a public app via Cloudflare
   Tunnel, "what would this cost on AWS", backups to hc-backup, SSO, or SnapVault deployed from a template.</div>
 </section>

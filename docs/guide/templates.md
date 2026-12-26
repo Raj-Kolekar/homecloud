@@ -41,7 +41,7 @@ resource: **Modify** changes it in place, **Replace** deletes it and makes a new
 goes back to the old template.
 
 These change in place; every other change replaces the resource: a service's `Image`, `Size`, `Environment` and
-`DesiredCount`; a bucket's `QuotaGiB`; a VPC's `EnableEndpoints`; a parameter's value; a secret's `SecretString`; a topic's
+`DesiredCount`; a bucket's `QuotaGiB`; a VPC's `EnableEndpoints`; a parameter's `Value`, `Type` and `Description`; a secret's `SecretString`; a topic's
 `Subscriptions`; an alarm's threshold, comparison, minutes and topic.
 
 Deleting the stack removes everything it made, in reverse order:
@@ -192,7 +192,7 @@ In `Environment`, use `!Sub "secret:${DbPassword}"` for a secret and `!Sub "ssm:
 
 **HC::CloudWatch::Alarm** needs `AlarmName`, `Kind`, `Comparison` and `Threshold`. Optional: `Target`, `Query`,
 `ForMinutes`, `TopicId`. Attribute: `AlarmId`. `Kind` is `service-unhealthy`, `instance-down`, `ram-high`, `disk-high`,
-`battery-low`, `volume-full`, `bucket-full` or `custom`.
+`battery-low`, `on-battery`, `volume-full`, `bucket-full` or `custom`.
 
 ```yaml
 WebDown:

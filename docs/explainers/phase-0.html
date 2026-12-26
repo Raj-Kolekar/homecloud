@@ -83,7 +83,7 @@
 
 <!-- ============================================================ HOW TO READ -->
 <section>
-  <p style="border:1px solid #d97706;background:#fffbeb;color:#78350f;border-radius:8px;padding:10px 14px;font-size:13.5px"><b>Status note (2026-12-12):</b> this explainer is a snapshot written when Phase 0 was finished, so "what comes next" sections describe the plan at that time. Everything through Phase 9 is now built; for the current state see <code>docs/02-tasks.md</code> and the interview guide.</p>
+  <p style="border:1px solid #d97706;background:#fffbeb;color:#78350f;border-radius:8px;padding:10px 14px;font-size:13.5px"><b>Status note (2026-12-27):</b> this explainer is a snapshot written when Phase 0 was finished, so "what comes next" sections describe the plan at that time. Today (2026-12-27) Phases 0–10 are built and deployed (the database is at migration 11), and a health sweep runs every 12 hours and emails a report. Changed since this was written: the Ansible playbook has two roles left (base and docker), the Phase 0 test page was removed from the repo, and Docker now waits up to 60 s for WSL's name server at boot. For the current state see <code>docs/02-tasks.md</code> and the interview guide.</p>
 <h2>How to read this</h2>
   <p class="lead">Phase 0 turned your laptop into an <b>always-on server</b> that you can reach from your phone, while keeping Windows
   for everyday use. Nothing here needs to be memorised: each chapter answers <b>what</b> a piece is, <b>why</b> we use it, and
@@ -298,7 +298,7 @@
       <rect x="28" y="128" width="404" height="64" rx="8" fill="#fff" stroke="#8a94a6" stroke-dasharray="5 3"/>
       <text x="40" y="146" font-weight="700">hc-obs <tspan font-family="Consolas" font-weight="400" fill="#5c6779">172.18.1.0/24</tspan></text>
       <text x="420" y="146" text-anchor="end" fill="#c0392b" font-size="10">no internet (internal)</text>
-      <text x="230" y="174" text-anchor="middle" fill="#7a8394" font-size="10">empty for now: logs and metrics live here from Phase 5</text>
+      <text x="230" y="174" text-anchor="middle" fill="#7a8394" font-size="10">still empty: logs and metrics ended up on hc-platform</text>
 
       <line x1="212" y1="90" x2="508" y2="62" stroke="#3f9142" stroke-width="1.8" marker-end="url(#a4)"/>
       <rect x="510" y="40" width="160" height="44" rx="8" fill="#eaf6e9" stroke="#3f9142"/>
@@ -410,7 +410,7 @@
       <rect x="334" y="186" width="336" height="30" rx="7" fill="#f6f7f9" stroke="#b9c0cc" stroke-dasharray="4 3"/>
       <text x="350" y="205" fill="#7a8394"><tspan font-weight="700">firewall</tspan> skipped: Windows Firewall does this</text>
     </svg>
-    <figcaption>Figure 6.1: One playbook, five roles. On WSL, three roles step aside because Windows already does their job.</figcaption>
+    <figcaption>Figure 6.1: One playbook, five roles, as it ran in Phase 0. On WSL, three roles stepped aside because Windows already does their job. Those three (power, tailscale, firewall) were removed from the repo on 15 Dec, so the playbook now has two roles: base and docker.</figcaption>
   </figure>
   <h3>6.1 Reading the result line</h3>
   <table>
@@ -523,9 +523,9 @@
     <tr><th style="width:42%">File / folder</th><th>What it is</th></tr>
     <tr><td><code>scripts/windows/setup-host.ps1</code> · <code>verify-host.ps1</code></td><td>Windows setup + Windows doctor</td></tr>
     <tr><td><code>config/wsl/wsl.conf</code></td><td>Linux-side WSL settings (systemd)</td></tr>
-    <tr><td><code>ansible/site.yml</code> · <code>ansible/roles/</code></td><td>The recipe and its roles</td></tr>
+    <tr><td><code>ansible/site.yml</code> · <code>ansible/roles/</code></td><td>The recipe and its roles (now two: base and docker)</td></tr>
     <tr><td><code>scripts/verify-host.sh</code></td><td>Linux doctor</td></tr>
-    <tr><td><code>stacks/smoke.yml</code></td><td>The Phase 0 test page (no longer running; kept as the first proof)</td></tr>
+    <tr><td><code>stacks/smoke.yml</code></td><td>The Phase 0 test page (removed from the repo on 12 Dec; it was the first proof)</td></tr>
     <tr><td><code>docs/02-tasks.md</code> · <code>docs/adr/0005…</code></td><td>Checklist and the "keep Windows" decision</td></tr>
   </table>
 </section>

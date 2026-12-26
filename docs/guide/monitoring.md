@@ -77,6 +77,7 @@ HomeCloud has these alarm kinds with sensible defaults that you can change:
 | Laptop RAM almost full | above 90 % for 5 minutes |
 | Laptop disk almost full | C: above 90 % for 10 minutes |
 | Battery low | below 20 % for 1 minute |
+| Running on battery | on battery for 5 minutes: the charger is unplugged or the power is out |
 | Volume over its size limit | more used than the limit, for 1 minute |
 | Bucket almost full | more than 90 % of its limit, for 1 minute |
 | Any metric | your own query compared with a number |
@@ -101,8 +102,9 @@ HomeCloud pushes alarms to your phone with the free app **ntfy**, over Tailscale
 
 Keep the topic name private: anyone who knows it and is on your tailnet can read your alarms.
 
-If tapping a push shows "127.0.0.1 refused to connect", the Console address was saved as `http://127.0.0.1:3000`. On the
-phone that means the phone itself. Save your Tailscale address instead; pushes you already got keep the old link.
+If tapping an old push shows "127.0.0.1 refused to connect", it was sent while the Console address was
+`http://127.0.0.1:3000`. On the phone that means the phone itself. HomeCloud no longer accepts or uses that address: save
+your Tailscale address, and new pushes open the Console.
 
 ## Get alarms and the health report by email
 HomeCloud can email alarms and the health report that it makes at 00:00 and 12:00 (India time). It uses Amazon SES in your own AWS
@@ -125,11 +127,13 @@ queue and act on it. Your phone and email are still notified as usual.
 
 ## Automatic health check of HomeCloud itself
 At 00:00 and 12:00 India time HomeCloud checks its own parts: every platform container, Docker, hc-agent on Windows, the
-firewall helper hc-netd and the load balancer. If a platform container is down or unhealthy it restarts it (not hc-api or
+firewall helper hc-netd, the load balancer, the Console and, when AWS is connected, whether internet names can be looked
+up. If a platform container is down or unhealthy it restarts it (not hc-api or
 hc-ai), at most 3 times a day each, and checks that it came back. It never touches your instances or services.
 
-A problem that comes back for the third time in 7 days is not fixed again: you get a push to your phone. See the last
-result, or run a check now, in WSL:
+A problem that comes back for the third time in 7 days is not fixed again: you get a push to your phone. After you fix the
+cause, start the count again with `docker exec hc-api node src/cli.ts ops-clear --signature <failure>` (the failure's name
+is in the push and the report email). See the last result, or run a check now, in WSL:
 
 ```bash
 docker exec hc-api node src/cli.ts ops-status

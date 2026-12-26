@@ -89,7 +89,7 @@ export function Hardware() {
     if (!cleanup) return;
     confirm({
       title: `Free ${bytes(cleanup.totalBytes)}?`,
-      body: 'Removes Docker leftovers only: images nothing uses, stopped platform containers and old build cache. Nothing you created, and never volumes.',
+      body: 'Removes Docker leftovers only: images nothing uses and old build cache. Never containers. Nothing you created, and never volumes.',
       items: cleanup.items.map((i) => ({ label: i.label, value: bytes(i.bytes) })),
       confirmLabel: `Free ${bytes(cleanup.totalBytes)}`,
       onConfirm: async () => {

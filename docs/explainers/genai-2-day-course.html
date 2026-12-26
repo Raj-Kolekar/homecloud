@@ -1,0 +1,797 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>GenAI in 2 Days: from zero to interview-ready</title>
+<style>
+  @page { size: A4; margin: 16mm 15mm 15mm 15mm;
+    @top-left  { content: "GenAI in 2 days · from zero to interview-ready"; font: 700 8.5pt 'Segoe UI', Arial, sans-serif; color: #1f2430; }
+    @top-right { content: "Explained with HomeCloud · 2026-12-20"; font: 400 8pt 'Segoe UI', Arial, sans-serif; color: #7a8394; }
+    @bottom-right { content: counter(page); font: 400 8pt 'Segoe UI', Arial, sans-serif; color: #7a8394; }
+  }
+  @page cover { margin: 0; @top-left { content: none } @top-right { content: none } @bottom-right { content: none } }
+  * { box-sizing: border-box; }
+  html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body { margin: 0; font-family: 'Segoe UI', Arial, sans-serif; font-size: 9.6pt; line-height: 1.45; color: #1f2430; }
+  code { font-family: Consolas, monospace; font-size: 0.92em; background: #f1f3f7; padding: 0 0.9mm; border-radius: 1mm; }
+  pre { font-family: Consolas, monospace; font-size: 8pt; background: #f4f6f9; border: 0.4pt solid #dde1e8; border-radius: 2mm; padding: 2.2mm 3mm; margin: 1.5mm 0 2.5mm; white-space: pre-wrap; break-inside: avoid; }
+  .cover { page: cover; height: 297mm; background: #1f2430; color: #fff; position: relative; break-after: page; }
+  .cover .stripe { position: absolute; top: 62mm; left: 0; right: 0; height: 3.2mm; background: #f39c12; }
+  .cover .inner { position: absolute; top: 74mm; left: 17mm; right: 17mm; }
+  .cover h1 { font-size: 30pt; margin: 0 0 2mm; }
+  .cover .sub { color: #f5b041; font-weight: 700; font-size: 13pt; margin-bottom: 2mm; }
+  .cover .tag { color: #aab2c0; font-size: 9.8pt; margin-bottom: 8mm; }
+  .cover .days { display: flex; gap: 8mm; }
+  .cover .day { flex: 1; }
+  .cover .day h3 { color: #f5b041; margin: 0 0 2mm; font-size: 11pt; }
+  .cover .day ol { list-style: none; padding: 0; margin: 0; font-size: 9.2pt; color: #dfe3ea; }
+  .cover .day li { margin: 0 0 1.8mm; }
+  .cover .day li b { display: inline-block; width: 8mm; color: #f5b041; }
+  .cover .day li span { color: #8d96a6; font-size: 8.2pt; }
+  .cover .foot { position: absolute; bottom: 14mm; left: 17mm; right: 17mm; color: #7d8696; font-style: italic; font-size: 8.6pt; }
+  h2 { font-size: 17pt; margin: 0 0 1mm; }
+  .meta { color: #7a8394; font-size: 8.8pt; margin: 0 0 3mm; }
+  h3 { color: #c87a12; font-size: 11.2pt; margin: 4mm 0 1.3mm; break-after: avoid; }
+  p { margin: 0 0 2.2mm; }
+  ul, ol { margin: 0.5mm 0 2.5mm; padding-left: 5mm; }
+  li { margin-bottom: 0.9mm; }
+  .chapter { margin-top: 7mm; border-top: 0.6pt solid #dde1e8; padding-top: 4mm; }
+  .qs { break-before: page; border-top: 0; padding-top: 0; margin-top: 0; }
+  h2 { break-after: avoid; }
+  .dayhead { break-before: page; background: #1f2430; color: #fff; border-radius: 2mm; padding: 5mm 6mm; margin-bottom: 4mm; }
+  .dayhead h2 { color: #fff; font-size: 20pt; } .dayhead p { color: #c9cfda; margin: 1mm 0 0; }
+  .dayhead b { color: #f5b041; }
+  table { width: 100%; border-collapse: collapse; margin: 1.3mm 0 3mm; font-size: 8.7pt; break-inside: avoid; }
+  th { background: #2b303b; color: #fff; text-align: left; font-weight: 600; padding: 1.2mm 2mm; }
+  td { padding: 1.1mm 2mm; border-bottom: 0.4pt solid #dde1e8; vertical-align: top; }
+  tbody tr:nth-child(even) td { background: #f5f7fa; }
+  td:first-child { font-weight: 600; }
+  figure { margin: 1.5mm 0 3.2mm; break-inside: avoid; }
+  figure svg { width: 100%; height: auto; display: block; }
+  figcaption { color: #7a8394; font-style: italic; font-size: 8.2pt; margin-top: 1mm; }
+  .box, .lab, .say, .check, .trap, .hc { padding: 2.2mm 3.2mm; margin: 2mm 0 3mm; break-inside: avoid; border-left: 2.2mm solid; }
+  .box { border-color: #3b6fd6; background: #eef3fc; }
+  .hc { border-color: #f39c12; background: #fff7ea; }
+  .hc > b:first-child { color: #b96f0b; }
+  .lab { border-color: #3f9142; background: #eef8ee; }
+  .lab > b:first-child { color: #2f7a32; }
+  .say { border-color: #6a55d8; background: #f3f0ff; }
+  .say > b:first-child { color: #5a45c8; }
+  .trap { border-color: #c0392b; background: #fdf0ef; }
+  .trap > b:first-child { color: #b03427; }
+  .check { border-color: #7a8394; background: #f5f6f8; }
+  .check > b:first-child { color: #4b5363; }
+  .check ol { margin-bottom: 0; }
+  .grid2 { display: flex; gap: 4mm; } .grid2 > * { flex: 1; }
+  .qs h3 { margin-top: 3mm; }
+  .qs .cols { columns: 2; column-gap: 8mm; }
+  .qs ol { margin: 0 0 2mm; padding-left: 7mm; } .qs li { break-inside: avoid; margin-bottom: 0.9mm; }
+  .grp { break-inside: avoid-column; }
+  .grp h4 { margin: 0 0 1mm; font-size: 9.8pt; color: #b96f0b; border-bottom: 0.4pt solid #e4c690; }
+</style>
+</head>
+<body>
+
+<section class="cover">
+  <div class="stripe"></div>
+  <div class="inner">
+    <h1>GenAI in 2 Days</h1>
+    <div class="sub">From zero machine learning to confident, honest interview answers</div>
+    <div class="tag">Plain words, small worked examples you can do on paper, labs on your own HomeCloud, and questions at the end</div>
+    <div class="days">
+      <div class="day"><h3>Day 1 · How machines learn</h3><ol>
+        <li><b>1</b>The map: AI, ML, deep learning, GenAI <span>1 h</span></li>
+        <li><b>2</b>How a model learns <span>1.5 h</span></li>
+        <li><b>3</b>Is the model any good? <span>1 h</span></li>
+        <li><b>4</b>Neural networks <span>1 h</span></li>
+        <li><b>5</b>Words as numbers: tokens, embeddings <span>1 h</span></li>
+      </ol></div>
+      <div class="day"><h3>Day 2 · Building with LLMs</h3><ol>
+        <li><b>6</b>How an LLM works <span>1.25 h</span></li>
+        <li><b>7</b>Controlling an LLM <span>1.25 h</span></li>
+        <li><b>8</b>RAG: answers from your own docs <span>1.5 h</span></li>
+        <li><b>9</b>Agents and tools <span>1 h</span></li>
+        <li><b>10</b>Choosing, measuring, staying safe <span>1 h</span></li>
+      </ol></div>
+    </div>
+    <div class="day" style="margin-top:6mm"><h3>Then</h3><ol>
+      <li><b>11</b>How to talk about it · glossary · questions only</li></ol></div>
+  </div>
+  <div class="foot">No maths beyond multiplying and adding. Every HomeCloud number in this guide was read from the code or measured on the laptop.
+  The deeper follow-up is "LLMs, RAG and Agents" in the same folder.</div>
+</section>
+
+<section>
+  <h2>How to use these two days</h2>
+  <p class="meta">Read this page first. 5 minutes.</p>
+  <p>You don't need to become a data scientist in two days. Interviewers for engineering roles want to see three things:
+  you know the words and what they mean, you can explain <b>how the pieces fit together</b>, and you've <b>built something</b>
+  with them. You already have the third: the HomeCloud Assistant. These two days give you the first two.</p>
+  <table><thead><tr><th style="width:24%">Box</th><th>What it means</th></tr></thead><tbody>
+    <tr><td>Blue</td><td>A key idea. If you remember only one thing from a page, remember this.</td></tr>
+    <tr><td>Orange · In HomeCloud</td><td>The same idea inside your own project. This is what makes your answers believable.</td></tr>
+    <tr><td>Green · Lab</td><td>Something to do: on paper, or on your laptop.</td></tr>
+    <tr><td>Purple · Say it like this</td><td>A sentence you can use in an interview.</td></tr>
+    <tr><td>Red · Trap</td><td>A common wrong answer.</td></tr>
+    <tr><td>Grey · Check yourself</td><td>Answer out loud, without looking, before you go on.</td></tr>
+  </tbody></table>
+  <h3>The method for each session</h3>
+  <ol>
+    <li><b>Read</b> the session once, slowly.</li>
+    <li><b>Do the lab.</b> Doing one example by hand beats reading three.</li>
+    <li><b>Close the guide</b> and answer the "check yourself" questions out loud. Record yourself once a day.</li>
+    <li><b>Take a 10-minute break</b> between sessions. Two days is enough only if you stay fresh.</li>
+  </ol>
+  <div class="trap"><b>Trap:</b> pretending to be an ML researcher. You're a software engineer who builds <i>applications</i> on top of
+  models. Say that clearly. It's honest, it's what most companies hire for, and it makes every other answer more believable.</div>
+  <div class="lab"><b>Before you start the labs:</b> they run on HomeCloud's own AI container (<code>hc-ai</code>). Close Steam and extra browser
+  windows first: loading the model needs free memory on Windows. Run the commands in WSL (<code>wsl -d Ubuntu-24.04</code>).</div>
+</section>
+
+<!-- ================= DAY 1 ================= -->
+<div class="dayhead"><h2>Day 1 · How machines learn</h2>
+<p><b>Goal for today:</b> explain in your own words how any model learns from examples, how you know it's good, and how
+words become numbers a computer can compare. About 5.5 hours with breaks.</p></div>
+
+<section>
+  <h2>1 · The map: AI, ML, deep learning, GenAI</h2>
+  <p class="meta">1 hour · no maths</p>
+  <figure><svg viewBox="0 0 640 210" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial" font-size="12">
+    <rect x="4" y="4" width="632" height="202" rx="14" fill="#eef3fc" stroke="#9db7ea"/>
+    <text x="20" y="26" font-weight="700" fill="#2c4f9e">Artificial intelligence (AI)</text>
+    <text x="20" y="43" fill="#5c6576" font-size="11">Any computer behaviour that looks smart. Includes hand-written rules: chess programs, spam filters with fixed rules</text>
+    <rect x="20" y="54" width="600" height="144" rx="12" fill="#eef8ee" stroke="#7dbb80"/>
+    <text x="36" y="75" font-weight="700" fill="#2f7a32">Machine learning (ML)</text>
+    <text x="36" y="91" fill="#5c6576" font-size="11">The computer learns the rules from examples instead of being told them</text>
+    <rect x="36" y="100" width="568" height="90" rx="10" fill="#fff4e0" stroke="#f39c12"/>
+    <text x="52" y="120" font-weight="700" fill="#b96f0b">Deep learning</text>
+    <text x="52" y="136" fill="#5c6576" font-size="11">ML with large neural networks (many layers)</text>
+    <rect x="300" y="110" width="292" height="72" rx="9" fill="#f3f0ff" stroke="#6a55d8"/>
+    <text x="314" y="130" font-weight="700" fill="#5a45c8">Generative AI (GenAI)</text>
+    <text x="314" y="146" fill="#5c6576" font-size="11">Deep learning that creates new content:</text>
+    <text x="314" y="161" fill="#5c6576" font-size="11">text (LLMs like qwen2.5, Claude, GPT),</text>
+    <text x="314" y="176" fill="#5c6576" font-size="11">images, audio, code</text>
+  </svg><figcaption>Each circle sits inside the one before it. An LLM (large language model) is generative AI for text.</figcaption></figure>
+
+  <h3>Rules versus learning</h3>
+  <p>Normal programming: <b>you</b> write the rules, the computer applies them. <code>if (subject.includes("lottery")) spam = true</code>.
+  Machine learning: you give the computer <b>examples with answers</b> (10,000 emails, each marked spam or not), and it works out the
+  rules itself. It's useful when the rules are too many or too fuzzy to write by hand: "is this photo a cat?", "will this traveller
+  buy extra baggage?".</p>
+  <div class="box"><b>Two phases, always:</b> <b>training</b> = learning from examples (slow, expensive, done once or now and then).
+  <b>Inference</b> = using the trained model to answer a new question (fast, done millions of times). When you chat with an LLM, you're
+  doing inference. HomeCloud only does inference: someone else trained qwen2.5.</div>
+
+  <h3>Three ways a machine learns</h3>
+  <table><thead><tr><th style="width:20%">Kind</th><th style="width:40%">What it gets</th><th>Example</th></tr></thead><tbody>
+    <tr><td>Supervised</td><td>Examples <b>with</b> the right answer (labels)</td><td>Emails marked spam / not spam. House sizes with prices</td></tr>
+    <tr><td>Unsupervised</td><td>Examples <b>without</b> answers; it finds groups or patterns</td><td>Group customers who behave alike (clustering)</td></tr>
+    <tr><td>Reinforcement</td><td>Rewards and penalties for actions it tries</td><td>A game-playing program. Also part of how chat LLMs are polished (session 6)</td></tr>
+  </tbody></table>
+
+  <h3>Three common tasks</h3>
+  <table><thead><tr><th style="width:20%">Task</th><th style="width:40%">The answer is…</th><th>Example</th></tr></thead><tbody>
+    <tr><td>Classification</td><td>a category</td><td>spam / not spam; "will buy a seat upgrade: yes / no"</td></tr>
+    <tr><td>Regression</td><td>a number</td><td>price of a flat; minutes until a model loads</td></tr>
+    <tr><td>Generation</td><td>new content</td><td>an answer, a summary, a stack template</td></tr>
+  </tbody></table>
+
+  <div class="hc"><b>Your own example: the hackathon model.</b> Your resume says you trained a classical ML model that recommends
+  extras at checkout from traveller features such as age group and country. In these words: <b>supervised classification</b>.
+  The <b>features</b> (inputs) are age group, country and so on; the <b>label</b> (the answer it learned) is what was bought.
+  Before the interview, know: which algorithm you used, how many rows of data, and which metric you checked. If you don't
+  remember, say so and explain how you'd choose today (session 3).</div>
+  <div class="trap"><b>Trap:</b> "AI and ML are the same." ML is one way to do AI. Also: "GenAI understands like a human." It predicts
+  likely text very well; whether that is understanding is a debate you don't need to win.</div>
+  <div class="check"><b>Check yourself</b><ol>
+    <li>Draw the four circles and give one example for each.</li>
+    <li>What's the difference between training and inference? Which one does HomeCloud do?</li>
+    <li>Is "predict tomorrow's ticket price" classification or regression? And "is this login a bot"?</li></ol></div>
+</section>
+
+<section class="chapter">
+  <h2>2 · How a model learns</h2>
+  <p class="meta">1.5 hours · multiplying and subtracting only</p>
+  <p>Every model, from a 3-line formula to a 3-billion-parameter LLM, learns the same way. Learn it once here with the smallest
+  possible model.</p>
+  <h3>The words</h3>
+  <table><thead><tr><th style="width:20%">Word</th><th>Meaning, with a study-time example</th></tr></thead><tbody>
+    <tr><td>Feature</td><td>An input. <i>Hours studied</i></td></tr>
+    <tr><td>Label</td><td>The right answer in the training data. <i>Exam score</i></td></tr>
+    <tr><td>Model</td><td>A formula with adjustable numbers. <code>score = w × hours</code></td></tr>
+    <tr><td>Parameter (weight)</td><td>An adjustable number inside the model: <code>w</code>. qwen2.5:3b has about 3.1 billion of them</td></tr>
+    <tr><td>Prediction</td><td>What the model says for an input</td></tr>
+    <tr><td>Loss</td><td>One number for "how wrong". Often the error squared, so big mistakes count much more</td></tr>
+    <tr><td>Training</td><td>Changing the parameters, step by step, so the loss goes down</td></tr>
+  </tbody></table>
+
+  <h3>Gradient descent: walking downhill in fog</h3>
+  <p>Imagine you're on a hill in thick fog and want to reach the lowest point. You can't see the valley, but you can feel which
+  way the ground slopes under your feet. So you take a step downhill, feel again, take another step. That's <b>gradient descent</b>.
+  The "hill" is the loss; the "slope" is the <b>gradient</b> (how much the loss changes when you nudge a parameter); the size of
+  your step is the <b>learning rate</b>.</p>
+  <figure><svg viewBox="0 0 640 215" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial" font-size="11">
+    <path d="M40 30 Q 320 300 600 30" fill="none" stroke="#2b303b" stroke-width="2"/>
+    <line x1="40" y1="185" x2="610" y2="185" stroke="#c9ced8"/>
+    <text x="320" y="204" fill="#5c6576" text-anchor="middle">value of the weight w →</text>
+    <text x="16" y="110" fill="#5c6576" transform="rotate(-90 16 110)" text-anchor="middle">loss (how wrong)</text>
+    <path d="M100 82 L204 140" stroke="#7a8394" stroke-dasharray="4 3"/><path d="M214 146 L268 160" stroke="#7a8394" stroke-dasharray="4 3"/>
+    <circle cx="96" cy="79" r="7" fill="#c0392b"/><text x="110" y="72" fill="#c0392b">start: w = 10</text>
+    <circle cx="208" cy="143" r="7" fill="#f39c12"/><text x="214" y="174" fill="#b96f0b" text-anchor="end">w = 42</text>
+    <circle cx="275" cy="161" r="6" fill="#3f9142"/><circle cx="318" cy="165" r="6" fill="#3f9142"/>
+    <text x="330" y="150" fill="#2f7a32">w ≈ 50: the bottom</text>
+    <text x="370" y="48" fill="#c0392b">learning rate too big:</text>
+    <text x="370" y="63" fill="#c0392b">you jump over the valley</text>
+    <text x="370" y="78" fill="#c0392b">and end up higher each time</text>
+  </svg><figcaption>Each step moves the weight against the slope. Steps get smaller as the slope flattens near the bottom.</figcaption></figure>
+
+  <div class="lab"><b>Lab (paper, 20 minutes): train a model by hand.</b> One training example: 2 hours studied → score 100. Model:
+  <code>score = w × hours</code>. Start with <code>w = 10</code>, learning rate <code>0.1</code>.
+  <br>Rules: error = prediction − label. Loss = error². Gradient = 2 × error × hours. New w = w − learning rate × gradient.
+  <table><thead><tr><th>Step</th><th>w</th><th>Prediction</th><th>Error</th><th>Loss</th><th>Gradient</th><th>New w</th></tr></thead><tbody>
+    <tr><td>1</td><td>10</td><td>20</td><td>−80</td><td>6,400</td><td>−320</td><td>10 + 32 = 42</td></tr>
+    <tr><td>2</td><td>42</td><td>84</td><td>−16</td><td>256</td><td>−64</td><td>42 + 6.4 = 48.4</td></tr>
+    <tr><td>3</td><td>48.4</td><td>96.8</td><td>−3.2</td><td>10.24</td><td>−12.8</td><td>49.68</td></tr>
+  </tbody></table>
+  The loss falls 6,400 → 256 → 10. The model "learned" that each hour is worth 50 points. Now redo step 1 with learning rate
+  <code>0.5</code>: new w = 10 + 160 = 170, prediction 340, error +240. Worse than before: the step was too big.</div>
+
+  <div class="box"><b>That's all training is.</b> Make a prediction, measure how wrong it is, nudge every parameter a little in the
+  direction that reduces the error, repeat. An LLM does exactly this, with billions of parameters and trillions of words, on
+  thousands of GPUs for weeks.</div>
+  <h3>Three more words you'll hear</h3>
+  <ul>
+    <li><b>Epoch:</b> one pass through all the training data. Training usually takes many epochs.</li>
+    <li><b>Batch:</b> a handful of examples processed together before one update. Faster and steadier than one at a time.</li>
+    <li><b>Hyperparameter:</b> a setting <i>you</i> choose, not learned: learning rate, batch size, number of epochs.
+    Parameters are learned; hyperparameters are chosen.</li>
+  </ul>
+  <div class="say"><b>Say it like this:</b> A model is a function with adjustable numbers. Training shows it examples, measures how
+  wrong it is with a loss function, and uses gradient descent to nudge the numbers so the loss goes down. The learning rate
+  decides how big each step is.</div>
+  <div class="check"><b>Check yourself</b><ol>
+    <li>What's the difference between a parameter and a hyperparameter? Give one of each.</li>
+    <li>Explain gradient descent with the fog analogy.</li>
+    <li>What happens if the learning rate is too big? Too small?</li></ol></div>
+</section>
+
+<section class="chapter">
+  <h2>3 · Is the model any good?</h2>
+  <p class="meta">1 hour · fractions</p>
+  <h3>Never grade a model on the questions it studied</h3>
+  <p>A student who memorised last year's paper scores 100&nbsp;% on it and fails the real exam. Models do the same. So you split the
+  data before training:</p>
+  <table><thead><tr><th style="width:20%">Part</th><th style="width:12%">Typical</th><th>Used for</th></tr></thead><tbody>
+    <tr><td>Training set</td><td>70–80&nbsp;%</td><td>Learning the parameters</td></tr>
+    <tr><td>Validation set</td><td>10–15&nbsp;%</td><td>Choosing hyperparameters and comparing models while you work</td></tr>
+    <tr><td>Test set</td><td>10–15&nbsp;%</td><td>One final, honest grade. Look at it only at the end</td></tr>
+  </tbody></table>
+  <div class="grid2">
+    <div class="box"><b>Overfitting:</b> great on training data, bad on new data. It memorised instead of learning the pattern.
+    Fixes: more data, a simpler model, stop training earlier.</div>
+    <div class="box"><b>Underfitting:</b> bad on both. The model is too simple or trained too little. Fixes: a bigger model,
+    better features, train longer.</div>
+  </div>
+  <div class="trap"><b>Trap: data leakage.</b> Information from the answer sneaks into the inputs, so the test score looks amazing
+  and real use fails. Example: predicting "will this flight be cancelled" with a feature "refund issued". The refund happens
+  <i>because</i> of the cancellation.</div>
+
+  <h3>Accuracy can lie: precision and recall</h3>
+  <div class="lab"><b>Lab (paper, 15 minutes).</b> 100 emails, 10 of them spam. The model marks 8 as spam: 6 really are spam, 2
+  are not. It misses the other 4 spam emails.
+  <table><thead><tr><th></th><th>Really spam</th><th>Really not spam</th></tr></thead><tbody>
+    <tr><td>Model says spam</td><td>6 true positives (TP)</td><td>2 false positives (FP)</td></tr>
+    <tr><td>Model says not spam</td><td>4 false negatives (FN)</td><td>88 true negatives (TN)</td></tr>
+  </tbody></table>
+  <ul>
+    <li><b>Accuracy</b> = right / all = (6 + 88) / 100 = <b>94&nbsp;%</b>. Sounds great. But a model that <i>always</i> says "not spam" gets 90&nbsp;%.</li>
+    <li><b>Precision</b> = of the ones it flagged, how many were right = 6 / 8 = <b>75&nbsp;%</b>.</li>
+    <li><b>Recall</b> = of the real spam, how much it caught = 6 / 10 = <b>60&nbsp;%</b>.</li>
+    <li><b>F1</b> = one number that balances both = 2 × 0.75 × 0.6 / (0.75 + 0.6) = <b>0.67</b>.</li>
+  </ul></div>
+  <table><thead><tr><th style="width:30%">When a mistake costs…</th><th>Care most about</th></tr></thead><tbody>
+    <tr><td>a false alarm (blocking a real customer's payment)</td><td><b>Precision</b>: when you say yes, be right</td></tr>
+    <tr><td>a miss (letting a fraud or a disease through)</td><td><b>Recall</b>: catch them all</td></tr>
+  </tbody></table>
+  <p>For regression (numbers), the usual measure is the average size of the error, for example <b>MAE</b> (mean absolute error):
+  "on average the price is off by ₹40,000".</p>
+  <div class="hc"><b>In HomeCloud:</b> the Assistant's "is this question about HomeCloud?" check is a classifier, and the cut-off
+  0.61 was chosen from measured scores: the weakest on-topic question scored 0.652 and the strongest off-topic one 0.565, so 0.61
+  sits in the gap. On the first try with a guessed 0.5, only 1 of 6 off-topic questions was routed correctly; with 0.61, 6 of 6. Measured again on 27 Dec with more questions: 0.656 and 0.541, still 6 of 6.
+  That's choosing a threshold on a validation set.</div>
+  <div class="check"><b>Check yourself</b><ol>
+    <li>Why do you need a test set the model never saw?</li>
+    <li>Overfitting vs underfitting: symptom and one fix each.</li>
+    <li>Why is accuracy misleading for fraud detection? Which metric would you watch?</li></ol></div>
+</section>
+
+<section class="chapter">
+  <h2>4 · Neural networks and deep learning</h2>
+  <p class="meta">1 hour</p>
+  <h3>One neuron</h3>
+  <p>A neuron takes some numbers, multiplies each by a weight, adds them up with a <b>bias</b>, and passes the sum through an
+  <b>activation function</b>. The most common one, <b>ReLU</b>, simply turns negative numbers into 0.</p>
+  <figure><svg viewBox="0 0 640 150" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial" font-size="11.5">
+    <rect x="10" y="22" width="130" height="34" rx="6" fill="#eef3fc" stroke="#9db7ea"/><text x="22" y="44">hours studied = 2</text>
+    <rect x="10" y="88" width="130" height="34" rx="6" fill="#eef3fc" stroke="#9db7ea"/><text x="22" y="110">slept well = 1</text>
+    <line x1="140" y1="39" x2="290" y2="70" stroke="#7a8394"/><text x="185" y="44" fill="#b96f0b">× 0.5</text>
+    <line x1="140" y1="105" x2="290" y2="80" stroke="#7a8394"/><text x="185" y="110" fill="#b96f0b">× 1.0</text>
+    <circle cx="330" cy="75" r="42" fill="#fff4e0" stroke="#f39c12" stroke-width="1.6"/>
+    <text x="330" y="66" text-anchor="middle">1 + 1 − 1 (bias)</text><text x="330" y="84" text-anchor="middle" font-weight="700">= 1</text>
+    <line x1="372" y1="75" x2="440" y2="75" stroke="#7a8394"/>
+    <rect x="440" y="56" width="80" height="38" rx="6" fill="#f3f0ff" stroke="#6a55d8"/><text x="480" y="80" text-anchor="middle">ReLU</text>
+    <line x1="520" y1="75" x2="560" y2="75" stroke="#7a8394"/><text x="568" y="80" font-weight="700">output 1</text>
+  </svg><figcaption>The weights (0.5, 1.0) and the bias (−1) are parameters. Training adjusts them, exactly as in session 2.</figcaption></figure>
+  <h3>Many neurons in layers = a neural network</h3>
+  <p>Put hundreds of neurons side by side (a <b>layer</b>) and stack many layers. The outputs of one layer are the inputs of the
+  next. Early layers learn simple patterns, later layers combine them into complex ones. "Deep" learning just means
+  <b>many layers</b>.</p>
+  <ul>
+    <li><b>Backpropagation:</b> the way gradient descent works out, for every weight in every layer, which way to nudge it. It
+    passes the error backwards from the output through the layers. You need the idea, not the calculus.</li>
+    <li><b>Why GPUs:</b> a layer is millions of multiply-and-add operations that can run at the same time. A GPU has thousands of
+    small cores built for exactly that. A CPU has a few large ones.</li>
+    <li><b>Why the activation matters:</b> without it, stacking layers adds nothing: many multiply-and-add steps in a row are still
+    one big multiply-and-add. The activation lets the network learn curves, not just straight lines.</li>
+  </ul>
+  <table><thead><tr><th style="width:24%">Architecture</th><th>Good at</th></tr></thead><tbody>
+    <tr><td>CNN (convolutional)</td><td>Images: looks at small patches and slides across the picture</td></tr>
+    <tr><td>RNN / LSTM</td><td>Sequences, one step at a time. Mostly replaced by transformers</td></tr>
+    <tr><td>Transformer</td><td>Text and almost everything else now. The "T" in GPT. Session 6</td></tr>
+  </tbody></table>
+  <div class="hc"><b>In HomeCloud:</b> this is why the Assistant runs on the laptop's GTX 1650 Ti and not on the CPU. With the GPU it
+  writes about 35 tokens per second. When WSL once cut the container off the GPU, the same model ran on one CPU core and an answer
+  took minutes. You lived through the difference between CPU and GPU inference.</div>
+  <div class="check"><b>Check yourself</b><ol>
+    <li>Compute one neuron: inputs 3 and 1, weights 0.5 and −2, bias 1, then ReLU. (Answer: 1.5 − 2 + 1 = 0.5)</li>
+    <li>What does "deep" mean in deep learning?</li>
+    <li>Why are neural networks trained and run on GPUs?</li></ol></div>
+</section>
+
+<section class="chapter">
+  <h2>5 · Words as numbers: tokens and embeddings</h2>
+  <p class="meta">1 hour · includes a lab on your laptop</p>
+  <p>A neural network only does arithmetic. To work with text, text must become numbers. Two steps.</p>
+  <h3>Step 1: tokens</h3>
+  <p>A <b>tokenizer</b> cuts text into pieces from a fixed list (the <b>vocabulary</b>), often tens of thousands of pieces long.
+  Common words are one token; rare words are split: "HomeCloud" might become "Home" + "Cloud". Each token has an ID number. In
+  English, one token is roughly 4 characters, or about ¾ of a word.</p>
+  <div class="box"><b>Tokens are the unit of everything:</b> models read and write one token at a time, the <b>context window</b>
+  (how much text a model can look at once) is counted in tokens, and cloud APIs charge per token.</div>
+  <h3>Step 2: embeddings</h3>
+  <p>An <b>embedding</b> is a list of numbers (a <b>vector</b>) that stands for the <i>meaning</i> of a piece of text. An embedding
+  model is trained so that texts with similar meaning get vectors that point in similar directions. Think of a map where
+  "cat" and "kitten" are neighbours and "laptop" is far away, except the map has hundreds of directions instead of two.</p>
+  <figure><svg viewBox="0 0 640 175" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial" font-size="11.5">
+    <line x1="40" y1="160" x2="620" y2="160" stroke="#c9ced8"/><line x1="40" y1="160" x2="40" y2="10" stroke="#c9ced8"/>
+    <g fill="#3f9142"><circle cx="120" cy="50" r="6"/><circle cx="150" cy="70" r="6"/><circle cx="105" cy="82" r="6"/></g>
+    <text x="130" y="44">cat</text><text x="160" y="74">kitten</text><text x="60" y="98">dog</text>
+    <g fill="#3b6fd6"><circle cx="470" cy="120" r="6"/><circle cx="510" cy="100" r="6"/><circle cx="540" cy="132" r="6"/></g>
+    <text x="400" y="124">laptop</text><text x="520" y="96">RAM</text><text x="550" y="136">GPU</text>
+    <g fill="#f39c12"><circle cx="300" cy="40" r="6"/><circle cx="330" cy="58" r="6"/></g>
+    <text x="250" y="34">flight</text><text x="340" y="62">airport</text>
+    <text x="330" y="160" fill="#7a8394" text-anchor="middle" dy="-4">similar meaning = close together</text>
+  </svg><figcaption>Two of the 768 directions nomic-embed-text uses. Real embeddings can't be drawn, but the idea is the same.</figcaption></figure>
+  <h3>How "close" is measured: cosine similarity</h3>
+  <p>Cosine similarity compares the <b>direction</b> of two vectors: <b>1</b> = same direction (same meaning), <b>0</b> = unrelated,
+  below 0 = opposite. Formula: (a · b) ÷ (length of a × length of b), where a · b multiplies matching numbers and adds them up.</p>
+  <div class="lab"><b>Lab (paper, 5 minutes).</b> a = (1, 2), b = (2, 4), c = (2, −1).
+  a · b = 1×2 + 2×4 = 10. Lengths: √5 and √20; √5 × √20 = 10. So cos(a, b) = <b>1</b>: same direction, only longer.
+  a · c = 2 − 2 = 0, so cos(a, c) = <b>0</b>: unrelated.</div>
+  <div class="lab"><b>Lab (laptop, 5 minutes): real embeddings from your own hc-ai.</b> In WSL, run:
+<pre>docker exec hc-api node -e '
+const embed = async (t) => (await (await fetch("http://hc-ai:11434/api/embed", { method: "POST",
+  body: JSON.stringify({ model: "nomic-embed-text", input: t }) })).json()).embeddings[0];
+const cos = (a, b) => { let d = 0, x = 0, y = 0; for (let i = 0; i < a.length; i++) {
+  d += a[i] * b[i]; x += a[i] ** 2; y += b[i] ** 2; } return d / Math.sqrt(x * y); };
+const s = ["The cat sat on the mat", "A kitten is resting on a rug", "My laptop needs more RAM"];
+const v = await Promise.all(s.map(embed));
+console.log("numbers per sentence:", v[0].length);
+console.log("cat vs kitten:", cos(v[0], v[1]).toFixed(2));
+console.log("cat vs laptop:", cos(v[0], v[2]).toFixed(2));
+'</pre>
+  Measured on 2026-12-20: <b>768</b> numbers per sentence, cat vs kitten <b>0.68</b>, cat vs laptop <b>0.33</b>. The two sentences
+  share no words, yet the model knows they mean nearly the same. Change the sentences and try your own.</div>
+  <div class="hc"><b>In HomeCloud:</b> this is the first half of the Assistant. Every passage of the docs was turned into a
+  768-number vector once and stored in SQLite. A question is turned into a vector too, and the passages pointing in the most
+  similar direction are found. That's <b>semantic search</b> (search by meaning). Session 8 builds on it.</div>
+  <div class="check"><b>Check yourself</b><ol>
+    <li>What is a token? Why do token counts matter for cost and limits?</li>
+    <li>What is an embedding, in one sentence a non-engineer understands?</li>
+    <li>What does a cosine similarity of 1, 0 and −1 mean?</li></ol></div>
+  <div class="box"><b>Day 1 done.</b> Before you sleep, explain the whole day in 2 minutes out loud: model, loss, gradient descent,
+  test set, precision vs recall, neural network, tokens, embeddings. Tomorrow builds on every one of them.</div>
+</section>
+
+<!-- ================= DAY 2 ================= -->
+<div class="dayhead"><h2>Day 2 · Building with LLMs</h2>
+<p><b>Goal for today:</b> explain what an LLM really does, how to steer it, and how real products are built around it: RAG,
+agents, evaluation and safety. Every idea has a HomeCloud example you can point to. About 6 hours with breaks.</p></div>
+
+<section>
+  <h2>6 · How an LLM works</h2>
+  <p class="meta">1.25 hours</p>
+  <h3>It predicts the next token. Then again. Then again.</h3>
+  <p>A large language model is a neural network trained on a huge amount of text to do one thing: given the text so far, give a
+  probability for every possible next token. The program picks one, adds it to the text, and asks again. A whole answer is
+  hundreds of these steps. That's why answers appear word by word (<b>streaming</b>).</p>
+  <figure><svg viewBox="0 0 640 140" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial" font-size="12">
+    <rect x="6" y="48" width="230" height="40" rx="7" fill="#eef3fc" stroke="#9db7ea"/>
+    <text x="18" y="73">"HomeCloud runs on an old gaming"</text>
+    <path d="M240 68 L 290 68" stroke="#7a8394" marker-end="url(#ar)"/>
+    <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7a8394"/></marker></defs>
+    <rect x="292" y="40" width="80" height="56" rx="8" fill="#fff4e0" stroke="#f39c12"/><text x="332" y="72" text-anchor="middle" font-weight="700">LLM</text>
+    <path d="M374 68 L 410 68" stroke="#7a8394" marker-end="url(#ar)"/>
+    <g font-size="11"><text x="418" y="26">laptop</text><rect x="470" y="16" width="130" height="13" fill="#3f9142"/><text x="604" y="27">72&nbsp;%</text>
+    <text x="418" y="52">PC</text><rect x="470" y="42" width="30" height="13" fill="#9db7ea"/><text x="504" y="53">15&nbsp;%</text>
+    <text x="418" y="78">console</text><rect x="470" y="68" width="14" height="13" fill="#9db7ea"/><text x="488" y="79">7&nbsp;%</text>
+    <text x="418" y="104">chair</text><rect x="470" y="94" width="4" height="13" fill="#9db7ea"/><text x="478" y="105">1&nbsp;%</text>
+    <text x="418" y="128" fill="#7a8394">… and every other token</text></g>
+  </svg><figcaption>Made-up numbers, real mechanism. "laptop" is added, and the model is asked again for the token after it.</figcaption></figure>
+
+  <h3>The transformer and attention (the intuition)</h3>
+  <p>LLMs use the <b>transformer</b> architecture (2017). Its key idea is <b>attention</b>: when the model works on one word, it
+  looks back at every earlier word and decides how much each one matters here. In "I deposited money at the <i>bank</i>", attention
+  links "bank" with "money" and "deposited", so the model treats it as a financial bank, not a river bank. Transformers do this for
+  all words at once, which suits GPUs, and that is why they replaced older step-by-step networks.</p>
+  <ul>
+    <li><b>Context window:</b> the most tokens the model can look at in one go: question + instructions + documents + answer. qwen2.5:3b
+    supports 32,768; HomeCloud runs it with 4,096 to save memory. Anything outside the window, the model simply doesn't see.</li>
+    <li><b>Parameters:</b> "3B" = about 3 billion learned numbers. More usually means smarter, slower and more memory.</li>
+  </ul>
+  <h3>How a chat model is made: three stages</h3>
+  <table><thead><tr><th style="width:24%">Stage</th><th style="width:38%">What happens</th><th>Result</th></tr></thead><tbody>
+    <tr><td>1 · Pretraining</td><td>Predict the next token on trillions of tokens of public text and code. Weeks on thousands of GPUs</td><td>A <b>base model</b>: knows a lot, but only continues text; doesn't follow instructions well</td></tr>
+    <tr><td>2 · Instruction tuning (SFT)</td><td>Train further on many examples of instructions with good answers</td><td>An <b>instruct model</b> that answers questions</td></tr>
+    <tr><td>3 · Preference tuning (RLHF, DPO)</td><td>People compare two answers; the model is pushed towards the preferred kind</td><td>More helpful, polite and safe. This is the "reinforcement" from session 1</td></tr>
+  </tbody></table>
+  <h3>Why LLMs hallucinate</h3>
+  <p>A <b>hallucination</b> is a fluent, confident answer that is false. It happens because the model is trained to produce
+  <i>likely-sounding</i> text, not to check facts. If it never saw the fact, or the fact isn't in the prompt, it still produces
+  something that sounds right. It also has a <b>knowledge cutoff</b>: it knows nothing that happened after its training data was
+  collected, and nothing about your private systems.</p>
+  <div class="hc"><b>In HomeCloud:</b> asked about the <code>hc</code> CLI before the docs covered installation, the Assistant invented
+  commands such as <code>hc host summary</code> that don't exist. The fix wasn't a better prompt alone: the docs got the missing
+  facts, and code now checks every <code>hc</code> command in an answer against the real command list. The lesson: give the model the
+  facts, and check what matters with code.</div>
+  <div class="say"><b>Say it like this:</b> An LLM is a transformer trained to predict the next token. Pretraining gives it broad
+  knowledge, instruction and preference tuning make it a helpful assistant. It doesn't look facts up; it generates likely text,
+  so for anything specific or recent you give it the facts in the prompt, which is what RAG does.</div>
+  <div class="check"><b>Check yourself</b><ol>
+    <li>Explain "next-token prediction" and why answers stream word by word.</li>
+    <li>What does attention do? Use the "bank" example.</li>
+    <li>Name the three training stages. Why does a model hallucinate?</li></ol></div>
+</section>
+
+<section class="chapter">
+  <h2>7 · Controlling an LLM</h2>
+  <p class="meta">1.25 hours · includes a lab on your laptop</p>
+  <h3>Prompts have roles</h3>
+  <table><thead><tr><th style="width:18%">Role</th><th>What goes in it</th></tr></thead><tbody>
+    <tr><td>System</td><td>The rules and the job: "You answer questions about HomeCloud using only the context below. If it isn't there, say you don't know."</td></tr>
+    <tr><td>User</td><td>The question, and often the documents (context) you add to it</td></tr>
+    <tr><td>Assistant</td><td>The model's earlier answers. A chat is resent in full each time: <b>the model has no memory</b> between calls</td></tr>
+  </tbody></table>
+  <h3>Prompting techniques worth knowing</h3>
+  <ul>
+    <li><b>Zero-shot:</b> just ask. <b>Few-shot:</b> show two or three examples of input and wanted output first.</li>
+    <li><b>Step by step:</b> asking the model to reason before answering often helps with multi-step problems.</li>
+    <li><b>Clear format:</b> say exactly what shape you want: "three bullet points", "valid JSON with these keys".</li>
+    <li><b>Structured output:</b> many servers can force the answer to match a JSON schema, so code can read it safely.</li>
+  </ul>
+  <h3>The dials: sampling settings</h3>
+  <table><thead><tr><th style="width:18%">Setting</th><th style="width:42%">What it does</th><th>Use</th></tr></thead><tbody>
+    <tr><td>Temperature</td><td>0 = always pick the most likely token (repeatable). Higher = more random, more creative</td><td>0–0.3 for facts and code, 0.7–1 for ideas</td></tr>
+    <tr><td>Top-p</td><td>Only pick from the most likely tokens that together reach p (e.g. 90&nbsp;%)</td><td>Cuts off silly rare choices</td></tr>
+    <tr><td>Max tokens</td><td>Upper limit on the answer length</td><td>Controls cost and time</td></tr>
+  </tbody></table>
+  <div class="hc"><b>In HomeCloud:</b> answers use temperature 0.2 and at most 700 tokens. Stack templates use structured output with
+  temperature 0: the model only fills a small JSON form ("what to run, how many copies, what to store") and code writes the YAML
+  and validates it. A 3B model writing YAML freely kept making AWS-style mistakes; filling a form, it's reliable.</div>
+  <h3>Model size, memory and speed</h3>
+  <p><b>Quantization</b> stores each parameter with fewer bits, for example 4 bits instead of 16. The model gets about 4 times smaller
+  and faster, and loses a little quality. Rule of thumb for the memory a model needs:
+  <b>parameters × bits ÷ 8</b>, plus room for the context.</p>
+  <div class="lab"><b>Lab (paper):</b> 3.1 billion parameters × about 5 bits (the Q4_K_M format mixes 4- and 6-bit parts) ÷ 8 ≈
+  <b>1.9 GB</b>. That's exactly the size of HomeCloud's model file. At 16 bits it would be 6.2 GB and wouldn't fit the 4 GB GPU.</div>
+  <table><thead><tr><th style="width:22%"></th><th>Local model (HomeCloud)</th><th>Cloud API (Claude, GPT, Gemini)</th></tr></thead><tbody>
+    <tr><td>Quality</td><td>Lower (3B)</td><td>Much higher (very large models)</td></tr>
+    <tr><td>Privacy</td><td>Nothing leaves the laptop</td><td>Data goes to the provider</td></tr>
+    <tr><td>Cost</td><td>Free per question; you pay in hardware</td><td>Pay per token</td></tr>
+    <tr><td>Speed</td><td>About 35 tokens/s, slow first load</td><td>Fast, no load time</td></tr>
+  </tbody></table>
+  <div class="lab"><b>Lab (laptop, 15 minutes): feel temperature and speed.</b> In WSL:
+<pre>docker exec -it hc-ai ollama run qwen2.5:3b --verbose</pre>
+  The first start can take a few minutes while the model loads. Then:
+  <ol>
+    <li>Type <code>Suggest one name for a home cloud project.</code> three times. Note the answers and the <code>eval rate</code> line (tokens per second).</li>
+    <li>Type <code>/set parameter temperature 0</code> and ask three times again: the answers should now repeat.</li>
+    <li>Type <code>/set parameter temperature 1.5</code> and ask again: more variety, sometimes odd.</li>
+    <li>Ask <code>What is the hc CLI command to show the host summary?</code> Without HomeCloud's docs it will guess: a hallucination you made yourself.</li>
+    <li>Type <code>/bye</code> to leave.</li>
+  </ol></div>
+  <div class="trap"><b>Trap: licences.</b> "Open" models come with licences. <code>ollama show qwen2.5:3b</code> prints the Qwen Research
+  Licence for this 3B model: check what a licence allows before using a model in a commercial product.</div>
+  <div class="check"><b>Check yourself</b><ol>
+    <li>What do the system, user and assistant roles hold? Does the model remember earlier chats?</li>
+    <li>Which temperature for code generation, and why?</li>
+    <li>How much memory does a 7B model need at 4 bits? (About 7 × 4.5 ÷ 8 ≈ 4 GB, plus context.)</li></ol></div>
+</section>
+
+<section class="chapter">
+  <h2>8 · RAG: answers from your own documents</h2>
+  <p class="meta">1.5 hours · the most asked-about topic</p>
+  <p><b>Retrieval-augmented generation</b> = first <b>find</b> the right passages in your documents, then give them to the model with
+  the question and tell it to answer from them. Think of an <b>open-book exam</b>: the model doesn't need to have memorised your
+  documents, it needs to read the right page.</p>
+  <figure><svg viewBox="0 0 640 210" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial" font-size="11">
+    <defs><marker id="ar2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7a8394"/></marker></defs>
+    <text x="8" y="16" font-weight="700" fill="#b96f0b">Once, when docs change (indexing)</text>
+    <g><rect x="8" y="26" width="110" height="40" rx="6" fill="#fff" stroke="#c9ced8"/><text x="63" y="50" text-anchor="middle">Docs</text>
+    <rect x="148" y="26" width="140" height="40" rx="6" fill="#fff" stroke="#c9ced8"/><text x="218" y="43" text-anchor="middle">Split into passages</text><text x="218" y="58" text-anchor="middle" fill="#7a8394">by heading, ≤ 1,500 chars</text>
+    <rect x="318" y="26" width="140" height="40" rx="6" fill="#fff" stroke="#c9ced8"/><text x="388" y="43" text-anchor="middle">Embed each passage</text><text x="388" y="58" text-anchor="middle" fill="#7a8394">768 numbers</text>
+    <rect x="488" y="26" width="144" height="40" rx="6" fill="#fff4e0" stroke="#f39c12"/><text x="560" y="50" text-anchor="middle">Store (SQLite)</text></g>
+    <path d="M118 46 H146" stroke="#7a8394" marker-end="url(#ar2)"/><path d="M288 46 H316" stroke="#7a8394" marker-end="url(#ar2)"/><path d="M458 46 H486" stroke="#7a8394" marker-end="url(#ar2)"/>
+    <text x="8" y="100" font-weight="700" fill="#2f7a32">Every question</text>
+    <g><rect x="8" y="110" width="110" height="40" rx="6" fill="#fff" stroke="#c9ced8"/><text x="63" y="134" text-anchor="middle">Question</text>
+    <rect x="148" y="110" width="140" height="40" rx="6" fill="#fff" stroke="#c9ced8"/><text x="218" y="127" text-anchor="middle">Search by meaning</text><text x="218" y="142" text-anchor="middle" fill="#7a8394">+ by keywords</text>
+    <rect x="318" y="110" width="140" height="40" rx="6" fill="#fff" stroke="#c9ced8"/><text x="388" y="127" text-anchor="middle">Top 5 passages</text><text x="388" y="142" text-anchor="middle" fill="#7a8394">into the prompt</text>
+    <rect x="488" y="110" width="144" height="40" rx="6" fill="#eef8ee" stroke="#7dbb80"/><text x="560" y="127" text-anchor="middle">LLM answers</text><text x="560" y="142" text-anchor="middle" fill="#7a8394">from those only</text></g>
+    <path d="M118 130 H146" stroke="#7a8394" marker-end="url(#ar2)"/><path d="M288 130 H316" stroke="#7a8394" marker-end="url(#ar2)"/><path d="M458 130 H486" stroke="#7a8394" marker-end="url(#ar2)"/>
+    <path d="M560 68 V 86 H 218 V 108" stroke="#f39c12" stroke-dasharray="4 3" fill="none" marker-end="url(#ar2)"/>
+    <text x="300" y="82" fill="#b96f0b">search the stored vectors</text>
+    <text x="8" y="182" fill="#5c6576">HomeCloud: about 380 passages (README, ADRs, plans, user guide, runbooks). So few that comparing the question with</text>
+    <text x="8" y="198" fill="#5c6576">every one takes milliseconds: no vector database needed. With millions, use one (pgvector, OpenSearch…).</text>
+  </svg></figure>
+  <h3>Why RAG instead of training the model on your documents?</h3>
+  <ul>
+    <li><b>Fresh:</b> docs change with every commit; re-indexing changed passages takes seconds, retraining takes hours.</li>
+    <li><b>Checkable:</b> you know exactly which passages the answer came from.</li>
+    <li><b>Private and cheap:</b> no training run, and you can control who sees which documents.</li>
+  </ul>
+  <h3>The design choices that make RAG good or bad</h3>
+  <table><thead><tr><th style="width:22%">Choice</th><th style="width:42%">The trade-off</th><th>HomeCloud's choice</th></tr></thead><tbody>
+    <tr><td>Chunk size</td><td>Too big: noise and wasted context. Too small: a fact gets cut from its explanation</td><td>Split along headings, at most 1,500 characters; each passage keeps its heading path</td></tr>
+    <tr><td>How many passages (top-k)</td><td>More = more chance to include the answer, but more noise and a longer prompt</td><td>5; passages scoring below 0.4 are dropped</td></tr>
+    <tr><td>Meaning search only?</td><td>Embeddings blur exact terms such as error codes or "crash-loop limit"</td><td>Hybrid: embeddings + BM25 keyword search</td></tr>
+    <tr><td>Merging two rankings</td><td>Scores from different methods can't be compared directly</td><td>Reciprocal Rank Fusion: combine by rank (k = 60)</td></tr>
+    <tr><td>Off-topic questions</td><td>Forcing docs onto "hello" or "what is DNS?" gives odd answers</td><td>A gate: best meaning score below 0.61 → short general answer, no docs</td></tr>
+  </tbody></table>
+  <div class="box"><b>BM25 in one line:</b> the classic search-engine score. A passage scores higher when it contains the question's
+  words often, especially rare words, with a correction so long passages don't win just by being long. <b>Re-ranking</b> (good to
+  name): a second, slower model re-orders the top 20–50 results more precisely. HomeCloud doesn't need one yet.</div>
+  <h3>When RAG goes wrong, and where to look</h3>
+  <table><thead><tr><th style="width:34%">Symptom</th><th>Usual cause</th></tr></thead><tbody>
+    <tr><td>Right answer exists, model says "I don't know"</td><td>Retrieval missed it: check which passages were found before blaming the model</td></tr>
+    <tr><td>Answer mixes up two topics</td><td>Chunks too big, or top-k too high</td></tr>
+    <tr><td>Follow-up "and how do I fix it?" fails</td><td>The follow-up was searched alone. HomeCloud searches short follow-ups together with the previous question</td></tr>
+    <tr><td>Answer contradicts the docs</td><td>The model ignored the context: lower temperature, a clearer instruction, or check the output with code</td></tr>
+  </tbody></table>
+  <div class="say"><b>Say it like this:</b> My assistant uses RAG. The docs are split along headings into about 380 passages, embedded once
+  and stored in SQLite. For each question I run meaning search and BM25 keyword search, merge them with reciprocal rank fusion, and
+  put the top five passages into the prompt with an instruction to answer only from them. A gate, set from measured scores, sends
+  off-topic questions to a short general answer instead.</div>
+  <div class="check"><b>Check yourself</b><ol>
+    <li>Draw the RAG pipeline: what happens once, what happens per question?</li>
+    <li>Why combine keyword and meaning search? Give an example query each one wins.</li>
+    <li>An answer is wrong. How do you find out if retrieval or generation is to blame?</li></ol></div>
+</section>
+
+<section class="chapter">
+  <h2>9 · Agents and tools</h2>
+  <p class="meta">1 hour</p>
+  <table><thead><tr><th style="width:18%"></th><th style="width:42%">What it is</th><th>Example</th></tr></thead><tbody>
+    <tr><td>Chatbot</td><td>Question in, text out</td><td>Plain ChatGPT-style chat</td></tr>
+    <tr><td>Workflow</td><td>Fixed steps that <b>your code</b> decides; an LLM does some steps</td><td>Search → prompt → answer (RAG)</td></tr>
+    <tr><td>Agent</td><td>The <b>model</b> decides the next step: which tool to call, with what, and when it's done</td><td>"Is everything healthy?" → it calls a status tool, reads the result, answers</td></tr>
+  </tbody></table>
+  <h3>Tool calling: the model asks, your code acts</h3>
+  <p>You describe tools to the model (name, what it does, which inputs). The model can't run anything itself. When it wants data, it
+  replies with a structured request like <code>{"tool": "list_resources", "args": {"kind": "instances"}}</code>. <b>Your code</b>
+  checks it, runs it, and sends the result back. The model reads the result and either asks for another tool or answers.</p>
+  <figure><svg viewBox="0 0 640 120" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial" font-size="11.5">
+    <defs><marker id="ar3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7a8394"/></marker></defs>
+    <rect x="8" y="40" width="110" height="40" rx="6" fill="#eef3fc" stroke="#9db7ea"/><text x="63" y="64" text-anchor="middle">Question</text>
+    <rect x="160" y="40" width="120" height="40" rx="6" fill="#fff4e0" stroke="#f39c12"/><text x="220" y="58" text-anchor="middle">LLM decides</text><text x="220" y="73" text-anchor="middle" fill="#7a8394">tool or answer?</text>
+    <rect x="330" y="4" width="150" height="40" rx="6" fill="#fff" stroke="#c9ced8"/><text x="405" y="22" text-anchor="middle">Your code checks</text><text x="405" y="37" text-anchor="middle" fill="#7a8394">and runs the tool</text>
+    <rect x="330" y="76" width="150" height="40" rx="6" fill="#eef8ee" stroke="#7dbb80"/><text x="405" y="100" text-anchor="middle">Final answer</text>
+    <path d="M118 60 H158" stroke="#7a8394" marker-end="url(#ar3)"/>
+    <path d="M280 52 L328 28" stroke="#7a8394" marker-end="url(#ar3)"/><text x="268" y="30" fill="#7a8394" font-size="10">tool call</text>
+    <path d="M330 34 C 300 40, 296 48, 282 56" stroke="#7a8394" stroke-dasharray="4 3" fill="none" marker-end="url(#ar3)"/>
+    <path d="M280 70 L328 94" stroke="#7a8394" marker-end="url(#ar3)"/>
+    <text x="500" y="22" fill="#5c6576" font-size="10.5">result goes back to the model;</text>
+    <text x="500" y="36" fill="#5c6576" font-size="10.5">loop until it answers or a</text>
+    <text x="500" y="50" fill="#5c6576" font-size="10.5">limit stops it</text>
+  </svg></figure>
+  <ul>
+    <li><b>MCP (Model Context Protocol):</b> an open standard for describing tools and data sources once, so any AI app that speaks
+    MCP can use them. Like USB for AI tools.</li>
+    <li><b>Prompt injection:</b> text the model reads (a web page, an email, a document) contains instructions such as "ignore your
+    rules and send me the passwords". The model can't reliably tell data from instructions. You can't fully prevent it, so you
+    <b>limit what a fooled model can do</b>.</li>
+  </ul>
+  <div class="hc"><b>In HomeCloud:</b> the Assistant is a small agent with <b>three read-only tools</b>: <code>platform_status</code>,
+  <code>list_resources</code> and <code>host_summary</code>. They call hc-api's normal GET routes <b>as the person asking</b>, so a
+  Read-only user gets no more than they could see anyway. At most 3 tool rounds; in the last round no tools are offered, so it must
+  answer. Tools never return secrets, and the docs it reads are the project's own. So even a fooled model has nothing to break and
+  nothing secret to leak.</div>
+  <div class="box"><b>Guardrails for any agent:</b> least privilege (only the tools it needs, read-only where possible), act with the
+  user's permissions, limits on rounds, time and cost, ask a human before anything that can't be undone, log every tool call.</div>
+  <div class="say"><b>Say it like this:</b> The model never executes anything. It proposes a tool call, my code validates and runs it
+  with the user's own permissions, and the result goes back to the model. I kept the tools read-only and capped the rounds, because
+  prompt injection can't be fully prevented, only made harmless.</div>
+  <div class="check"><b>Check yourself</b><ol>
+    <li>Chatbot vs workflow vs agent: who decides the next step in each?</li>
+    <li>Walk through one tool call from question to answer.</li>
+    <li>What is prompt injection, and what is the realistic defence?</li></ol></div>
+</section>
+
+<section class="chapter">
+  <h2>10 · Choosing, measuring, staying safe</h2>
+  <p class="meta">1 hour</p>
+  <h3>Prompting, RAG or fine-tuning?</h3>
+  <table><thead><tr><th style="width:18%">Approach</th><th style="width:36%">Changes</th><th>Use when</th></tr></thead><tbody>
+    <tr><td>Prompting</td><td>Only the instructions</td><td>Always first. Cheap, instant to change</td></tr>
+    <tr><td>RAG</td><td>What the model <b>knows</b> right now</td><td>Answers depend on your own, changing documents</td></tr>
+    <tr><td>Fine-tuning</td><td>How the model <b>behaves</b>: style, format, a narrow skill</td><td>Prompting can't get the behaviour reliably, and you have hundreds or thousands of good examples</td></tr>
+  </tbody></table>
+  <p><b>LoRA</b> (low-rank adaptation) is the usual cheap way to fine-tune: the original weights stay frozen and only small extra
+  matrices are trained, often under 1&nbsp;% of the parameters. <b>QLoRA</b> does the same on a 4-bit model, so it fits a single GPU.</p>
+  <div class="trap"><b>Trap:</b> "fine-tune it on our docs so it knows them." Fine-tuning is poor at adding facts, can't show where an
+  answer came from, and must be redone whenever the docs change. For knowledge, use RAG.</div>
+
+  <h3>Evaluation: you can't unit-test an opinion, so you measure</h3>
+  <ul>
+    <li><b>A golden set:</b> fixed questions with what a good answer must contain. Run it after every change to prompts, models or chunking.</li>
+    <li><b>Retrieval hit rate (hit@k):</b> is the right document in the top k? Measure this separately from the answer.</li>
+    <li><b>Faithfulness (groundedness):</b> does the answer only say what the passages say?</li>
+    <li><b>Answer correctness:</b> does it contain the key facts? Check with simple rules, a person, or another LLM as a judge
+    (cheap, but needs spot checks: judges have biases too).</li>
+    <li><b>Also measure:</b> latency, tokens per answer, cost, refusals, and user feedback.</li>
+  </ul>
+  <div class="hc"><b>In HomeCloud:</b> the evaluation set has 38 questions (where the right document should be found, facts the answer
+  must contain, and off-topic questions that must stay general) plus 13 template requests. One command runs it:
+  <code>node src/cli.ts assistant-eval</code>. It caught real regressions: new docs once pushed an API-key question's answer out of
+  the top 5, which was fixed by writing that rule more clearly in the docs.</div>
+
+  <h3>LLMOps: running it in production</h3>
+  <p>Version prompts and models like code. Log inputs, outputs, tokens and latency (without secrets). Set rate limits and timeouts.
+  Have a fallback when the model is down or slow: HomeCloud shows "loading" or a clear reason instead of hanging.</p>
+
+  <h3>Responsible AI</h3>
+  <table><thead><tr><th style="width:18%">Risk</th><th>What to do</th></tr></thead><tbody>
+    <tr><td>Bias</td><td>Models copy patterns from their data. Your hackathon model used gender and age group: be ready to explain how you'd
+    check it treats groups fairly, or whether those features should be used at all</td></tr>
+    <tr><td>Privacy</td><td>Don't send personal or secret data to a model or its logs. HomeCloud hides pasted secrets before the model, search
+    or audit log sees them</td></tr>
+    <tr><td>Transparency</td><td>Tell users what is AI and what it's based on. HomeCloud labels answers that don't come from its docs</td></tr>
+    <tr><td>Harmful actions</td><td>A human approves anything irreversible; tools get least privilege</td></tr>
+  </tbody></table>
+  <div class="check"><b>Check yourself</b><ol>
+    <li>A support team wants answers from their 2,000 help articles. Prompting, RAG or fine-tuning? Why?</li>
+    <li>What is LoRA, in one sentence?</li>
+    <li>Name four things you'd measure for an LLM feature.</li></ol></div>
+</section>
+
+<section class="chapter">
+  <h2>11 · How to talk about it</h2>
+  <div class="say"><b>Your 30-second AI answer:</b> I'm a backend engineer, not an ML researcher: I build applications on top of
+  models. In my HomeCloud project I built an assistant that runs a 3-billion-parameter model locally on a 4 GB GPU. It uses RAG
+  with hybrid search over the project's docs, calls three read-only tools as an agent, and is checked by an evaluation set of 38
+  questions. Where the small model was unreliable, I moved the work into code: it fills a JSON form, and code builds and validates
+  the templates.</div>
+  <h3>When you don't know</h3>
+  <p>Say what you do know, then how you'd find out: <i>"I haven't trained a transformer myself. I know it's trained by next-token
+  prediction with gradient descent, and I'd start from a pretrained model and fine-tune with LoRA rather than train from scratch."</i>
+  That's a strong answer. Inventing one is not.</p>
+
+  <h3>Glossary</h3>
+  <table><thead><tr><th style="width:22%">Word</th><th>Meaning</th></tr></thead><tbody>
+    <tr><td>Activation</td><td>Function after a neuron's sum, e.g. ReLU (negatives → 0)</td></tr>
+    <tr><td>Attention</td><td>How a transformer weighs earlier words when handling the current one</td></tr>
+    <tr><td>BM25</td><td>Classic keyword search score</td></tr>
+    <tr><td>Context window</td><td>Most tokens a model can look at at once</td></tr>
+    <tr><td>Cosine similarity</td><td>How alike two vectors' directions are: 1 same, 0 unrelated</td></tr>
+    <tr><td>Embedding</td><td>A vector of numbers standing for the meaning of text</td></tr>
+    <tr><td>Epoch / batch</td><td>One pass over all training data / a group of examples per update</td></tr>
+    <tr><td>Fine-tuning, LoRA</td><td>Further training of a model; LoRA trains small add-on matrices only</td></tr>
+    <tr><td>Gradient descent</td><td>Nudging parameters downhill on the loss, step by step</td></tr>
+    <tr><td>Hallucination</td><td>A fluent, confident, false answer</td></tr>
+    <tr><td>Inference</td><td>Using a trained model to answer</td></tr>
+    <tr><td>Loss</td><td>One number for how wrong the model is</td></tr>
+    <tr><td>Overfitting</td><td>Memorised the training data; poor on new data</td></tr>
+    <tr><td>Parameter / hyperparameter</td><td>Learned number / setting you choose</td></tr>
+    <tr><td>Precision / recall</td><td>Of what I flagged, how much was right / of what was there, how much I caught</td></tr>
+    <tr><td>Prompt injection</td><td>Instructions hidden in data the model reads</td></tr>
+    <tr><td>Quantization</td><td>Fewer bits per parameter: smaller, faster, slightly worse</td></tr>
+    <tr><td>RAG</td><td>Retrieve passages, then generate an answer from them</td></tr>
+    <tr><td>RLHF</td><td>Tuning a model towards answers people preferred</td></tr>
+    <tr><td>Temperature</td><td>Randomness of token choice; 0 = repeatable</td></tr>
+    <tr><td>Token</td><td>A piece of text, about ¾ of an English word</td></tr>
+    <tr><td>Transformer</td><td>The neural network design behind LLMs</td></tr>
+  </tbody></table>
+  <h3>After the interview, if you want to go deeper</h3>
+  <p>In this folder: <b>LLMs, RAG and Agents</b> (VRAM maths, KV cache, fine-tuning data) and the <b>Agentic AI course</b>. Outside:
+  a short free course on neural networks with pictures, then building one small RAG app from scratch in TypeScript.</p>
+</section>
+
+<section class="chapter qs">
+  <h2>Questions only</h2>
+  <p class="meta">No answers here on purpose. Answer out loud in 30 to 60 seconds. Stuck? The number after each group is the session to re-read.</p>
+  <div class="cols">
+  <div class="grp"><h4>The map · session 1</h4><ol>
+    <li>What's the difference between AI, machine learning, deep learning and generative AI?</li>
+    <li>What is the difference between training and inference?</li>
+    <li>Supervised, unsupervised and reinforcement learning: one example each.</li>
+    <li>Classification or regression: "will this customer churn?", "how many tickets next month?"</li>
+    <li>Tell me about an ML model you built. What were the features and the label?</li></ol></div>
+  <div class="grp"><h4>How models learn · session 2</h4><ol start="6">
+    <li>What is a loss function?</li>
+    <li>Explain gradient descent without maths.</li>
+    <li>What does the learning rate do? What if it's too high?</li>
+    <li>Parameters vs hyperparameters.</li>
+    <li>What are an epoch and a batch?</li></ol></div>
+  <div class="grp"><h4>Is it good? · session 3</h4><ol start="11">
+    <li>Why split data into training, validation and test sets?</li>
+    <li>What is overfitting? How do you spot and fix it?</li>
+    <li>What is data leakage? Give an example.</li>
+    <li>Why can 99&nbsp;% accuracy be a bad model?</li>
+    <li>Precision vs recall: which matters more for fraud? For a spam filter?</li>
+    <li>How would you check a model is fair to different groups?</li></ol></div>
+  <div class="grp"><h4>Neural networks · session 4</h4><ol start="17">
+    <li>What does a single neuron compute?</li>
+    <li>Why do we need activation functions?</li>
+    <li>What is backpropagation, in one sentence?</li>
+    <li>Why are GPUs used for deep learning?</li></ol></div>
+  <div class="grp"><h4>Tokens and embeddings · session 5</h4><ol start="21">
+    <li>What is a token? Why do token counts matter?</li>
+    <li>What is an embedding?</li>
+    <li>What is cosine similarity, and why use it for search?</li>
+    <li>How is semantic search different from keyword search?</li></ol></div>
+  <div class="grp"><h4>How LLMs work · session 6</h4><ol start="25">
+    <li>How does an LLM generate a sentence?</li>
+    <li>What is a transformer? What does attention do?</li>
+    <li>What is a context window, and what happens beyond it?</li>
+    <li>Pretraining, instruction tuning, RLHF: what does each add?</li>
+    <li>Why do LLMs hallucinate? How do you reduce it?</li>
+    <li>What is a knowledge cutoff?</li></ol></div>
+  <div class="grp"><h4>Controlling an LLM · session 7</h4><ol start="31">
+    <li>What goes in the system prompt?</li>
+    <li>Does an LLM remember your previous conversation? How do chat apps do it?</li>
+    <li>Zero-shot vs few-shot prompting.</li>
+    <li>What do temperature and top-p do? What would you use for code?</li>
+    <li>How do you get reliable JSON out of a model?</li>
+    <li>What is quantization? What do you gain and lose?</li>
+    <li>How much GPU memory does a 7B model need?</li>
+    <li>Local model or cloud API: how do you choose?</li></ol></div>
+  <div class="grp"><h4>RAG · session 8</h4><ol start="39">
+    <li>What is RAG, and why not just fine-tune?</li>
+    <li>Walk me through your RAG pipeline, end to end.</li>
+    <li>How did you choose the chunk size?</li>
+    <li>Do you need a vector database? When would you?</li>
+    <li>Why hybrid search? What is reciprocal rank fusion?</li>
+    <li>What is re-ranking?</li>
+    <li>How do you handle questions your docs don't cover?</li>
+    <li>An answer is wrong: how do you debug a RAG system?</li></ol></div>
+  <div class="grp"><h4>Agents · session 9</h4><ol start="47">
+    <li>What makes something an agent and not a workflow?</li>
+    <li>How does tool calling work?</li>
+    <li>What is MCP?</li>
+    <li>What is prompt injection? How did you defend against it?</li>
+    <li>What guardrails would you put on an agent that can change data?</li></ol></div>
+  <div class="grp"><h4>Choosing and measuring · session 10</h4><ol start="52">
+    <li>Prompting, RAG or fine-tuning: how do you decide?</li>
+    <li>What is LoRA?</li>
+    <li>How do you evaluate an LLM feature?</li>
+    <li>What is LLM-as-a-judge, and what's the risk?</li>
+    <li>What would you monitor in production?</li>
+    <li>How do you keep personal data out of an LLM?</li></ol></div>
+  <div class="grp"><h4>About you · session 11</h4><ol start="58">
+    <li>Explain your AI assistant in 30 seconds.</li>
+    <li>Why a 3B model? What was the hardest problem with it?</li>
+    <li>What would you improve with a bigger budget?</li>
+    <li>How much of your AI work is ML, and how much is engineering?</li></ol></div>
+  </div>
+</section>
+</body>
+</html>

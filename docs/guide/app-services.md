@@ -78,8 +78,10 @@ are held in memory: if hc-sqs restarts, waiting messages are lost. The queues th
 Apps in a VPC with endpoints on use `http://sqs.home.internal`. On the laptop:
 
 ```powershell
-aws sqs list-queues --region home-1 --endpoint-url http://127.0.0.1:9324
+aws sqs list-queues --region home-1 --endpoint-url http://127.0.0.1:9324 --profile homecloud-api
 ```
+
+Any saved profile works: the queue server doesn't check the key, but the aws CLI needs one to sign the request.
 
 ## Topics: publish once, deliver to many
 A HomeCloud topic (AWS: SNS) delivers one message to all its subscriptions. Create it on the **Topics** page, press

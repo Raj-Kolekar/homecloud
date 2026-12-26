@@ -145,9 +145,9 @@ export function Bar({ ratio, tone, height = 6, className = '' }: { ratio: number
 export const TIPS: Record<string, { title: string; body: string; aws: string }> = {
   meter: { title: 'Resource meter', body: 'RAM used by the laptop compared with the limit HomeCloud keeps for your workloads. Launches are blocked before you run out.', aws: 'Service quotas' },
   platform: { title: 'Platform services', body: 'The parts that run HomeCloud itself. If one is down, your workloads keep running; only management pauses.', aws: 'AWS control plane' },
-  battery: { title: 'Battery = UPS', body: 'The laptop battery keeps everything running through a power cut. Eco mode turns on by itself when mains power is lost.', aws: 'Multi-AZ power' },
+  battery: { title: 'Battery = UPS', body: 'The laptop battery keeps everything running through a power cut, until it is empty. Create a "Running on battery" alarm so your phone tells you when mains power is lost.', aws: 'Multi-AZ power' },
   limits: { title: 'Workload limits', body: 'The most RAM and CPU your instances and services may use together. HomeCloud refuses launches that would go over.', aws: 'Service quotas / EC2 limits' },
-  agent: { title: 'hc-agent', body: 'A small program on Windows that reads the real hardware (WSL2 only sees its own VM) and sends it here every 2 seconds.', aws: 'SSM Agent' },
+  agent: { title: 'hc-agent', body: 'A small program on Windows that reads the real hardware (WSL2 only sees its own VM) and sends it here: every 2 seconds while a Console is open, every 10 seconds otherwise.', aws: 'SSM Agent' },
   desired: { title: 'Desired vs actual', body: 'You say what you want; the control plane keeps reality matching it and repairs anything that drifts.', aws: 'ECS desired count' },
 };
 

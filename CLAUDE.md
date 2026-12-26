@@ -2,7 +2,7 @@
 
 Self-hosted "mini-AWS" on one always-on laptop, **v2**: HomeCloud is its own cloud. hc-api control plane + Console UI
 (VPCs, instances/services, buckets, logs/metrics, hardware), plus on/off AWS CloudFormation stacks (ADR-0004…0006).
-The v1 PDF (`../HomeCloud_Design.pdf`, outside the repo) is history. **Don't re-read it.**
+The v1 design PDF is history and is no longer kept next to the repo.
 
 ## Read in this order (cheap → detailed)
 1. `docs/02-tasks.md` — **current phase, what's done, what's next** (start here)
@@ -36,7 +36,8 @@ Each phase must end **demoable** (MVP first, grow later).
   in-process) · `src/aws/` = Phase 7 real AWS (SDK v3 behind `AwsApi`, account guard, stacks from `aws/cfn`, burst,
   costs) · `src/backup/` = Phase 8.1 encrypted backups to hc-backup (crypto, engine, drill, routes; restore = CLI) ·
   `src/updates/` + `apps/hc-updater` = Phase 8.2 self-update (CI images on ghcr.io, rollback) · `deploy/bundle.Dockerfile` ·
-  `src/assistant/` = Phase 9 Assistant (ADR-0010: Ollama client, docs index in SQLite, chat with gate/tools, eval set;
+  `src/assistant/` = Phase 9 Assistant (ADR-0010: Ollama client, docs index in SQLite, chat with gate/tools, eval set, `stackwriter.ts` builds and checks
+  stack templates, `answers.ts` checks `hc` commands and hides pasted secrets;
   `hc-ai` runs with the compose profile `ai`; Console: pages/Assistant.tsx, components/HelpChat.tsx + assistant-chat.tsx) ·
   `src/auth/access.ts` = Phase 10 users/roles/invites (ADR-0011; Read-only rule in `viewerRefusal`) · `src/auth/devices.ts` = one row per browser (`hc_device` cookie only identifies it, never signs in) · `src/compute/dns.ts`
   + `autoscaling.ts` and `src/backup/logarchive.ts` = Phase 10 (ADR-0012) · `src/ops/` = 12-hourly health sweep (safe
@@ -49,7 +50,7 @@ Each phase must end **demoable** (MVP first, grow later).
   `HC-VPC` therefore owns the "nothing new comes in from outside the VPC" guard. Keep that rule when changing `rules.ts`
 - Secure values (SecureString, secrets, API-key secrets) never reach SQLite in plain text: always through `Kms.seal/open`
 - Auth doors: local agent bearer token (`/v1/agent/*`, `/v1/netd/*`), Console session, SigV4 API keys (only `/v1/stacks` + read-only lists, `/aws`), in-process
-  `x-hc-internal` (stack engine), `/vpce/*` (hc-lb header), `/v1/auth/invite/*` (public, token = key, rate-limited).
+  `x-hc-internal` (stack engine), `/vpce/*` (hc-lb header), `/v1/auth/invite/*` (public, token = key, rate-limited), `/share/<token>` (public file link, token = key, audited, not rate-limited).
   Roles (ADR-0011): a new route that only reads data contents must join `VIEWER_NO_READ`; a read-only POST must join
   `VIEWER_MAY_POST`, or Read-only users get 403. Don't widen a door without an ADR
 - Real AWS (Phase 7): personal account only, never the work account; nothing calls AWS unless the key's account equals

@@ -119,7 +119,7 @@
       <rect x="590" y="172" width="145" height="56" rx="8" fill="#1f2430" stroke="#1f2430"/><text x="662" y="195" text-anchor="middle" font-weight="600" fill="#fff">LLM on the GPU</text><text x="662" y="213" text-anchor="middle" font-size="10.5" fill="#cfd4dc">3B model, 4-bit</text>
       <line x1="160" y1="200" x2="198" y2="200" stroke="#555" marker-end="url(#a)"/><line x1="350" y1="200" x2="388" y2="200" stroke="#555" marker-end="url(#a)"/><line x1="550" y1="200" x2="588" y2="200" stroke="#555" marker-end="url(#a)"/>
       <rect x="390" y="250" width="160" height="56" rx="8" fill="#fff" stroke="#999"/><text x="470" y="273" text-anchor="middle" font-weight="600">Tools (read-only)</text><text x="470" y="291" text-anchor="middle" font-size="10.5">platform status, lists</text>
-      <rect x="200" y="250" width="150" height="56" rx="8" fill="#eef8ee" stroke="#3f9142"/><text x="275" y="273" text-anchor="middle" font-weight="600">Answer</text><text x="275" y="291" text-anchor="middle" font-size="10.5">with sources cited</text>
+      <rect x="200" y="250" width="150" height="56" rx="8" fill="#eef8ee" stroke="#3f9142"/><text x="275" y="273" text-anchor="middle" font-weight="600">Answer</text><text x="275" y="291" text-anchor="middle" font-size="10.5">from those chunks</text>
       <path d="M662,228 C662,265 600,278 552,278" fill="none" stroke="#555" stroke-dasharray="4 3" marker-end="url(#a)"/>
       <path d="M552,290 C600,300 690,280 690,230" fill="none" stroke="#555" stroke-dasharray="4 3" marker-end="url(#a)"/>
       <line x1="588" y1="215" x2="352" y2="270" stroke="#555" marker-end="url(#a)"/>
@@ -180,7 +180,7 @@
 
   <div class="box red"><b>Hallucination:</b> because the model always produces <i>likely-sounding</i> text, it will
   confidently invent things it doesn't know (a fake ADR number, a wrong port). It has no built-in sense of "I'm not
-  sure". That single fact is why RAG (chapter 5) exists, and why the Assistant must cite its sources.</div>
+  sure". That single fact is why RAG (chapter 5) exists, and why the Assistant may answer only from the passages it is given.</div>
 
   <div class="box"><b>Knowledge cutoff:</b> a model knows nothing after its training data ends, and nothing about
   your private project at all. It has never seen HomeCloud. Everything it knows about HomeCloud must be given to it
@@ -225,7 +225,7 @@
     <tr><td>Phi-3.5 mini (3.8B)</td><td>~2.3 GB</td><td>Good reasoning for the size; a little bigger.</td></tr>
     <tr><td>nomic-embed-text</td><td>~0.3 GB</td><td>Not a chat model: makes embeddings (chapter 4). Small and fast.</td></tr>
   </table>
-  <p>We would pick by <b>measuring</b>: same 26 test questions (chapter 8) on each model, compare correctness and
+  <p>We would pick by <b>measuring</b>: the same test questions (chapter 8) on each model, compare correctness and
   speed. We expected roughly 15–30 tokens per second for a 3B model on this GPU; measured: 35 tokens/s.</p>
 
   <div class="box green"><b>Why local instead of a cloud API (ChatGPT, Claude, Bedrock)?</b> Privacy (HomeCloud's
@@ -234,8 +234,8 @@
   keep its job narrow and give it good context. Being able to explain this trade-off is a strong interview answer.</div>
 
   <div class="box amber"><b>Laptop budget:</b> the model's weights live in VRAM, but the Ollama process still uses
-  some system RAM (several hundred MB). HomeCloud's WSL VM is capped at 4.5 GB, so the Assistant's container is capped at 1.8 GB,
-  the model unloads after 10 idle minutes, and it answers one question at a time.</div>
+  some system RAM (several hundred MB). HomeCloud's WSL VM is capped at 4.5 GB, so the Assistant's container is capped at 3 GB (most of that is page cache the VM can take back),
+  the model unloads after 30 idle minutes, and it answers one question at a time.</div>
 </section>
 
 <!-- ================================================================== 4 -->
@@ -276,7 +276,7 @@
 
   <h3>Where to store the vectors</h3>
   <p>Big systems use a vector database (pgvector, Qdrant, Pinecone) with approximate-nearest-neighbour indexes
-  because they search millions of vectors. HomeCloud's docs make only about 180 passages: comparing a question
+  because they search millions of vectors. HomeCloud's docs make only about 380 passages: comparing a question
   against all of them is a few million multiplications, a millisecond or two. So the plan keeps vectors in the
   SQLite database hc-api already has: <b>no new service, no new RAM</b>. Being able to say "I chose the simplest
   thing that fits the scale, and I know when I'd switch" is exactly what interviewers look for.</p>
@@ -285,7 +285,8 @@
   <p>Embeddings can miss exact terms like <code>ADR-0005</code> or <code>hc-netd</code>. <b>Hybrid search</b> combines
   vector similarity with classic keyword search (BM25; SQLite has FTS5 for this). A <b>re-ranker</b> is a second,
   more careful model that re-orders the top 20 results and keeps the best 5. Both are upgrades to add if the
-  evaluation (chapter 8) shows retrieval misses.</p>
+  evaluation (chapter 8) shows retrieval misses. HomeCloud added hybrid search after exactly such a miss: BM25 scores
+  kept in memory (not FTS5), merged with the embedding ranking by Reciprocal Rank Fusion. A re-ranker is still open.</p>
 </section>
 
 <!-- ================================================================== 5 -->
@@ -297,7 +298,7 @@
   <h3>What the final prompt looks like</h3>
   <pre>SYSTEM: You are the HomeCloud Assistant. Answer ONLY questions about HomeCloud, using ONLY the
 context below. If the context does not contain the answer, say "I don't know from HomeCloud's
-docs." Cite sources as [ADR-0005] or [README]. Never invent commands, ports or file names.
+docs." Don't mention the context or source numbers. Never invent commands, ports or file names.
 
 CONTEXT:
 [ADR-0005 · Keep Windows, run HomeCloud in WSL2] Decision: Windows 11 Home stays on the laptop ...
@@ -323,7 +324,7 @@ USER: Why does HomeCloud run in WSL2 instead of installing Linux?</pre>
     <li><b>Retrieval gate</b>: if the best chunk's similarity is below a threshold, don't let the model use the docs or
     the tools. (HomeCloud first refused outright; it now gives a short general answer, labelled as not from its docs,
     with no tools.) This is deterministic code, so it can't be talked out of it.</li>
-    <li><b>Citations</b>: every answer lists the chunks used, so you (and an interviewer) can check it.</li>
+    <li><b>Recorded sources</b>: the chunks used for each answer are recorded, so the evaluation can check them. (HomeCloud's chat showed them under each answer at first; it no longer does.)</li>
   </ul>
 
   <h3>Common RAG failure modes</h3>
@@ -364,7 +365,7 @@ Model: "Yes, all 12 platform services report healthy. Traefik is the load balanc
     create, change or delete anything. This is least privilege, the same idea as IAM.</li>
     <li><b>Small, typed outputs</b>: return a short JSON summary, not a 10,000-token dump; it costs context and confuses
     small models.</li>
-    <li><b>A step limit</b> (e.g. at most 3 tool calls per question) so a confused model can't loop forever, the same
+    <li><b>A step limit</b> (HomeCloud: at most 3 rounds of up to 3 tool calls per question) so a confused model can't loop forever, the same
     rule as HomeCloud's reconcile loops.</li>
     <li><b>No secrets</b>: tools never return secret values, keys or passwords, so the model can never repeat them.</li>
   </ul>
@@ -423,9 +424,10 @@ Model: "Yes, all 12 platform services report healthy. Traefik is the load balanc
 
   <h3>The HomeCloud evaluation set (as built)</h3>
   <ul>
-    <li>26 questions: why-questions from the ADRs, how-questions from the phase plans and 6 off-topic questions
-    that must go to general mode ("write me a poem"). Results: right doc in the top 5 for 16/16 (12/16 on the first
-    run), 6/6 routed correctly, 15/18 answers with the key facts.</li>
+    <li>38 questions plus 13 template requests: why-questions from the ADRs, how-questions from the plans and the user guide,
+    2 questions about live state and 6 off-topic questions that must go to general mode ("write me a poem"). Results on
+    27 Dec: right doc in the top 5 for 28/28, 30/30 on-topic questions pass the gate, 6/6 off-topic ones routed correctly.
+    Answers with the key facts were last measured on 12 Dec, on the first set of 26 questions: 15/18.</li>
     <li>For each: the expected key facts and which document should be retrieved.</li>
   </ul>
 
@@ -463,7 +465,7 @@ Model: "Yes, all 12 platform services report healthy. Traefik is the load balanc
     <li><b>Trusted knowledge only</b>: the knowledge base is HomeCloud's own docs from the repo, not user uploads or logs.</li>
     <li><b>Same auth as the Console</b>: the chat endpoint sits behind the Console session with 2FA; rate-limited so
     nobody can tie up the GPU.</li>
-    <li><b>Output is text</b>: rendered as plain text in the Console, never as HTML, so a crafted answer can't run script (the same XSS lesson as the share-link fix).</li>
+    <li><b>Output is never HTML</b>: the Console draws the answer's Markdown as React elements, never as raw HTML, so a crafted answer can't run script (the same XSS lesson as the share-link fix).</li>
     <li><b>Runs locally</b>: questions and docs never leave the laptop.</li>
   </ul>
 
@@ -482,19 +484,19 @@ Model: "Yes, all 12 platform services report healthy. Traefik is the load balanc
 <section class="chapter">
   <h2>10 · The HomeCloud Assistant design</h2>
   <p class="lead">This chapter was written as the plan; it is now built (ADR-0010, Phase 9). The table below shows what was built.
-  Measured on the laptop: 35 tokens/s, 2.7 GB of VRAM, ~8 s per answer once loaded (a cold load takes ~42 s, so opening
+  Measured on the laptop: 35 tokens/s, 2.7 GB of VRAM, ~8 s per answer once loaded (a cold load takes ~33 s with the 3 GB cap, so opening
   the chat warms the model).</p>
 
   <table>
     <tr><th>Part</th><th>Choice</th><th>Why</th></tr>
-    <tr><td>Model server</td><td>Ollama in its own platform container <code>hc-ai</code> (compose profile <code>ai</code>, GPU, 1.8 GB cap, no published port), outside the workload limit</td><td>Simple HTTP API, runs quantized models on NVIDIA GPUs, unloads models when idle</td></tr>
-    <tr><td>Chat model</td><td>A 3B instruct model at 4-bit, chosen by the evaluation (e.g. Qwen2.5 3B or Llama 3.2 3B)</td><td>Fits in 4 GB VRAM with room for context; supports tool calling</td></tr>
+    <tr><td>Model server</td><td>Ollama in its own platform container <code>hc-ai</code> (compose profile <code>ai</code>, GPU, 3 GB cap, no published port), outside the workload limit</td><td>Simple HTTP API, runs quantized models on NVIDIA GPUs, unloads models when idle</td></tr>
+    <tr><td>Chat model</td><td>Qwen2.5 3B instruct at 4-bit (<code>qwen2.5:3b</code>); a second model was never compared</td><td>Fits in 4 GB VRAM with room for context; supports tool calling</td></tr>
     <tr><td>Embeddings</td><td>nomic-embed-text through Ollama</td><td>Small; also runs on the GPU</td></tr>
-    <tr><td>Vector store</td><td>A table in hc-api's SQLite; brute-force cosine search</td><td>About 180 passages need no vector database: no new container, no new RAM</td></tr>
-    <tr><td>Knowledge</td><td>README, CLAUDE.md, the v2 plan and phase plans, the task list and the ADRs (baked into the hc-api image; the explainers are not included)</td><td>Trusted, version-controlled; re-indexed when they change</td></tr>
+    <tr><td>Vector store</td><td>A table in hc-api's SQLite; brute-force cosine search</td><td>About 380 passages need no vector database: no new container, no new RAM</td></tr>
+    <tr><td>Knowledge</td><td>The user guide, README, CLAUDE.md, the v2 plan and phase plans, the task list, two runbooks and the ADRs (baked into the hc-api image; the explainers are not included)</td><td>Trusted, version-controlled; re-indexed when they change</td></tr>
     <tr><td>Tools</td><td>Read-only: <code>platform_status</code>, <code>list_resources</code> (instances, services, VPCs, subnets, buckets, volumes, alarms), <code>host_summary</code></td><td>Live answers without any power to change things</td></tr>
-    <tr><td>Agent loop</td><td>Own code in hc-api, max 3 tool calls, streams the answer</td><td>Small and explainable; no framework needed</td></tr>
-    <tr><td>Console</td><td>A chat panel with sources under each answer</td><td>Answers you can verify</td></tr>
+    <tr><td>Agent loop</td><td>Own code in hc-api, max 3 rounds of up to 3 tool calls, streams the answer</td><td>Small and explainable; no framework needed</td></tr>
+    <tr><td>Console</td><td>A chat panel with formatted answers; it says which tools were used (the passages used are recorded, not shown)</td><td>Answers that are easy to read</td></tr>
     <tr><td>Guards</td><td>Session + 2FA, rate limit, retrieval gate, one question at a time, timeouts</td><td>Security and the laptop's limited resources</td></tr>
   </table>
 
@@ -509,7 +511,7 @@ Model: "Yes, all 12 platform services report healthy. Traefik is the load balanc
   </ol>
   <div class="box green"><b>Resume line (once built and measured):</b> "Built a local RAG assistant with tool calling
   on a 4 GB consumer GPU (Ollama, 3B model at 4-bit): answers architecture questions about my platform from its own
-  docs with citations, uses read-only tools for live status, evaluated on a fixed question set." Only claim what you
+  docs, uses read-only tools for live status, evaluated on a fixed question set." Only claim what you
   measured.</div>
 </section>
 
@@ -520,19 +522,19 @@ Model: "Yes, all 12 platform services report healthy. Traefik is the load balanc
 
   <div class="qa"><div class="q">What is a large language model?</div><div class="a">A transformer neural network trained to predict the next token in text. Trained on huge amounts of text, then tuned to follow instructions. It generates an answer one token at a time.</div></div>
   <div class="qa"><div class="q">What is a token, and why does it matter?</div><div class="a">A piece of a word from the model's vocabulary, about ¾ of an English word. Context size, speed and API cost are all counted in tokens, so I keep prompts and retrieved context short.</div></div>
-  <div class="qa"><div class="q">What is RAG and why did you use it?</div><div class="a">Retrieval-Augmented Generation: search my own documents for the relevant pieces and put them in the prompt, so the model answers from them. The model has never seen my project, and RAG adds knowledge reliably, stays current when docs change, and lets me cite sources.</div></div>
+  <div class="qa"><div class="q">What is RAG and why did you use it?</div><div class="a">Retrieval-Augmented Generation: search my own documents for the relevant pieces and put them in the prompt, so the model answers from them. The model has never seen my project, and RAG adds knowledge reliably, stays current when docs change, and lets me see which passages an answer came from.</div></div>
   <div class="qa"><div class="q">RAG or fine-tuning?</div><div class="a">RAG for knowledge, fine-tuning for behaviour. Facts go in through retrieval; fine-tuning only if evaluation shows a behaviour problem like format or tool use.</div></div>
   <div class="qa"><div class="q">What are embeddings?</div><div class="a">Vectors that represent meaning; similar texts get vectors pointing the same way. I compare them with cosine similarity to find the chunks closest to the question.</div></div>
-  <div class="qa"><div class="q">Why no vector database?</div><div class="a">Only about 180 passages: brute-force cosine search over all of them takes milliseconds. A vector DB would add a service and RAM on a 7 GB laptop for no benefit. I'd switch at hundreds of thousands of chunks or when I need filtering at scale.</div></div>
+  <div class="qa"><div class="q">Why no vector database?</div><div class="a">Only about 380 passages: brute-force cosine search over all of them takes milliseconds. A vector DB would add a service and RAM on a 7 GB laptop for no benefit. I'd switch at hundreds of thousands of chunks or when I need filtering at scale.</div></div>
   <div class="qa"><div class="q">How do you fit a model on a 4 GB GPU?</div><div class="a">Quantization: 4-bit weights instead of 16-bit. Memory is roughly parameters × bytes per parameter, so 3B parameters at 4-bit is about 1.5 GB plus the KV cache and overhead. I measured the real VRAM use.</div></div>
   <div class="qa"><div class="q">What is an agent?</div><div class="a">An LLM in a loop that can call tools: it asks for a function call, my code runs it, returns the result, and the model continues. Mine has three read-only tools and a step limit.</div></div>
-  <div class="qa"><div class="q">How do you stop hallucinations?</div><div class="a">You can't fully. I reduce them with RAG, an instruction to say "I don't know", low temperature, citations the user can check, and an evaluation set that catches regressions.</div></div>
-  <div class="qa"><div class="q">How do you keep it on topic?</div><div class="a">A retrieval gate in code (0.61, measured): if a HomeCloud doc is similar enough, it answers from the docs with sources and may use the read-only tools; if not, it gives a short general answer, labelled as not from the docs, with no tools and no HomeCloud context. Questions about live state go to the tools either way. The model can't change which mode it's in: code decides, and code can't be talked around; prompts can.</div></div>
-  <div class="qa"><div class="q">What is prompt injection, and how did you handle it?</div><div class="a">Instructions hidden in user input or in data the model reads. There's no reliable prompt-level fix, so I limit impact: read-only tools, no secrets in context, trusted docs only, output rendered as text, auth and rate limits.</div></div>
-  <div class="qa"><div class="q">How do you know it works?</div><div class="a">A fixed evaluation set of about 30 questions: retrieval hit rate, correctness, refusal of off-topic questions, latency and VRAM. I run it after every change and when comparing models.</div></div>
+  <div class="qa"><div class="q">How do you stop hallucinations?</div><div class="a">You can't fully. I reduce them with RAG, an instruction to say "I don't know", low temperature, code that checks the commands and templates it writes, and an evaluation set that catches regressions.</div></div>
+  <div class="qa"><div class="q">How do you keep it on topic?</div><div class="a">A retrieval gate in code (0.61, measured): if a HomeCloud doc is similar enough, it answers from the docs and may use the read-only tools; if not, it gives a short general answer, labelled as not from the docs, with no tools and no HomeCloud context. Questions about live state go to the tools either way. The model can't change which mode it's in: code decides, and code can't be talked around; prompts can.</div></div>
+  <div class="qa"><div class="q">What is prompt injection, and how did you handle it?</div><div class="a">Instructions hidden in user input or in data the model reads. There's no reliable prompt-level fix, so I limit impact: read-only tools, no secrets in context, trusted docs only, output never rendered as raw HTML, auth and rate limits.</div></div>
+  <div class="qa"><div class="q">How do you know it works?</div><div class="a">A fixed evaluation set of 38 questions plus 13 template requests: retrieval hit rate, correctness, refusal of off-topic questions, latency and VRAM. I run it after every change and when comparing models.</div></div>
   <div class="qa"><div class="q">What are LoRA and QLoRA?</div><div class="a">LoRA trains small add-on matrices instead of all the weights, so the result is a small adapter. QLoRA does the same on a 4-bit base model to save memory, which makes fine-tuning possible on a single consumer GPU.</div></div>
   <div class="qa"><div class="q">Why run locally instead of using a cloud API?</div><div class="a">Privacy, no per-question cost, offline use, and it uses an otherwise idle GPU. The trade-off is a weaker model, which is why I keep its job narrow and feed it good context.</div></div>
-  <div class="qa"><div class="q">What would you do with more time or a bigger GPU?</div><div class="a">Hybrid search and a re-ranker if retrieval misses, a larger model, an LLM-as-judge in the evaluation, a LoRA adapter for answer style, and exposing the tools as an MCP server.</div></div>
+  <div class="qa"><div class="q">What would you do with more time or a bigger GPU?</div><div class="a">A re-ranker if retrieval misses (hybrid search is already built), a larger model, an LLM-as-judge in the evaluation, a LoRA adapter for answer style, and exposing the tools as an MCP server.</div></div>
   <div class="qa"><div class="q">How does temperature affect answers?</div><div class="a">It controls randomness. 0 is deterministic and best for factual Q&amp;A; higher values give more varied text. I use a low value.</div></div>
   <div class="qa"><div class="q">What's the context window, and what happens if you exceed it?</div><div class="a">The maximum tokens the model can consider at once. Beyond it, text must be cut. Large contexts also cost VRAM (KV cache) and speed, so I retrieve only the top few chunks.</div></div>
 </section>

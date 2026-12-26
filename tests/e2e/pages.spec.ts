@@ -3,11 +3,13 @@ import { test, expect, open, overflow } from './helpers.ts';
 
 const PAGES = ['overview', 'hardware', 'vpcs', 'subnets', 'sgs', 'instances', 'services', 'images', 'dns', 'settings', 'audit',
   // Added 2026-12-10
-  'volumes', 'logs', 'metrics', 'metrics/custom', 'metrics/explore', 'alarms', 'stacks', 'aws', 'backups', 'updates',
+  'volumes', 'logs', 'metrics', 'metrics/custom', 'metrics/explore', 'alarms', 'templates', 'aws', 'backups', 'updates',
   // Assistant + costs (added 2026-12-12)
   'assistant', 'costs',
   // Users, DNS, scaling (added 2026-12-12)
-  'users', 'scaling'];
+  'users', 'scaling',
+  // Missing until 2026-12-27 ('stacks' was not a page: it rendered the not-found card and still passed)
+  'buckets', 'kms', 'secrets', 'parameters', 'appconfig', 'queues', 'topics'];
 
 for (const view of PAGES) {
   test(`${view}: renders cleanly`, async ({ page, api }) => {

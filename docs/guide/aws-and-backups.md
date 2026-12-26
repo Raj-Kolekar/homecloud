@@ -102,8 +102,8 @@ docker exec -it hc-api node src/cli.ts backup-restore --run <id>
 ```
 
 The run is decrypted into `/data/restore/<id>/` inside hc-api, and the command prints the exact next steps: stop hc-api
-and hc-kms, swap in the database, the KMS keys and each volume, and start again. The current data is kept as
-`before-restore`. Bucket files are in the `buckets` folder there; upload them again yourself.
+and hc-kms, swap in the database, the KMS keys and each volume, and start again. The current database and KMS keys are
+kept as `before-restore`; a volume's current files are overwritten, so copy them first if you need them. Bucket files are in the `buckets` folder there; upload them again yourself.
 
 To bring back one deleted photo or file, use the bucket's **Recently deleted** list instead, if versioning was on. The
 whole plan for a new laptop is in `docs/runbooks/backup-and-recovery.md`.
@@ -138,7 +138,7 @@ token with only the scope `read:packages`.
 
 Press **Check now**, then **Update now**. HomeCloud saves a copy of its database, switches to the new version and checks
 that it is healthy. If not, it goes back to the old version by itself. The Console may be gone for about a minute; your
-instances and services keep running.
+instances and services keep running. The history list has **Go back**, which installs the version you had before.
 
 If the page says **older than yours**, GitHub hasn't finished building your newest commits yet (that takes a few minutes after
 a push), or they aren't pushed. HomeCloud never installs an older version over a newer one. Wait, then press **Check now**.

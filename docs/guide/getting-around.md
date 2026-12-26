@@ -107,8 +107,9 @@ per question, 90 seconds per answer. After
 30 idle minutes the model leaves memory, so the next question first shows "Loading the model".
 
 The first time, press **Download models** on the Assistant page (about 2.3 GB). If the page says the
-Assistant isn't running, start it in WSL:
+Assistant isn't running, read the line under it. A stopped hc-ai is started again by HomeCloud, or by you on **Hardware →
+Restart a platform service → hc-ai**. Only if its container doesn't exist, create it in WSL:
 
 ```bash
-docker compose -f stacks/console.yml --profile ai up -d hc-ai
+cd ~/homecloud && docker compose -f stacks/console.yml --profile ai up -d hc-ai
 ```

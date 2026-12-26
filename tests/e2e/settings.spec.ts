@@ -1,4 +1,4 @@
-// Settings: password form explains every problem; a wrong current password is shown on that field; sessions listed.
+// Settings: password form explains every problem; a wrong current password is shown on that field; devices listed.
 import { test, expect, open } from './helpers.ts';
 
 test('settings: password checks, wrong current password, this device listed', async ({ page }) => {

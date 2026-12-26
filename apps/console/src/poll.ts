@@ -37,7 +37,6 @@ export function usePoll(fn: (alive: Alive) => Promise<unknown> | void, ms: numbe
     document.addEventListener('visibilitychange', onVisible);
     void run();
     return () => { stopped = true; clearTimeout(timer); document.removeEventListener('visibilitychange', onVisible); };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps);
 
   return useCallback(() => runRef.current(), []);

@@ -41,6 +41,15 @@ a local username + scrypt password + TOTP, behind Tailscale (only the owner's de
 - Deleting a user also deletes their API keys and their open invites. Disabling or demoting an admin drops their open invites.
 - A Read-only owner's API keys work for the read-only `/v1` lists only; the `/aws` door refuses them (it serves secret values).
 
+## Update 2026-12-16 (later): Settings lists devices, not sessions
+- Settings listed every session, including ended ones, so one laptop showed as six "devices". Sessions stay as they are
+  (a new random token per sign-in, 30 min idle, 12 h at most), and a **device** was added on top: one row per browser and
+  user, recognised by a long-lived random cookie `hc_device` (stored hashed). The cookie only says "same browser as last
+  time"; it can't sign anyone in, and an unknown value is replaced, so nobody can choose one for someone else.
+- Signing in again on a browser ends its previous session. Devices can be renamed, signed out or removed, and drop off
+  after 30 unused days. Two new tables (`devices`, `session_devices`, migration 11), no ALTER, so the previous version
+  still runs on the database after a rollback. Code: `apps/hc-api/src/auth/devices.ts`.
+
 ## Consequences
 - The demo flow: Users & access → Invite user (Read-only, 1 day) → send the link → the interviewer joins, sets up an
   authenticator, looks around (a "Read-only access" banner explains greyed-out actions) → Disable when done.

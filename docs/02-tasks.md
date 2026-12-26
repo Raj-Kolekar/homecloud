@@ -1,6 +1,6 @@
 # 02 · Tasks & status (v2)
 
-**Status: Phase 10 built (2026-12-12).** Phases 0–10 built; Phase 10 = owner's list after the final review (users & roles, DNS records, Auto Scaling, log archive, alarm email, hybrid search) · Last updated: 2026-12-12
+**Status: Phases 0–10 built and deployed (database at migration 11).** Phase 10 = owner's list after the final review (users & roles, DNS records, Auto Scaling, log archive, alarm email, hybrid search). After it: the 12-hourly health check (2026-12-14), devices list, bucket folders, sign-in hardening · Last updated: 2026-12-27
 
 Legend: `[x]` done · `[ ]` todo · `[~]` in progress · 👤 = manual step (you) · 🤖 = repo/automation (Claude)
 How each phase is built: [v2/02-phase-plans.md](v2/02-phase-plans.md). Why: [v2/00-v2-plan.md](v2/00-v2-plan.md).
@@ -18,7 +18,7 @@ Decisions: ADR-0004 (v2), ADR-0005 (Windows + WSL2), ADR-0006 (hybrid AWS), ADR-
 | 7 | Hybrid AWS (CloudFormation on/off, costs) | burst EC2 joins home network; Stop; cost shown | ✅ built, AWS connected |
 | 8 | Extras: 8.1 backups · 8.2 updates · 8.3 photos (gallery, versioning, HEIC) | One demo per extra | ✅ built, deployed |
 | 9 | HomeCloud Assistant (local LLM on the GPU, RAG, tools, help chat) | Ask "why WSL2?" and get a cited answer | ✅ built, deployed, evaluated |
-| 10 | Users & roles (invites), DNS records, Auto Scaling groups, log archive, alarm email, hybrid search | Invite a Read-only user, then disable them; a service scales on CPU | 🟢 built + tested (👤 deploy: migration 10) |
+| 10 | Users & roles (invites), DNS records, Auto Scaling groups, log archive, alarm email, hybrid search | Invite a Read-only user, then disable them; a service scales on CPU | ✅ built, deployed (migrations 10–11, live since 2026-12-17) |
 
 UI design batches (Claude Design, history): **Batch 1** in `design/console-batch1/` set the look; later pages were built to the same
 tokens and components, so batches 2–5 weren't needed.
@@ -27,7 +27,7 @@ tokens and components, so batches 2–5 weren't needed.
 
 ## Do now (any time, independent of phases)
 - [ ] 👤 AWS: turn on **MFA for the root user**, and make sure the root user has no access keys
-- [ ] 👤 AWS: the **$10/month budget** (alerts at 50/80/100% actual + 100% forecast) is created by the `hc-guardrails` stack: deploy it
+- [x] 👤 AWS: the **$10/month budget** (alerts at 50/80/100% actual + 100% forecast) is created by the `hc-guardrails` stack: deployed (stack `UPDATE_COMPLETE`, checked 2026-12-27)
 - [x] 👤 GitHub repo `Raj-Kolekar/homecloud` created, `main` pushed, `dev` branch for work (2026-12-08)
 - [ ] 👤 Check whether the laptop has a free RAM slot (optional 16 GB upgrade, ADR-0005)
 
@@ -38,7 +38,7 @@ tokens and components, so batches 2–5 weren't needed.
 - [x] v2 plan, phase plans, ADR-0004…0006, UI design handoff copied to `design/console-batch1/`
 - [x] `scripts/windows/setup-host.ps1` (WSL enable, `.wslconfig`, power options, Update active hours, boot task, winget Tailscale + Node.js LTS), with `-DryRun`
 - [x] `scripts/windows/verify-host.ps1` (PASS/FAIL checks)
-- [x] `config/wsl/wsl.conf` (systemd on, default user)
+- [x] `config/wsl/wsl.conf` (systemd on; no default user set; Windows PATH not appended)
 - [x] Ansible: `host_profile: wsl`, WSL-aware OS assert, skip `power`/`firewall`/`tailscale` on WSL (those roles were removed 2026-12-15), networks → `hc-platform` + `hc-obs` (internal)
 - [x] `scripts/verify-host.sh` adapted for WSL. `stacks/smoke.yml` on `hc-platform`
 - [x] README quick start rewritten for Windows + WSL2
@@ -85,7 +85,7 @@ tokens and components, so batches 2–5 weren't needed.
 - [x] `create-admin` / `reset-password` / `reset-totp` / `list-users` / `delete-user` CLI · scrypt password + TOTP enrolment (QR) · session cookie, 30 min idle + 12 h max · single-use TOTP codes · login rate limit (5 tries / 15 min)
 - [x] Audit log for sign-ins and every change; CSRF header on every mutating request
 - [x] `/healthz`, `/v1/session`, `/v1/host`, `/v1/host/history`, `/v1/host/stream` (SSE), `/v1/host/power-profile`, `/v1/host/power`, `/v1/platform/health`, `/v1/platform/services/{name}/restart`, `/v1/cleanup`, `/v1/limits`, `/v1/audit`, `/v1/agent/*`
-- [x] Docker only through docker-socket-proxy (no EXEC, no SECRETS; volumes allowed from Phase 4). Clean up never removes `hc.id` containers or volumes
+- [x] Docker only through docker-socket-proxy (no EXEC, no SECRETS; volumes allowed from Phase 4). Clean up removes unused images and build cache only: never containers (since 2026-12-17) or volumes
 - [x] Tests: auth flow, CSRF, agent token, commands, limits (9)
 
 ### 1.D Console 🤖 (from `design/console-batch1/README.md`)
@@ -94,7 +94,7 @@ tokens and components, so batches 2–5 weren't needed.
 - [x] Shell: sidebar (collapsible, phase tags), top bar (3 breakpoints, RAM/CPU/Disk meter, Tailscale chip, theme, account menu), command palette (Ctrl K), mobile drawer + bottom tabs
 - [x] Pages: Login (password → QR enrolment → code) + session-expired, Overview (health strip, cards with "Phase N" empty states, CPU/RAM charts 15m/1h/24h, recent activity), Hardware (7 live tiles, Eco mode, power mode, Clean up, restart service, workload limits, danger zone), Audit log, placeholders
 - [x] Design changes for Windows applied (wording, 2.5 GB limit, no SSO copy, BIOS charge limit read-only)
-- [ ] SlideOver, CidrInput: built with the pages that need them (Phase 2)
+- [x] SlideOver, CidrInput: built with the pages that need them (Phase 2)
 - [x] Palette v2 + polish after your review (indigo accent, proper light theme, icon tiles, gradient charts) · top-bar meter overflow fixed · checked at 1280/1366/1440/1536/1920 px, both themes, no overflow (ADR-0004)
 
 ### 1.E Deploy 🤖 + 👤
@@ -201,7 +201,7 @@ Plan: [v2/02-phase-plans.md › Phase 5](v2/02-phase-plans.md).
 - [ ] 👤 Run the `tailscale serve --https=10443` line (or setup-host.ps1) and subscribe in the ntfy app (Settings → Alerts)
 - [x] Console: Logs (histogram, live tail), Metrics (dashboard + explorer), Alarms (preview chart, history), Audit log filters, bell, Settings → Alerts
 - [x] Unit tests (alarm state machine, evaluator, metrics text) · exit demo: metrics, logs, alarm → ntfy push → OK again
-- [ ] 👤 Your demo · Playwright for Phases 4–5 + Settings (when you ask)
+- [ ] 👤 Your demo (Playwright for Phases 4–5 + Settings exists: `tests/e2e/app-services.spec.ts`, `settings.spec.ts`)
 - [x] Phase 5 explainer PDF
 
 ## Phase 6: App services + Templates + CLI (built 2026-12-10, deployed; 👤 demo open)
@@ -218,7 +218,7 @@ Explainer: [HomeCloud-Phase6-Explained.pdf](explainers/HomeCloud-Phase6-Explaine
 - [x] API keys (IAM-lite, scopes stacks/ssm/secretsmanager/read, SigV4 verify) · `/aws` door: ssm + secretsmanager JSON, SNS Publish
 - [x] Postgres 17.6 + Ollama 0.13 (GPU) + "GPU check" in the image catalog · `g.small` size (NVIDIA DeviceRequests, max 3 GPU workloads)
 - [x] Checked against the real images (throwaway containers): KMS 7/7, SQS 11/11, Traefik vpce route + :80 as non-root
-- [x] Deploy Phase 6 (DB migrations 6–7 ran; the live DB is at migration 9 since 2026-12-12)
+- [x] Deploy Phase 6 (DB migrations 6–7 ran; the live DB is at migration 11 since 2026-12-17)
 - [ ] 👤 Demo A
 - [x] GPU in Docker: verified 2026-12-12 (NVIDIA Container Toolkit 1.20, `nvidia` runtime; hc-ai runs on the GTX 1650 Ti)
 
@@ -237,7 +237,7 @@ Explainer: [HomeCloud-Phase7-Explained.pdf](explainers/HomeCloud-Phase7-Explaine
 - [x] hc-api `src/aws/`: account guard, stacks with change sets + events + delete (dependency order, guardrails read only), burst start/stop + 23:00 auto-stop, Tailscale key → SSM, costs once a day (refresh ≤ 1/hour); no DB migration
 - [x] Console: AWS page, Costs page, Overview cards, `burst-1` in Instances (ap-south-1); checked in the browser on the test stack
 - [x] Tests (fake AWS account, 5 new; 70/70), hc-api image build checked, docs, Phase 7 explainer PDF
-- [ ] 👤 Personal account: root MFA; deploy `hc-guardrails` in the console; create the `homecloud` access key; `scripts/aws-credentials.sh`
+- [x] 👤 Personal account: `hc-guardrails` deployed, `homecloud` access key created, `scripts/aws-credentials.sh` run (hc-api reaches AWS as `homecloud`, checked 2026-12-27). Root MFA is the owner's to confirm (see "Do now")
 - [ ] 👤 Demo: network → Tailscale key → burst → Start → ping → Stop → Costs
 
 ## Phase 8: Extras, one at a time
@@ -249,15 +249,15 @@ Menu: [v2/02-phase-plans.md › Phase 8](v2/02-phase-plans.md). Picked first (20
 - [x] Nightly 02:00 (6 h catch-up) + one retry, push + audit on failure, metric; restore drill; `backup-list` / `backup-restore` CLI
 - [x] Guardrails: S3 access to `hc-backup-*/homecloud/*` only for the homecloud user (cfn-lint clean)
 - [x] Console Backups page (checked in the browser on the test stack); 3 new tests (73/73); ADR-0008; explainer PDF
-- [ ] 👤 Update `hc-guardrails` in the AWS console, deploy `hc-backup`, set the passphrase, run a backup + drill
+- [ ] 👤 Set the backup passphrase, then run a backup + drill. `hc-guardrails` is updated and `hc-backup` is deployed, but **no backup has run yet** because no passphrase is set (checked 2026-12-27)
 
-### 8.2 Updates from the Console (built 2026-12-10, 👤 bootstrap open) · [ADR-0009](adr/0009-self-update-from-ci-images.md) · [explainer](explainers/HomeCloud-Phase8-Updates-Explained.pdf)
+### 8.2 Updates from the Console (built 2026-12-10, in use since 2026-12-17) · [ADR-0009](adr/0009-self-update-from-ci-images.md) · [explainer](explainers/HomeCloud-Phase8-Updates-Explained.pdf)
 - [x] CI publishes hc-api / console / hc-netd / hc-updater / bundle to ghcr.io (sha + branch tags, revision + migrations labels)
 - [x] `hc-updater`: check, apply (snapshot, compose up, health check, rollback), history, self-replace last
 - [x] hc-api: GitHub token (KMS-sealed), status/check/apply routes, nightly window, migration guard, `snapshot-db` CLI, `/healthz` reports migrations
 - [x] Console Updates page (checked in the browser with a fake updater); 5 new tests (78/78); images built in a scratch copy; docs; explainer
 - [x] One last manual deploy (hc-updater runs)
-- [ ] 👤 Create the read-only GitHub token, paste it in Updates
+- [x] 👤 Create the read-only GitHub token, paste it in Updates (nightly check runs at 03:30 on the `dev` channel)
 
 ---
 
@@ -278,7 +278,7 @@ Menu: [v2/02-phase-plans.md › Phase 8](v2/02-phase-plans.md). Picked first (20
 - [x] `/v1/assistant/*`: status, one-click setup (pulls `qwen2.5:3b` + `nomic-embed-text`), streamed chat (SSE) with sources, off-topic gate, 3 read-only tools (platform health, resource lists, host), guards (1 at a time, 20 per 10 min, 90 s, 600 tokens)
 - [x] Console: AI → Assistant (setup with progress, chat, citations, sources, tool chips, stop, starters)
 - [x] Tests with a fake Ollama (setup, citations, the gate routing to docs or general mode, tool call, page context); fake also in the e2e stack
-- [x] Evaluation set (26 questions) + `node src/cli.ts assistant-eval [--answers]`
+- [x] Evaluation set (38 questions + 13 template requests since 2026-12-16; 26 questions at first) + `node src/cli.ts assistant-eval [--answers]`
 - [x] Deployed (2026-12-12): hc-ai image 5.8 GB, models 2.2 GB; 181 passages from 15 docs
 - [x] Measured on the GTX 1650 Ti: both models 100 % on the GPU, 2.7 GB of 4 GB VRAM; qwen2.5:3b **35 tokens/s** (prompt 75 tokens/s); ~8 s per answer; hc-ai 1.27 GB RAM while loaded (then: cap 1.8 GB, unload after 10 idle min; since 2026-12-12: cap 3 GB, 30 min)
 - [x] Evaluation (first run): right doc in top 5 for 12/16, answers with the expected facts 15/18; weakest on-topic 0.652 vs strongest off-topic 0.565 → `AI_GATE` 0.61
@@ -298,7 +298,7 @@ v1 phases were: 1 cloudflared/Traefik/Keycloak/Postgres/Valkey/MinIO/NATS · 2 S
   aborted when the chat closes, server stops generating when the browser disconnects, setup double-click, HEIC decoder
   memory freed on failure + idle shutdown, thumbnail backfill queue dropped when leaving the gallery, thumbnails only
   for files that exist, fenced code not read as headings
-- [x] Healthchecks for hc-docker-proxy, hc-netd, hc-vector (every service now has one); proxy read-only; nginx images
+- [x] Healthchecks for hc-docker-proxy, hc-netd, hc-vector (every service now has one); proxy not read-only (its entrypoint writes haproxy.cfg; it crash-looped), `no-new-privileges` kept; nginx images
   pinned to 1.29.8; nginx re-resolves hc-api (no 502 after redeploys); THIRD_PARTY_NOTICES.md
 - [x] Docs: README, CLAUDE.md, ADR-0010 and this list brought up to date; interview guide in `explainers/`
 - [x] Assistant cold start (found live 2026-12-12: "Stopped" on the first question after a quiet spell): warm-up when the
@@ -320,7 +320,8 @@ v1 phases were: 1 cloudflared/Traefik/Keycloak/Postgres/Valkey/MinIO/NATS · 2 S
 - [x] Assistant hybrid search (BM25 + embeddings, RRF); eval set + 2 crash-loop questions
 - [x] Interview template `templates/interview-demo.yaml` (three tiers, SG chain, secret, volume, alarms → topic)
 - [x] Runbook: `docs/runbooks/backup-and-recovery.md` (AWS strategy per data kind, HomeCloud mapping, setup, new-laptop DR)
-- [ ] 👤 Deploy (migration 10: new tables only) · redeploy hc-guardrails · verify SES addresses · Backups: tick every
+- [x] 👤 Deploy (migrations 10–11) · redeploy hc-guardrails · verify SES addresses (report emails arrive)
+- [ ] 👤 Backups: tick every
   volume/bucket, passphrase, drill, log archive on (runbook §3)
 - [ ] Later: OIDC sign-in (Authorization Code + PKCE) mapped onto the same roles (ADR-0011)
 - [x] Assistant, found live (2026-12-12): hc-ai lost the GPU inside WSL and ran the model on the CPU, stalling the VM
@@ -356,9 +357,30 @@ v1 phases were: 1 cloudflared/Traefik/Keycloak/Postgres/Valkey/MinIO/NATS · 2 S
 
 ## Ops: 12-hourly health check (2026-12-14, owner request) · [runbook](runbooks/health-sweep.md)
 - [x] hc-api sweep at 00:00 / 12:00 IST: platform containers (state, healthcheck, crashes since last sweep, OOM),
-  platform checks, error-like log lines; safe restarts only (not hc-api / hc-ai / crash loops, ≤ 3 per container a day), validated
+  platform checks (Docker, hc-agent, hc-netd, hc-lb, Console, and internet names when AWS is connected), error-like log lines; safe restarts only (not hc-api / hc-ai / crash loops, ≤ 3 per container a day), validated
 - [x] Fix log (settings JSON, no migration) with signature counts; 3rd time in 7 days = escalated (ntfy + "NEEDS YOU"), `ops-clear`
 - [x] Report email through SES (same switch/addresses as alarm email); fallback when the Claude run doesn't report
 - [x] `ops-*` CLI, `scripts/ops/deploy-local.sh` (fast-forward only, refuses new migrations, rolls back), hc-guardrails `SesIdentity`
 - [x] Claude scheduled task `homecloud-health-check` (00:10 / 12:10), prompt in `runbooks/health-sweep-task-prompt.md`
-- [ ] 👤 SES: verify your address, update hc-guardrails with `SesIdentity`, turn on email in Settings, send a test (runbook)
+- [x] 👤 SES: address verified, hc-guardrails updated, email on in Settings (reports arrive twice a day since 2026-12-23)
+- [x] Found live 2026-12-20…23: after some boots no container could look up internet names (Docker started before WSL's
+  name server), so email, AWS and update calls failed while every container looked healthy. Docker now waits for the name
+  server (`config/wsl/docker-wait-dns.conf`, installed by `setup-host.ps1`); new health item "internet names"
+  (`src/ops/dnscheck.ts`). hc-updater has no internet lookup by design (internal network): the task prompt says so
+- [x] hc-sqs runs as the image's own user (`1001:0`): queues survive a restart · `.wslconfig` `guiApplications=false`
+  (WSLg's desktop helper crashed every ~105 s, 139 MB per dump)
+- [x] Alarm kind "Running on battery" (5 minutes on battery), next to "Battery low" (2026-12-27: the laptop ran flat on 7 of
+  8 nights; "Battery low" only fires in the last half hour)
+
+## After Phase 10: smaller features and fixes (2026-12-14 … 2026-12-27)
+- [x] Sign-in hardening (2026-12-14): wrong 2FA codes lock for 15 min, doubling up to 24 h, with a phone push; nginx always
+  passes the peer address (a client-sent `CF-Connecting-IP` reopened H1)
+- [x] Emails as readable HTML with a plain-text fallback (`src/email.ts`): health report, alarms, test
+- [x] Settings → Your devices: one row per browser (`hc_device` cookie, tables `devices` + `session_devices`, migration 11,
+  `src/auth/devices.ts`); rename, sign out, remove; ended sessions no longer listed; dropped after 30 unused days
+- [x] Buckets: create and delete folders; the object count leaves out thumbnails, previews, saved copies and empty folders
+- [x] Pushes, emails and share links never use `127.0.0.1` as the Console address (`src/console-url.ts`)
+- [x] Smaller fixes: encrypted parameters shown correctly, `hc` accepts secrets starting with "-", stacks with a database
+  can be deleted, VPC endpoints use the real subnet network names, one reachability answer
+- [x] Docs checked against the code end to end (2026-12-27): user guide, README, this file, ADRs, runbooks, explainers.
+  Eval re-run the same day: right doc in the top 5 for 28/28, gate 30/30 on-topic and 6/6 off-topic

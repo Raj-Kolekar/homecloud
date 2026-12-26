@@ -23,7 +23,7 @@
     "When the laptop is not enough: real AWS, safely": "When the laptop is not enough, it bursts to my real A W S account, through a least privilege I A M user, and a ten dollar budget guard. My wallet insisted.",
     "Costs and budget at a glance": "Costs are read once a day, because every Cost Explorer call costs one cent. Yes, I checked.",
     "It updates itself, with a safety net": "And it updates itself from GitHub, checks its own health, and rolls back if anything breaks.",
-    "Built on an unused laptop": "All of this, on a laptop that was collecting dust. Eighty plus unit tests, and a written decision for every choice.",
+    "Built on an unused laptop": "All of this, on a laptop that was collecting dust. More than a hundred and fifty unit tests, and a written decision for every choice.",
     "What’s next?": "Next up: public apps, and a meter that tells me what all this would cost on A W S. Thanks for watching!"
   }
 }

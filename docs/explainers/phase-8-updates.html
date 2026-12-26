@@ -72,10 +72,11 @@
       <li><b>5</b>Your one-time setup, and how we proved it</li>
     </ol>
   </div>
-  <div class="foot">Phase 8.2 built and tested · ADR-0009 · images built in a scratch copy · your one-time setup pending</div>
+  <div class="foot">Phase 8.2 built and tested · ADR-0009 · images built in a scratch copy · in use (status 2026-12-27)</div>
 </section>
 
 <section>
+  <p style="border:1px solid #d97706;background:#fffbeb;color:#78350f;border-radius:8px;padding:10px 14px;font-size:13.5px"><b>Status note (2026-12-27):</b> this explainer is a snapshot written when Phase 8.2 was finished, so "what comes next" sections describe the plan at that time. Today (2026-12-27) Phases 0–10 are built and deployed (the database is at migration 11), and a health sweep runs every 12 hours and emails a report. Updates are in use: a check every night, installing from the dev branch. Since 17 Dec a version older than the running one is never installed. For the current state see <code>docs/02-tasks.md</code> and the interview guide.</p>
   <h2>How to read this</h2>
   <p class="lead">Until now, every change reached the laptop by hand: <code>git pull</code> and a rebuild in WSL. From now on, GitHub
   builds and tests each version, and the Console's <b>Updates</b> page installs it, with a health check and an automatic way back.</p>
@@ -132,6 +133,7 @@
     <tr><td>Database changes need your click</td><td>A version that adds database migrations never installs by itself; you tick "includes database changes" and press Update (a copy of the database is saved first)</td></tr>
     <tr><td>Automatic rollback</td><td>Unhealthy after switching → back to the previous version</td></tr>
     <tr><td>Only known versions</td><td>The Console can install only what the last check found, or a version installed before (going back)</td></tr>
+    <tr><td>Never back in time</td><td>A version older than the one running, or behind the database, is never offered and never installed at night. Images carry their commit time, and the updater compares it with what really runs (since 17 Dec, after an older build replaced a newer local one)</td></tr>
     <tr><td>A small, locked-down updater</td><td>It holds the Docker socket (deploying needs it), but has no open port, sits on an internal network, answers only hc-api with a secret token, and takes nothing but a commit id as input</td></tr>
     <tr><td>Read-only token, encrypted</td><td>The GitHub token can only read packages; HomeCloud stores it KMS-encrypted and the updater deletes its login after each use</td></tr>
   </table>

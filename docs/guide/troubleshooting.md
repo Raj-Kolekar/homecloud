@@ -19,7 +19,7 @@ For HomeCloud parameters and secrets, the aws CLI needs an API key saved in a pr
 - **Unknown access key ASIA… or AKIA…:** the command used a real AWS key. Add `--profile homecloud-api`.
 - **Unknown access key GK…:** that's a bucket's access key, only for `aws s3`. Use an API key (`HCAK…`) from **Settings → API
   keys**.
-- **Parameter … does not exist:** check the name on the **Parameters** page.
+- **Parameter … does not exist:** check the name on the **Parameter Store** page.
 - **The value is a long unreadable text:** it's a SecureString, still encrypted. Add `--with-decryption`. HomeCloud has no
   separate KMS permissions: a key with the `read` or `ssm` scope may decrypt.
 
@@ -185,6 +185,9 @@ The dots on the HomeCloud **Overview** page show the health of its parts.
 - **hc-agent** degraded or down: the Windows task `HomeCloud-Agent` isn't reporting.
 - **hc-netd** down: new firewall rules aren't applied. Restart it on the **Hardware** page.
 - **hc-lb** down: services can't be opened in the browser. Restart it there too.
+- **console** down: the website container isn't answering. Restart `hc-console` there too.
+- **internet names** Slow: HomeCloud can't look up internet names, so email, AWS and backups stop. See "I get no
+  emails" below. This dot only shows when AWS is connected.
 
 Bucket storage, metrics, logs, KMS and queues show their state on their own pages, for example "KMS (hc-kms) is not
 answering". Restart `hc-kms`, `hc-sqs`, `hc-garage`, `hc-metrics` or `hc-logs` on the **Hardware** page under "Restart a
@@ -203,10 +206,10 @@ For a problem in the file itself, **Check and preview** lists every mistake at o
 
 ## I get no emails, or "AWS refused the key: getaddrinfo EAI_AGAIN"
 SES is fine: HomeCloud can't look up internet names, so it never reaches AWS. Email, AWS stacks and backups all stop, while
-the containers look healthy. The Hardware page then shows **internet names** as degraded.
+the containers look healthy. The **Overview** page then shows **internet names** as Slow (amber) in the Platform row.
 
 1. Check that the laptop itself is online.
-2. Restart **hc-api** on the **Hardware** page under "Restart a part of HomeCloud".
+2. Restart **hc-api** on the **Hardware** page under "Restart a platform service".
 3. If it comes back after a laptop restart, run `scripts/windows/setup-host.ps1` once. It makes Docker wait for WSL's name
    server, which is the usual cause.
 
@@ -236,6 +239,7 @@ The HomeCloud Assistant is a small model on the laptop's GPU.
 - "hc-ai has lost the GPU": HomeCloud restarts it by itself. Try again in a minute. If that keeps happening, run
   `wsl --shutdown` on Windows, then `Start-ScheduledTask HomeCloud-WSL` (HomeCloud is down for a few minutes).
 - "Stopped: the answer took longer than 90 s": ask a shorter question.
-- "hc-ai is not reachable": start it with the command on the Assistant page.
+- "hc-ai is not running": if its container is stopped, HomeCloud starts it again by itself, or you restart **hc-ai** on the
+  Hardware page. If the container doesn't exist, use the command on the Assistant page.
 
 It is a small model and can be wrong. Check important facts on the Console page itself.

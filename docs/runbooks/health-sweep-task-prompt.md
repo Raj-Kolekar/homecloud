@@ -40,6 +40,12 @@ read the logs, fix what is safe to fix, validate once, keep the fix log up to da
    safe actions and the report still happen).
 9. No Playwright. Windows is short of RAM: don't run heavy jobs in parallel.
 
+## Known facts (not failures)
+- `hc-updater` cannot look up internet names itself, by design: it is only on `hc-control`, an internal Docker network,
+  and Docker downloads images for it. Never test name lookup inside `hc-updater` and never record it as `dns-failure`.
+  The check that counts is the `internet names` item in the sweep (hc-api's own lookup); to test by hand, use `hc-api`
+  only. Docker waits for the WSL name server at boot since 2026-12-24.
+
 ## Steps
 0. `ops-claim`. If that fails because hc-api is not running: `docker ps -a`, `docker logs --tail 200 hc-api`, then the
    safe action `cd ~/homecloud && docker compose -f stacks/console.yml up -d --wait hc-api`, record it later.

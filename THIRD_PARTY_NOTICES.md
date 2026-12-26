@@ -1,7 +1,8 @@
 # Third-party notices
 
 HomeCloud's own code has no licence (all rights reserved; see the end of the README). It uses these third-party
-components, each under its own licence. npm dependencies not listed here are MIT, ISC, BSD or Apache-2.0, except the fonts listed below (see
+components, each under its own licence. npm dependencies not listed here are MIT, ISC, BSD (including 0BSD) or Apache-2.0, except the fonts listed below. Build-time-only
+tools also include MPL-2.0 (`lightningcss`), CC-BY-4.0 (`caniuse-lite`) and BlueOak-1.0.0 (`graceful-fs`); none of those ship in the images (see
 `package-lock.json` and each package's `LICENSE`).
 
 ## Shipped inside HomeCloud's images
@@ -16,6 +17,7 @@ components, each under its own licence. npm dependencies not listed here are MIT
 | Docker CLI + compose plugin | hc-updater image (`apk add`) | Apache-2.0 | Unmodified Alpine packages |
 | BusyBox | base of the deploy bundle image (`deploy/bundle.Dockerfile`); Alpine base of every image | GPL-2.0 | Unmodified; source from busybox.net / Alpine |
 | Alpine Linux base packages | every HomeCloud image (Node and nginx Alpine bases) | various open-source (mostly MIT / GPL) | Unmodified |
+| nginx (unprivileged) 1.29.8 | base of the Console image (`apps/console/Dockerfile`) | BSD-2-Clause | Unmodified |
 
 ## Run as separate containers (pulled from their publishers, not modified)
 
@@ -31,7 +33,16 @@ components, each under its own licence. npm dependencies not listed here are MIT
 | ElasticMQ | `softwaremill/elasticmq-native` | Apache-2.0 |
 | ntfy | `binwiederhier/ntfy` | Apache-2.0 / GPL-2.0 (dual) |
 | docker-socket-proxy | `tecnativa/docker-socket-proxy` | Apache-2.0 |
-| nginx (unprivileged) | `nginxinc/nginx-unprivileged` | BSD-2-Clause |
+
+## Images you can launch from the catalog (pulled on your request, not shipped, not modified)
+
+| Component | Image | Licence |
+|---|---|---|
+| nginx | `nginx:1.27-alpine` | BSD-2-Clause |
+| whoami | `traefik/whoami:v1.10.3` | Apache-2.0 |
+| Redis | `redis:7.4-alpine` | RSALv2 / SSPLv1 (source-available, not an open-source licence; fine for your own use, read it before offering Redis as a service) |
+| Ubuntu | `ubuntu:24.04` | Various (mostly GPL and other free licences; see the image) |
+| PostgreSQL | `postgres:17.6-alpine` | PostgreSQL Licence |
 
 ## AI models (downloaded on the owner's request, not shipped in the repo or images)
 

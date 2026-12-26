@@ -237,7 +237,7 @@ test('HomeCloud walkthrough', async ({ page }) => {
   await wait(page, 1800);
   await click(page, bdlg.getByRole('button', { name: 'Create bucket' }), 1400);
   for (const f of ['goa-sunset.jpg', 'sahyadri-trek.jpg', 'diwali-night.jpg']) {
-    await click(page, main(page).getByRole('button', { name: 'Upload file' }), 150);
+    await click(page, main(page).getByRole('button', { name: 'Upload files' }), 150);
     await main(page).locator('input[type=file]').setInputFiles(`${PHOTOS}${f}`);
     await expect(page.getByText(`Uploaded ${f}`)).toBeVisible();
     await wait(page, 900);
@@ -318,7 +318,7 @@ test('HomeCloud walkthrough', async ({ page }) => {
 
   // 11 · Closing
   await hideCaption(page);
-  await card(page, 'Built on an unused laptop', '80+ unit tests · 150+ browser checks · a decision record for every choice',
+  await card(page, 'Built on an unused laptop', '150+ unit tests · browser tests at laptop and phone size · a decision record for every choice',
     'TypeScript · React · Fastify · SQLite · Docker · WSL2 · Traefik · Garage (S3) · VictoriaMetrics · CloudFormation');
   await page.waitForTimeout(7000);
   await card(page, 'What’s next?', 'Public apps via Cloudflare Tunnel · “What would this cost on AWS?” · Promote to AWS in one click', 'HomeCloud · github.com/Raj-Kolekar');

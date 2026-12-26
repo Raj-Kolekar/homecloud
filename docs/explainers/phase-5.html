@@ -79,6 +79,7 @@
 </section>
 
 <section>
+  <p style="border:1px solid #d97706;background:#fffbeb;color:#78350f;border-radius:8px;padding:10px 14px;font-size:13.5px"><b>Status note (2026-12-27):</b> this explainer is a snapshot written when Phase 5 was finished, so "what comes next" sections describe the plan at that time. Today (2026-12-27) Phases 0–10 are built and deployed (the database is at migration 11), and a health sweep runs every 12 hours and emails a report. Added since this was written: alarms can also email you (SES), there is a "Running on battery" alarm next to "Battery low", and each day of logs can be archived to S3 Glacier Deep Archive. For the current state see <code>docs/02-tasks.md</code> and the interview guide.</p>
   <h2>How to read this</h2>
   <p class="lead">You can now run instances, services, buckets and volumes. Phase 5 answers <b>"is it OK, and what happened?"</b>:
   it records numbers (metrics) and messages (logs), and <b>alarms</b> watch the numbers and buzz your phone when something goes wrong,
@@ -182,6 +183,7 @@
     <tr><td>Instance is down</td><td>it should run but doesn't, for 1 min</td></tr>
     <tr><td>Laptop RAM / disk almost full</td><td>above 90 % for 5 / 10 min</td></tr>
     <tr><td>Battery low</td><td>below 20 % (power cut and the battery is running out)</td></tr>
+    <tr><td>Running on battery</td><td>on battery for 5 min: the charger is unplugged or the power is out, and there is still time to plug it back in (added 2026-12-27)</td></tr>
     <tr><td>Volume over its limit / bucket almost full</td><td>uses what Phase 4 measures</td></tr>
     <tr><td>Any metric</td><td>your own MetricsQL query and number</td></tr>
   </table>

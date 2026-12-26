@@ -215,7 +215,7 @@ export function SecretsPage() {
               <div className="flex justify-end gap-1 flex-wrap">
                 <Button small onClick={() => api<{ value: string }>('/v1/secrets/reveal', { method: 'POST', body: { name: s.name } }).then((r) => setShown({ name: s.name, value: r.value })).catch(err(toast))}><Eye size={13} />Show</Button>
                 <Button small onClick={() => setPutting(s)}>New value</Button>
-                <Button small onClick={() => confirm({ title: `Rotate ${s.name}?`, confirmLabel: 'Rotate', body: <>HomeCloud makes a new random password (24 characters). The old one stays as <b>AWSPREVIOUS</b>.{s.usedBy.length > 0 && <> Restart <b>{s.usedBy.join(', ')}</b> afterwards so they pick it up.</>}</>,
+                <Button small onClick={() => confirm({ title: `Rotate ${s.name}?`, confirmLabel: 'Rotate', body: <>HomeCloud makes a new random password (24 characters). The old one stays as <b>AWSPREVIOUS</b>.{s.usedBy.length > 0 && <> <b>{s.usedBy.join(', ')}</b> keep the old value until they are created again (a restart is not enough).</>}</>,
                   onConfirm: async () => { await api('/v1/secrets/rotate', { method: 'POST', body: { name: s.name } }); toast(`Rotated ${s.name}`); reload(); } })}><RefreshCw size={13} />Rotate</Button>
                 <Button small variant="ghost" aria-label={`Delete ${s.name}`} disabled={s.usedBy.length > 0} title={s.usedBy.length ? `Used by ${s.usedBy.join(', ')}` : undefined}
                   onClick={() => confirm({ title: `Delete ${s.name}?`, danger: true, typeToConfirm: s.name, confirmLabel: 'Delete secret', body: 'All its versions are deleted for good.',
@@ -281,7 +281,7 @@ function PutSecret({ s, onClose, onDone }: { s: SecretView; onClose: () => void;
         try { await api('/v1/secrets/put', { method: 'POST', body: { name: s.name, value } }); toast(`Saved a new version of ${s.name}`); onDone(); }
         catch (e) { toast((e as Error).message, 'error'); setBusy(false); }
       }}>{busy ? 'Saving…' : 'Save'}</Button></FormFooter>}>
-      <Field label="New value" hint={s.usedBy.length ? `Restart ${s.usedBy.join(', ')} afterwards so they pick it up.` : undefined}><textarea value={value} onChange={(e) => setValue(e.target.value)} rows={3} spellCheck={false} className={fieldCls(null, 'font-mono !h-auto py-2')} /></Field>
+      <Field label="New value" hint={s.usedBy.length ? `${s.usedBy.join(', ')} keep the old value until they are created again (a restart is not enough).` : undefined}><textarea value={value} onChange={(e) => setValue(e.target.value)} rows={3} spellCheck={false} className={fieldCls(null, 'font-mono !h-auto py-2')} /></Field>
     </SlideOver>
   );
 }
@@ -576,7 +576,7 @@ export function AppConfigPage() {
         actions={<Button variant="primary" onClick={() => setCreating(true)}><Plus size={14} />Create application</Button>} />
       {!rows ? <Skeleton className="h-32" /> : rows.length === 0 ? (
         <Empty icon={<Rocket size={20} />} title="Create your first application" action={<Button variant="primary" onClick={() => setCreating(true)}><Plus size={14} />Create application</Button>}>
-          Make <b>shop</b> with a <b>flags</b> profile, turn <span className="font-mono">new-checkout</span> on, and deploy it 25 % at a time. Apps read it at <span className="font-mono">http://appconfig.home.internal/applications/shop/environments/production/configurations/flags</span>.
+          Make <b>shop</b> with a <b>flags</b> profile, turn <span className="font-mono">new-checkout</span> on, and deploy it 25 % at a time. Apps read it at <span className="font-mono break-all">http://appconfig.home.internal/applications/shop/environments/production/configurations/flags</span>.
         </Empty>
       ) : rows.map((a) => (
         <Card key={a.id} className="grid gap-3"><div role="group" aria-label={`Application ${a.name}`} className="grid gap-3">

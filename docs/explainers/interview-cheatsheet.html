@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>HomeCloud: Interview Cheatsheet</title>
+<style>
+  @page { size: A4; margin: 12.5mm 12mm 10.5mm 12mm;
+    @top-left  { content: "HomeCloud · Interview cheatsheet"; font: 700 8.5pt 'Segoe UI', Arial, sans-serif; color: #1f2430; }
+    @top-right { content: "Concepts first, questions last · 2026-12-17"; font: 400 8pt 'Segoe UI', Arial, sans-serif; color: #7a8394; }
+    @bottom-right { content: counter(page); font: 400 8pt 'Segoe UI', Arial, sans-serif; color: #7a8394; }
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body { margin: 0; font-family: 'Segoe UI', Arial, sans-serif; font-size: 9pt; line-height: 1.34; color: #1f2430; }
+  code { font-family: Consolas, monospace; font-size: 0.93em; background: #f1f3f7; padding: 0 0.8mm; border-radius: 1mm; }
+  h1 { font-size: 20pt; margin: 0 0 1mm; }
+  .sub { color: #5c6576; margin: 0 0 3.5mm; font-size: 9.6pt; }
+  h2 { font-size: 12pt; margin: 3.6mm 0 1.3mm; break-after: avoid; }
+  h2 b { display: inline-block; min-width: 6.4mm; padding: 0 1.4mm; margin-right: 2mm; text-align: center; background: #f39c12; color: #fff; border-radius: 1.2mm; }
+  p { margin: 0 0 2mm; }
+  table { width: 100%; border-collapse: collapse; margin: 0 0 1.6mm; font-size: 8.5pt; table-layout: fixed; }
+  th { background: #2b303b; color: #fff; text-align: left; font-weight: 600; padding: 1mm 1.8mm; }
+  td { padding: 0.8mm 1.8mm; border-bottom: 0.4pt solid #dde1e8; vertical-align: top; overflow-wrap: anywhere; }
+  tr { break-inside: avoid; }
+  thead { display: table-header-group; }
+  tbody tr:nth-child(even) td { background: #f5f7fa; }
+  td:first-child { font-weight: 600; }
+  .c3 th:nth-child(1) { width: 17.5%; } .c3 th:nth-child(2) { width: 34%; }
+  .say, .trap { padding: 1.9mm 3mm; margin: 1.6mm 0 2.4mm; break-inside: avoid; }
+  .say { border-left: 1.8mm solid #6a55d8; background: #f3f0ff; }
+  .say > b:first-child { color: #5a45c8; }
+  .trap { border-left: 1.8mm solid #c0392b; background: #fdf0ef; }
+  .trap > b:first-child { color: #b03427; }
+  .map { display: grid; grid-template-columns: 1fr; gap: 1.4mm; margin: 1mm 0 2.5mm; font-size: 8.6pt; break-inside: avoid; }
+  .row { display: flex; gap: 1.6mm; }
+  .bx { flex: 1; border: 0.5pt solid #cfd5df; border-radius: 1.4mm; padding: 1.2mm 2mm; background: #fff; }
+  .bx b { display: block; } .bx span { color: #5c6576; font-size: 8pt; }
+  .brain { background: #fff4e0; border-color: #f39c12; flex: 1.6; }
+  .work { background: #eef8ee; border-color: #7dbb80; } .ext { background: #eef3fc; border-color: #9db7ea; }
+  .ar { text-align: center; color: #7a8394; font-size: 8pt; line-height: 1.1; }
+  .qs { break-before: page; }
+  .qs h1 { margin-bottom: 1mm; }
+  .cols { columns: 2; column-gap: 8mm; }
+  .grp { margin: 0 0 2.6mm; }
+  .grp h3 { font-size: 10pt; margin: 0 0 1mm; color: #b96f0b; break-after: avoid; border-bottom: 0.4pt solid #e4c690; padding-bottom: 0.5mm; }
+  .grp h3 span { float: right; font-weight: 400; color: #7a8394; font-size: 8pt; padding-top: 0.5mm; }
+  .grp ol { margin: 0; padding-left: 6.5mm; } .grp li { margin: 0 0 0.8mm; break-inside: avoid; } .grp li::marker { color: #7a8394; font-size: 8pt; }
+</style>
+</head>
+<body>
+
+<h1>HomeCloud: Interview Cheatsheet</h1>
+<p class="sub">Read the concepts, then close them and answer the questions at the end out loud.</p>
+
+<h2><b>1</b>Your opening: 30 seconds</h2>
+<div class="say"><b>Say:</b> I wanted to understand how a cloud works inside, so I built a small AWS on my old gaming laptop. From one web
+console I create VPCs, run containers behind a load balancer, store files in S3-compatible buckets, keep secrets encrypted with KMS, and
+deploy it all from CloudFormation-style templates. One API stores what I want, and loops keep making the real system match it. It also
+switches real AWS stacks on and off, and has a local AI assistant that answers from its own docs.</div>
+<div class="say"><b>If asked "did you write it?":</b> I built it with an AI pair programmer, Claude Code. I made the design decisions, ran every phase on the
+real laptop and debugged it there. Pick any part and I'll explain it.</div>
+
+<h2><b>2</b>The whole system</h2>
+<div class="map">
+  <div class="row"><div class="bx ext"><b>Laptop browser, phone, CLI</b><span>phone comes in over Tailscale, a private network; no open ports</span></div></div>
+  <div class="ar">▼</div>
+  <div class="row"><div class="bx"><b>Console</b><span>React, served by nginx</span></div>
+    <div class="bx brain"><b>hc-api = the brain (control plane)</b><span>Fastify + SQLite. Stores the wanted state, runs the loops, writes the audit log</span></div>
+    <div class="bx"><b>hc-agent</b><span>on Windows; sends real CPU, RAM, GPU, battery</span></div></div>
+  <div class="ar">▼ hc-api tells each helper what to do</div>
+  <div class="row"><div class="bx"><b>docker-proxy</b><span>limited Docker access</span></div><div class="bx"><b>hc-netd</b><span>applies iptables</span></div>
+    <div class="bx"><b>hc-lb</b><span>Traefik, load balancer</span></div><div class="bx"><b>Garage</b><span>S3 storage</span></div>
+    <div class="bx"><b>hc-ai</b><span>Ollama on the GPU</span></div><div class="bx"><b>hc-updater</b><span>installs CI images</span></div></div>
+  <div class="ar">▼</div>
+  <div class="row"><div class="bx work"><b>My workloads</b><span>instances and services = containers inside VPC subnets</span></div>
+    <div class="bx"><b>Also running</b><span>VictoriaMetrics, VictoriaLogs, Vector, ntfy, local-kms, ElasticMQ</span></div>
+    <div class="bx ext"><b>Real AWS</b><span>stacks, backups, costs, through a limited IAM user</span></div></div>
+</div>
+<p>All of it except hc-agent runs in Docker inside a WSL2 Linux VM on Windows 11.</p>
+
+<h2><b>3</b>Control plane: the most important idea</h2>
+<table class="c3"><thead><tr><th>Concept</th><th>In plain words</th><th>In HomeCloud</th></tr></thead><tbody>
+<tr><td>Control plane / data plane</td><td>One part decides, the other does the work</td><td>hc-api decides. Containers, Traefik and iptables carry the traffic, so apps keep serving while hc-api is down; only changes and repairs wait</td></tr>
+<tr><td>Desired state</td><td>Write down what you want, not the steps</td><td>A click only saves a row: <code>desired = running</code>. The API answers at once</td></tr>
+<tr><td>Reconcile loop</td><td>Compare wanted with real, fix the difference, repeat</td><td>Network every 5 s. Compute every 3 s when busy, 12 s when settled, and right after a change. Kubernetes controllers work the same way</td></tr>
+<tr><td>Idempotent</td><td>Doing it twice gives the same result as once</td><td>A loop can crash halfway and simply run again</td></tr>
+<tr><td>Drift</td><td>Someone changed the real thing by hand</td><td>A subnet network or container deleted by hand is made again on the next pass</td></tr>
+<tr><td>Crash-loop guard</td><td>Stop retrying what keeps failing</td><td>Instance: 5 restarts in 5 min → <code>failed</code>. Service: 10 replacements in 5 min</td></tr>
+<tr><td>Back-off</td><td>Wait longer after each failure</td><td>Failed network: 30 s, 1, 2, 4… up to 15 min</td></tr>
+</tbody></table>
+<div class="say"><b>"Launch instance", end to end:</b> Console sends the form → hc-api checks session, input and quota → saves the row and an audit entry → the loop pulls the
+image and starts the container on the subnet's network → next pass marks it <code>running</code> with its IP.</div>
+
+<h2><b>4</b>Networking</h2>
+<table class="c3"><thead><tr><th>Concept</th><th>In plain words</th><th>In HomeCloud</th></tr></thead><tbody>
+<tr><td>CIDR</td><td><code>10.10.0.0/16</code>: the first 16 bits are fixed, the rest are addresses. /16 = 65,536, /24 = 256</td><td>VPCs are /16 to /24. Overlaps with another VPC, home Wi-Fi or Tailscale are refused</td></tr>
+<tr><td>VPC and subnet</td><td>A private network, cut into slices</td><td>Each subnet is its own Docker bridge (a virtual switch). A VPC is the group of them plus firewall rules</td></tr>
+<tr><td>Public / private / data</td><td>Who can get in and out</td><td>Public: out, and in through the load balancer. Private: out only. Data: no internet either way</td></tr>
+<tr><td>Security group</td><td>Allow-list of who may connect. Stateful = replies pass by themselves</td><td>iptables rules. Attached to <b>subnets</b>, inbound only (AWS: per network interface, both directions)</td></tr>
+<tr><td>NAT</td><td>Many private IPs share one address to go out</td><td>Docker masquerade for public and private subnets</td></tr>
+<tr><td>Private DNS</td><td>Names instead of IPs</td><td><code>db.home.internal</code> is a Docker alias. It answers only inside the target's subnet; across subnets use the private IP</td></tr>
+<tr><td>VPC endpoint</td><td>Reach a cloud service without internet</td><td>A data subnet can read secrets at <code>secretsmanager.home.internal</code></td></tr>
+<tr><td>Reachability check</td><td>Can A reach B on this port?</td><td>Starts two tiny containers and makes a real connection, so it tests the real firewall</td></tr>
+</tbody></table>
+<p><b>Firewall order:</b> ① replies pass → ② data subnet can't leave its VPC → ③ security groups decide → ④ same VPC allowed → ⑤ any other new connection in is dropped.
+③ must come before ④, or the security groups would never be asked. hc-api writes the rules; hc-netd, the only platform container with network-admin rights, applies them.</p>
+
+<h2><b>5</b>Compute</h2>
+<table class="c3"><thead><tr><th>Concept</th><th>In plain words</th><th>In HomeCloud</th></tr></thead><tbody>
+<tr><td>Instance (EC2)</td><td>One machine you start and stop</td><td>One container with fixed CPU and RAM. For databases and single apps</td></tr>
+<tr><td>Service (ECS + ALB)</td><td>N identical copies behind one address</td><td>1–10 copies behind Traefik. Must be stateless: no volumes</td></tr>
+<tr><td>Container vs VM</td><td>A VM has its own kernel; a container shares it</td><td>My "instances" are containers: start in seconds and use little RAM, but isolation is weaker than EC2</td></tr>
+<tr><td>Health check</td><td>Ask each copy "are you OK?"</td><td>Every 3 s. Failing for 30 s → replaced. Only healthy copies get traffic</td></tr>
+<tr><td>Rolling update</td><td>Replace copies one at a time</td><td>Start one new → wait until healthy → drain one old for 4 s → stop it. Tested: 243 requests, 0 failed</td></tr>
+<tr><td>Auto Scaling</td><td>Target tracking: keep CPU near a number</td><td><code>desired = ceil(copies × avg CPU ÷ target)</code>. Out after 60 s, in after 5 min, so it doesn't flap</td></tr>
+<tr><td>Quota</td><td>A limit checked before you launch</td><td>2.5 GB RAM for all workloads together</td></tr>
+</tbody></table>
+
+<h2><b>6</b>Storage</h2>
+<table class="c3"><thead><tr><th>Concept</th><th>In plain words</th><th>In HomeCloud</th></tr></thead><tbody>
+<tr><td>Object vs block storage</td><td>Files by key over HTTP, vs a disk you attach</td><td>Buckets (S3, by Garage) vs volumes (EBS, Docker volumes that outlive the instance)</td></tr>
+<tr><td>Share link</td><td>Give one file to someone without an account</td><td>Random token, only its hash is stored, expires, can be revoked. Not an S3 presigned URL: the Tailscale proxy changes the Host and breaks that signature</td></tr>
+<tr><td>Versioning</td><td>Keep the old file when it's replaced</td><td>Garage has none, so hc-api copies the old one first. Last 10, for 30 days. Console only, not the aws CLI</td></tr>
+<tr><td>Thumbnails</td><td>Small previews for the gallery</td><td>The browser makes them (about 20 KB), so the laptop does no image work</td></tr>
+</tbody></table>
+
+<h2><b>7</b>Security and access</h2>
+<table class="c3"><thead><tr><th>Concept</th><th>In plain words</th><th>In HomeCloud</th></tr></thead><tbody>
+<tr><td>Password hashing</td><td>Store a slow, one-way result, never the password. Salt makes equal passwords look different</td><td>scrypt, N = 2<sup>15</sup>, random salt. Slow and memory-heavy, so guessing is expensive</td></tr>
+<tr><td>2FA (TOTP)</td><td>Phone and server share a secret; code = secret + current 30 seconds</td><td>Required for everyone. A code works once. Wrong codes lock it, and each lock doubles</td></tr>
+<tr><td>Session cookie</td><td>Proof that you signed in</td><td>HttpOnly, Secure, SameSite=Strict, plus a CSRF header. 30 min idle, 12 h maximum</td></tr>
+<tr><td>SigV4</td><td>Sign the request with the secret; never send the secret</td><td>For <code>hc</code> and <code>aws</code> CLI. Tampered, or over 15 min old → refused</td></tr>
+<tr><td>Envelope encryption</td><td>A data key locks the value; the KMS key locks the data key</td><td>AES-256-GCM, new data key per value. Secrets are never in the database as plain text</td></tr>
+<tr><td>RBAC</td><td>Permissions come from your role</td><td>Admin and Read-only, checked in one place for every request. Invite links only, no sign-up page</td></tr>
+<tr><td>Least privilege</td><td>Give only the access that's needed</td><td>The Docker socket is like root, so hc-api goes through a proxy with <code>exec</code> off. API keys have scopes</td></tr>
+</tbody></table>
+<p><b>Keys, don't mix them up:</b> API key <code>HCAK…</code> = <code>hc</code>, parameters, secrets. Bucket key <code>GK…</code> = <code>aws s3</code> on that one bucket. Share link = one file, read only.</p>
+<p><b>Security review, 3 high + 4 medium, all fixed:</b> login limit could be dodged with a fake client-address header · shared HTML file could run scripts in the Console (stored XSS) · encoded path skipped the auth
+check · line break in a rule description injected firewall commands · SNS web address could hit the home network (SSRF) · "read" keys could read too much ·
+sign-in answered faster for unknown usernames, which showed which names exist. The first one was reopened and fixed again on 14 Dec: nginx still trusted a client-address header (CF-Connecting-IP) that anyone could send; it now always passes the address it sees.</p>
+
+<h2><b>8</b>App services and templates</h2>
+<table class="c3"><thead><tr><th>Concept</th><th>In plain words</th><th>In HomeCloud</th></tr></thead><tbody>
+<tr><td>Parameter Store / Secrets</td><td>Config and passwords kept outside the code</td><td><code>ssm:/web/url</code>, <code>secret:db-password</code> as variables, filled in when the container is created</td></tr>
+<tr><td>SQS</td><td>A queue: one worker takes each message. Visibility timeout hides it meanwhile. It can arrive twice, so be idempotent</td><td>ElasticMQ. Failed 5 times → dead-letter queue. Waiting messages are in memory, so a restart loses them</td></tr>
+<tr><td>SNS</td><td>One message, delivered to every subscriber</td><td>To phone, queue or public web address</td></tr>
+<tr><td>AppConfig</td><td>Feature flags without a redeploy</td><td>Versioned, all at once or in 25 % steps, with roll back</td></tr>
+<tr><td>Infrastructure as code</td><td>Describe the system in a file; build and delete it as one unit</td><td>YAML with 13 <code>HC::</code> types, <code>Ref</code>, <code>GetAtt</code>, <code>Sub</code></td></tr>
+<tr><td>Dependency graph</td><td>Work out what must exist first</td><td>Read from the references. Create in order, delete in reverse</td></tr>
+<tr><td>Change set</td><td>Preview before you apply (Terraform: <code>plan</code>)</td><td>Shows add / change / remove first. If creation fails, it rolls back</td></tr>
+</tbody></table>
+
+<h2><b>9</b>Monitoring, backups, updates</h2>
+<table class="c3"><thead><tr><th>Concept</th><th>In plain words</th><th>In HomeCloud</th></tr></thead><tbody>
+<tr><td>Metrics vs logs</td><td>Numbers over time, vs lines of text</td><td>Metrics every 15 s, kept 30 days. Logs kept 7 days, then optionally to S3 Glacier Deep Archive</td></tr>
+<tr><td>Alarm</td><td>A number is bad for long enough: OK → PENDING → ALARM</td><td>Checked every 30 s; push to my phone (ntfy) or email (SES). Ready-made kinds include "Battery low" and "Running on battery" (5 min). HomeCloud also checks itself at 00:00 and 12:00 and emails a report</td></tr>
+<tr><td>Audit log</td><td>Who did what, when (CloudTrail)</td><td>Every sign-in and change, also the automatic ones</td></tr>
+<tr><td>Encrypted backup</td><td>Lock it before it leaves the laptop</td><td>Nightly 02:00, AES-256-GCM, key from a passphrase that is never stored. Keeps 30. Lose the passphrase = lose the backups. Status 27 Dec: the bucket is deployed, but no backup has run yet because the passphrase isn't set</td></tr>
+<tr><td>Restore drill</td><td>A backup you never restored is only a hope</td><td>Downloads, decrypts and checks it. A real restore goes to a separate folder, never over live data</td></tr>
+<tr><td>CI/CD</td><td>Test and build on every push, then install</td><td>GitHub Actions: typecheck, tests, build → image registry. Laptop only downloads</td></tr>
+<tr><td>Safe update</td><td>Always be able to go back</td><td>Database snapshot → install → health check → automatic rollback. New migrations wait for my click</td></tr>
+</tbody></table>
+
+<h2><b>10</b>Real AWS (hybrid)</h2>
+<p><b>Account guard:</b> first asks STS whose key it is; wrong account = no other call. <b>Rights:</b> a limited IAM user, plus an execution role that only CloudFormation uses.
+<b>Cost control:</b> $10 budget alerts, no NAT Gateway (about $33 a month even when idle), burst EC2 stops itself at 23:00, Cost Explorer read once a day because each call costs $0.01.
+<b>Stacks:</b> guardrails, network, backup, burst, labs. Delete the stack and its cost stops; the backup bucket is kept on purpose.</p>
+
+<h2><b>11</b>The AI assistant</h2>
+<table class="c3"><thead><tr><th>Concept</th><th>In plain words</th><th>In HomeCloud</th></tr></thead><tbody>
+<tr><td>RAG</td><td>Find the right pages first, then let the model answer from them</td><td>Docs split by heading into about 380 passages; the best 5 go to the model</td></tr>
+<tr><td>Embedding</td><td>Text turned into numbers; similar meaning = close together</td><td><code>nomic-embed-text</code>, stored in SQLite. So few passages that no vector database is needed</td></tr>
+<tr><td>Hybrid search</td><td>Search by meaning and by exact words</td><td>Embeddings + BM25, joined with Reciprocal Rank Fusion (uses ranks, because the scores aren't comparable)</td></tr>
+<tr><td>Relevance gate</td><td>Is this question about HomeCloud at all?</td><td>Code decides: score under 0.61 = general answer, no docs. Chosen from measured scores, not guessed</td></tr>
+<tr><td>Tool calling (agent)</td><td>The model asks for data; my code fetches it</td><td>3 read-only tools, at most 3 rounds, with the rights of the user who asks. It can't change anything</td></tr>
+<tr><td>Structured output</td><td>The model fills a fixed form instead of free text</td><td>For templates it fills a small JSON form; code builds the YAML and checks it</td></tr>
+<tr><td>Evaluation</td><td>Fixed questions, measured after changes</td><td>38 questions + 13 template requests. On 27 Dec: right document in the top 5 for 28 of 28; gate right for 30 of 30 on-topic and 6 of 6 off-topic</td></tr>
+</tbody></table>
+<p><b>Model:</b> <code>qwen2.5:3b</code>, 4-bit, about 35 tokens/s, fits the 4 GB GPU. <b>RAG, not fine-tuning:</b> facts change with every commit, and only changed passages are indexed again. <b>Local, not a cloud API:</b> private and free, but a weaker model, so it gets a narrow job. <b>Fewer wrong answers:</b> use only the given passages, low temperature (0.2), say "I don't know", and code checks the templates and <code>hc</code> commands it writes.</p>
+
+<h2><b>12</b>Why this and not that</h2>
+<table><thead><tr><th style="width:26%">I chose</th><th style="width:23%">Instead of</th><th>Because · what it costs me</th></tr></thead><tbody>
+<tr><td>Own control plane</td><td>Kubernetes / K3s</td><td>The goal was to learn how one works, and RAM is tight · I maintain the loops myself</td></tr>
+<tr><td>Windows + WSL2</td><td>Wiping it for Linux</td><td>The laptop stays a normal PC · WSL problems: memory, network, GPU</td></tr>
+<tr><td>SQLite</td><td>PostgreSQL</td><td>One writer, one file, no server, easy snapshot · works for one machine only</td></tr>
+<tr><td>TypeScript everywhere</td><td>Go, or .NET from my job</td><td>API, UI, CLI and agent share the same validation rules · more RAM than Go</td></tr>
+<tr><td>Garage</td><td>MinIO</td><td>Small; MinIO's free edition was cut back in 2025 · no versioning</td></tr>
+<tr><td>VictoriaMetrics + Logs</td><td>Prometheus, Loki, Grafana</td><td>Much less RAM · smaller ecosystem</td></tr>
+<tr><td>CloudFormation</td><td>Terraform (I use it at work)</td><td>Few on/off stacks, no state file to protect · AWS only</td></tr>
+<tr><td>Own AWS-like APIs</td><td>LocalStack</td><td>LocalStack imitates AWS for tests; HomeCloud really runs things · only part of the AWS API</td></tr>
+</tbody></table>
+
+<h2><b>13</b>Numbers to remember</h2>
+<table><thead><tr><th style="width:17%">Area</th><th>Number</th></tr></thead><tbody>
+<tr><td>Memory</td><td>Laptop 7.4 GB usable · WSL VM 4.5 GB · platform about 1.2 GB · workloads 2.5 GB</td></tr>
+<tr><td>Code</td><td>About 28,000 lines of TypeScript · 6 apps + 1 shared package · 14 platform containers · 12 ADRs (written decisions)</td></tr>
+<tr><td>Tests</td><td>159 unit and API tests · 112 browser tests per screen size, in 9 files (they run in CI but don't block a release yet)</td></tr>
+<tr><td>Performance</td><td>Console polling fixed from about 70 requests a second to about 48 a minute</td></tr>
+</tbody></table>
+<div class="trap"><b>Your resume has older numbers.</b> It says 101 tests, 200+ passages, 17/17 retrieval. If asked: "That was on 12 December. Since then it grew to 159 tests and about 380 passages. On a bigger question set
+(27 December) the right document came up for 28 of 28." It also says "cited answers": sources are still tracked for the evaluation, but I hid them in the UI.</div>
+
+<h2><b>14</b>Stories: problem → cause → fix → lesson</h2>
+<table><thead><tr><th style="width:21%">Story</th><th>What happened</th><th style="width:25%">Lesson</th></tr></thead><tbody>
+<tr><td>Subnets couldn't talk</td><td>Docker 28 added an early firewall drop that ran before my rules. I turned that guard off for my bridges and added the same protection to my own rules</td><td>Know the order packets pass through</td></tr>
+<tr><td>70 requests a second</td><td>A React effect depended on the data it fetched, so each answer started a new request. One shared polling hook fixed it</td><td>Measure requests, and test for storms</td></tr>
+<tr><td>The AI "killed" hc-agent</td><td>WSL had cut the container off the GPU. The model ran on the CPU and stalled everything, while Ollama still said "100% GPU". My first fix was wrong. Then: GPU health check + automatic restart</td><td>Check the assumption under your measurement</td></tr>
+<tr><td>502 after a deploy</td><td>hc-api got a new IP, but nginx had looked it up only once at start. Now it asks Docker's DNS again every 10 s</td><td>Container IPs change</td></tr>
+<tr><td>Update went back in time</td><td>"Different version" was treated as "newer", so an older build was installed. Data was fine. Now it compares commit time and migration count</td><td>Different isn't newer</td></tr>
+</tbody></table>
+
+<h2><b>15</b>Honest limits (say them before they find them)</h2>
+<table><thead><tr><th style="width:38%">Limit</th><th>What I would do next</th></tr></thead><tbody>
+<tr><td>One laptop = single point of failure</td><td>Second machine, PostgreSQL or etcd for state, one leader, network between machines (WireGuard/VXLAN), replicated storage. Or move to K3s</td></tr>
+<tr><td>Only two roles, no IAM policies; local sign-in</td><td>OIDC sign-in (Auth Code + PKCE) mapped to the roles</td></tr>
+<tr><td>A changed secret needs a new container</td><td>Redeploy copies when a secret changes</td></tr>
+<tr><td>2FA seeds aren't encrypted with KMS; KMS keys are on the same disk</td><td>Encrypt the seeds; keep the keys in hardware or real AWS KMS</td></tr>
+<tr><td>Memory is the first thing to run out</td><td>16 GB upgrade. The AI model already unloads after 30 min</td></tr>
+</tbody></table>
+<p><b>What I'd do differently:</b> count requests and build the AI question set from day one. Both problems were found late.</p>
+
+<section class="qs">
+<h1>Questions only</h1>
+<p class="sub">Answer out loud in 30 to 60 seconds each. Stuck? The number on the right is the section to re-read.</p>
+<div class="cols">
+<div class="grp"><h3>Opening <span>1, 2</span></h3><ol>
+<li>What is HomeCloud, in 30 seconds?</li>
+<li>Why did you build it instead of just using AWS?</li>
+<li>Draw the architecture. What does each part do?</li>
+<li>Did you write it yourself? How did you use AI?</li></ol></div>
+<div class="grp"><h3>Control plane <span>3</span></h3><ol start="5">
+<li>What happens when I click "Launch instance"?</li>
+<li>What is a reconcile loop? Why not do the work in the API call?</li>
+<li>What does idempotent mean, and where do you need it?</li>
+<li>Someone deletes a container or network by hand. What happens?</li>
+<li>A container keeps crashing. What happens?</li>
+<li>hc-api goes down. Do the running apps stop?</li></ol></div>
+<div class="grp"><h3>Networking <span>4</span></h3><ol start="11">
+<li>How did you build a VPC on one laptop?</li>
+<li>How are two VPCs kept apart?</li>
+<li>Public, private and data subnet: what's the difference?</li>
+<li>What does "stateful" mean for a security group?</li>
+<li>How do your security groups differ from AWS?</li>
+<li>In what order are your firewall rules checked, and why?</li>
+<li>How does DNS work, and where does it not work?</li>
+<li>How does a database with no internet read its secret?</li></ol></div>
+<div class="grp"><h3>Compute <span>5</span></h3><ol start="19">
+<li>Instance or service: when do you use which?</li>
+<li>Container or VM: what do you gain and lose?</li>
+<li>How do you update a service with no downtime?</li>
+<li>How does auto scaling decide? How do you avoid flapping?</li>
+<li>How does the load balancer know a copy is broken?</li></ol></div>
+<div class="grp"><h3>Storage <span>6</span></h3><ol start="24">
+<li>Bucket or volume: what's the difference?</li>
+<li>How did you add versioning when Garage has none?</li>
+<li>How do share links work? Why not presigned URLs?</li></ol></div>
+<div class="grp"><h3>Security <span>7</span></h3><ol start="27">
+<li>How are passwords stored? Why scrypt and a salt?</li>
+<li>How does a TOTP code work?</li>
+<li>Explain SigV4. What does it protect against?</li>
+<li>Explain envelope encryption.</li>
+<li>API key, bucket key, share link: what can each one do?</li>
+<li>How do roles work? Where are they checked?</li>
+<li>Why is access to the Docker socket dangerous? What did you do?</li>
+<li>Which security problems did you find, and how did you fix one?</li></ol></div>
+<div class="grp"><h3>App services and templates <span>8</span></h3><ol start="35">
+<li>SQS or SNS: when do you use which?</li>
+<li>What are a visibility timeout and a dead-letter queue?</li>
+<li>How does your template engine know what to create first?</li>
+<li>What is a change set? What if creation fails halfway?</li></ol></div>
+<div class="grp"><h3>Operations <span>9</span></h3><ol start="39">
+<li>How do you know something is broken at night?</li>
+<li>How do backups work? How do you know they can be restored?</li>
+<li>What happens from <code>git push</code> to running on the laptop?</li>
+<li>An update goes wrong. What happens?</li>
+<li>How do you handle database migrations?</li></ol></div>
+<div class="grp"><h3>Real AWS <span>10</span></h3><ol start="44">
+<li>How do you stop a surprise AWS bill?</li>
+<li>How do you make sure it never touches the wrong account?</li>
+<li>Why no NAT Gateway?</li></ol></div>
+<div class="grp"><h3>AI assistant <span>11</span></h3><ol start="47">
+<li>What is RAG? Walk me through one question.</li>
+<li>Why search by meaning and by keywords?</li>
+<li>Why RAG and not fine-tuning? Why a local model?</li>
+<li>How do you reduce wrong answers?</li>
+<li>Is it an agent? What stops it from doing damage?</li>
+<li>How do you measure if it's good?</li></ol></div>
+<div class="grp"><h3>Trade-offs <span>12, 15</span></h3><ol start="53">
+<li>Why not Kubernetes?</li>
+<li>Why SQLite and not PostgreSQL?</li>
+<li>Why TypeScript when you work in .NET?</li>
+<li>Why CloudFormation and not Terraform?</li>
+<li>How is it different from LocalStack?</li>
+<li>Isn't it a single point of failure?</li>
+<li>How would you run it on three machines?</li>
+<li>What breaks first under load?</li></ol></div>
+<div class="grp"><h3>Stories <span>14, 15</span></h3><ol start="61">
+<li>What was your hardest bug?</li>
+<li>Tell me about a time your first fix was wrong.</li>
+<li>Tell me about a performance problem you fixed.</li>
+<li>Tell me about a deployment that went wrong.</li>
+<li>What would you do differently? What's next?</li></ol></div>
+</div>
+</section>
+</body>
+</html>

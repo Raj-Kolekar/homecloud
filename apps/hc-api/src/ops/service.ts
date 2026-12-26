@@ -45,7 +45,7 @@ export interface OpsDeps {
   push: (title: string, message: string) => Promise<void>;
 }
 
-export const KEYS = { last: 'opsLastSweep', report: 'opsReport', request: 'opsSweepRequest', config: 'opsConfig' } as const;
+export const KEYS = { last: 'opsLastSweep', report: 'opsReport', request: 'opsSweepRequest' } as const;
 const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,190}\.[a-z]{2,24}$/i;
 
 export function localParts(d: Date, timeZone: string) {
@@ -65,7 +65,6 @@ export function createOps(d: OpsDeps) {
   const fixLog = new FixLog(d.db);
   let running = false;
   const report = () => getSetting<ReportState | null>(d.db, KEYS.report, null);
-  const config = () => getSetting<{ email: boolean }>(d.db, KEYS.config, { email: true });
 
   const sweep = async (slot: string, trigger: SweepResult['trigger']): Promise<SweepResult> => {
     running = true;
@@ -89,7 +88,7 @@ export function createOps(d: OpsDeps) {
   const emailTarget = (): { from: string; to: string } | null => {
     // Same switch and addresses as alarm email (Console → Settings → Alarm email + health reports).
     const cfg = getSetting<{ enabled: boolean; from: string; to: string }>(d.db, 'alertEmail', { enabled: false, from: '', to: '' });
-    return d.sendEmail && cfg.enabled && config().email && EMAIL.test(cfg.from) && EMAIL.test(cfg.to) ? { from: cfg.from, to: cfg.to } : null;
+    return d.sendEmail && cfg.enabled && EMAIL.test(cfg.from) && EMAIL.test(cfg.to) ? { from: cfg.from, to: cfg.to } : null;
   };
 
   const sendReport = async (st: ReportState, kind: 'claude' | 'fallback'): Promise<void> => {

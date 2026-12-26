@@ -21,15 +21,15 @@ It has no open inbound ports: my devices reach it over Tailscale.
 |---|---|---|
 | VPC, subnets, security groups | Real isolated networks with firewall rules and a reachability checker | Docker bridge networks + iptables (applied by `hc-netd`) |
 | EC2, ECS + ALB | Instances from images and sizes; services with N copies, health checks, rolling updates, self-healing | Docker Engine API + Traefik |
-| S3, EBS | Buckets with quotas, access keys and expiring share links; a photo gallery with a full-screen viewer (HEIC too), versioning and "Recently deleted"; volumes that outlive instances | Garage (S3-compatible), thumbnails made in the browser, libheif (WebAssembly) |
+| S3, EBS | Buckets with quotas, folders, access keys and expiring share links; a photo gallery with a full-screen viewer (HEIC too), versioning and "Recently deleted"; volumes that outlive instances | Garage (S3-compatible), thumbnails made in the browser, libheif (WebAssembly) |
 | CloudWatch | Metrics, logs, custom dashboards, alarms that push to my phone; alarm email through SES; each day of logs archived to S3 Glacier Deep Archive | VictoriaMetrics, VictoriaLogs, Vector, ntfy |
 | KMS, Secrets Manager, Parameter Store | Envelope encryption: secure values never reach the database in plain text; you pick the KMS key per value | local-kms + AES-256-GCM data keys |
 | SQS, SNS, AppConfig | Queues, topics with fan-out, versioned config | ElasticMQ + own API |
 | CloudFormation | Templates with `Ref`, `GetAtt`, `Sub`, change-set previews, rollback | Own stack engine |
 | IAM access keys, AWS CLI | API keys with scopes, signed exactly like AWS (SigV4); the `hc` CLI and `aws --endpoint-url` both work | Own SigV4 signer and verifier |
-| IAM users, Route 53, Auto Scaling | Invite links with Admin / Read-only roles and instant revoke; DNS records you add (Alias, CNAME, A) that really resolve; service Auto Scaling on CPU (target tracking) | Own, on Docker DNS aliases and hc-api's CPU samples |
+| IAM users, Route 53, Auto Scaling | Invite links with Admin / Read-only roles and instant revoke; a list of your signed-in devices; DNS records you add (Alias, CNAME, A) that really resolve; service Auto Scaling on CPU (target tracking) | Own, on Docker DNS aliases and hc-api's CPU samples |
 | Hybrid cloud | On/off CloudFormation stacks in my real AWS account, burst EC2 that stops itself at 23:00, costs and budget | AWS SDK v3, Cost Explorer, Budgets |
-| Backup, CI/CD | Nightly encrypted backups to S3 with a restore drill; self-updates from CI with health checks and rollback | GitHub Actions, ghcr.io, `hc-updater` |
+| Backup, CI/CD | Nightly encrypted backups to S3 with a restore drill; a health check of itself every 12 hours (safe restarts, a fix log, a report by email); self-updates from CI with health checks and rollback | GitHub Actions, ghcr.io, `hc-updater` |
 | Amazon Q | An assistant on every page: answers "why/how does HomeCloud…" from its own docs, writes checked stack templates, checks live status with read-only tools, and handles greetings and basic questions | Ollama on the GPU (qwen2.5:3b), RAG with embeddings in SQLite |
 
 ## Screenshots
@@ -106,11 +106,11 @@ Traefik and Garage match it, the same pattern Kubernetes controllers use.
 - **Performance on 7 GB of RAM.** The core platform fits in about 1.2 GB (the optional Assistant adds about 0.5 GB of real memory while a model is loaded: the weights live in VRAM; it unloads after 30 idle minutes). All polling goes through one hook (fixed
   interval, no overlap, pauses in hidden tabs) after I found and fixed a 70 requests/second storm.
 - **A measured local AI assistant.** On a 4 GB GTX 1650 Ti: 35 tokens/s, 2.7 GB of VRAM, about 8 s per answer. An
-  evaluation set measures it: with hybrid search (keywords + embeddings) the right doc is in the top 5 for 17/17 questions,
+  evaluation set measures it: with hybrid search (keywords + embeddings) the right doc is in the top 5 for 28/28 questions,
   and the off-topic cut-off (0.61) was set from measured scores, not guessed. Stack templates are built and checked by code, not written by the model. Tools are
   read-only. hc-ai's healthcheck watches the GPU: when WSL cuts the container off it, hc-api restarts it (found live).
-- **Tested.** 134 unit and API tests (`node --test`) run against fake Docker, AWS, Garage, metrics stores and Ollama. 9
-  Playwright spec files (96 browser tests per screen size) run at laptop and phone sizes, including request-storm and
+- **Tested.** 159 unit and API tests (`node --test`) run against fake Docker, AWS, Garage, metrics stores and Ollama. 9
+  Playwright spec files (112 browser tests per screen size) run at laptop and phone sizes, including request-storm and
   layout-overflow checks. CI runs them without blocking merges yet.
 - **Decisions written down.** [Twelve ADRs](docs/adr/) record each major choice, for example why the laptop stays on
   Windows with WSL2 instead of Linux, and why it uses Compose instead of Kubernetes.
@@ -157,7 +157,7 @@ IAM policies that returned 403 at midnight.
 - [Phase plans](docs/v2/02-phase-plans.md): how each phase is built
 - [Tasks & status](docs/02-tasks.md)
 - [ADRs](docs/adr/): the decisions and their trade-offs
-- [Explainers](docs/explainers/): each phase explained for non-experts (HTML and PDF)
+- [Explainers](docs/explainers/): phases 0–8 explained for non-experts (HTML and PDF)
 - [Backup and recovery runbook](docs/runbooks/backup-and-recovery.md) · [Interview demo template](templates/interview-demo.yaml)
 - [Study path](docs/STUDY-PATH.md): the order to learn these docs · [Interview guide](docs/explainers/HomeCloud-Interview-Guide.pdf) · [LLMs, RAG and agents study guide](docs/explainers/HomeCloud-LLM-Agents-Study-Guide.pdf)
 - [Console UI design](design/console-batch1/README.md)
