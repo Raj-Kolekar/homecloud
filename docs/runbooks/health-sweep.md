@@ -71,6 +71,18 @@ If the test fails: `Email address is not verified` = step 2 not finished (or a d
 perform ses:SendEmail` = step 4 used a different address than step 5; `account guard` errors = the key in
 `secrets/aws.env` is not your personal account's.
 
+## Known limits of this laptop (can't be fixed in HomeCloud's code)
+Checked on 2026-12-27 from the Windows event log, the battery history in HomeCloud's own metrics and the fix log. These
+keep showing up in the health report. They need a hardware or driver change, not a code change.
+
+| What you see | Cause | What fixes it |
+|---|---|---|
+| Slow pages, "Hardware numbers are late", hc-agent push timeouts, checks that time out (`memory-pressure:windows`) | **Memory.** 8 GB (7.4 usable) is shared by Windows, the browser, the Claude app and HomeCloud's Linux VM (4.5 GB). Windows often has under 0.7 GB free. **Can't be improved in software: it depends on memory.** | A second memory module: one 8 GB DDR4-3200 stick is fitted, the second slot is free, and the laptop takes up to 32 GB. Until then, close browser tabs and big apps. |
+| The laptop was off for hours (`power-off:windows`) | **Wall power was lost** on 7 nights of 8. The battery lasts about 4 hours, Windows shuts down at 7 %, and the laptop does not switch on by itself when power returns. | Keep the charger in a socket that stays on and check the adapter. Create the alarm **Running on battery**, so your phone tells you after 5 minutes. A full battery can't last a night. |
+| Blue screens (`bluescreen:windows`, `gpu-reset:windows`) | **Drivers.** The NVIDIA graphics driver hung on 7 of the last 14 days (blue screen 0x133), and the 26 Dec blue screen (0x9F) names the Realtek audio driver. | A clean install of the NVIDIA driver and the current Realtek audio driver and BIOS from HP. To test whether the Assistant's GPU use triggers it, stop `hc-ai` for a few days. |
+
+HomeCloud comes back by itself after each of these (the boot task starts WSL and every container).
+
 ## Troubleshooting
 - No email at all: `ops-status` → `report.lastError`; the email switch in Settings; `docker logs hc-api | grep -i ses`.
 - Report says "No Claude follow-up arrived": the Claude app was closed or the laptop asleep at that time.

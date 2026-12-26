@@ -45,6 +45,11 @@ read the logs, fix what is safe to fix, validate once, keep the fix log up to da
   and Docker downloads images for it. Never test name lookup inside `hc-updater` and never record it as `dns-failure`.
   The check that counts is the `internet names` item in the sweep (hc-api's own lookup); to test by hand, use `hc-api`
   only. Docker waits for the WSL name server at boot since 2026-12-24.
+- Known limits of this laptop (the owner knows since 2026-12-27; see "Known limits of this laptop" in
+  `docs/runbooks/health-sweep.md`): Windows short of RAM (`memory-pressure:windows`), power-offs after hours on battery
+  (Kernel-Power 524, `power-off:windows`), NVIDIA / Realtek driver crashes (`bluescreen:windows`, `gpu-reset:windows`).
+  Still record them, but report each in one line with its count; investigate again only if the pattern changes (a new
+  bugcheck code, a power-off without battery drain, HomeCloud not coming back by itself).
 
 ## Steps
 0. `ops-claim`. If that fails because hc-api is not running: `docker ps -a`, `docker logs --tail 200 hc-api`, then the

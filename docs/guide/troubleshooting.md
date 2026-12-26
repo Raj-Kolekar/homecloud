@@ -178,6 +178,15 @@ Windows RAM or the WSL2 memory nearly full?
 
 If one part seems stuck, use **Restart a platform service** on the Hardware page.
 
+Memory is a limit of this laptop, not something HomeCloud can fix: 8 GB is shared by Windows, the browser and HomeCloud.
+One 8 GB module is fitted and the second slot is free; the laptop takes up to 32 GB.
+
+## The laptop was off, or HomeCloud was down for hours
+Look at the battery chart on the **Hardware** page or in **Metrics**. If the laptop ran on battery before it went off, wall
+power was lost: the battery lasts about 4 hours, Windows shuts down when it is nearly empty, and the laptop doesn't switch on
+by itself when power returns. Keep the charger in a socket that stays on, and create the alarm **Running on battery**
+(Alarms → Create alarm), so your phone tells you after 5 minutes. HomeCloud starts by itself when the laptop is on again.
+
 ## A part of HomeCloud is red or down
 The dots on the HomeCloud **Overview** page show the health of its parts.
 
